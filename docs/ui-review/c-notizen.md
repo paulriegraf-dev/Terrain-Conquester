@@ -30,9 +30,8 @@ halb so groß wie im Vollbild (Faktor 1 statt 2). Das ist der Preis für scharfe
   - Terra-Former: HQ und alle fünf Linienfabriken; Wiesenwächter, Waldspezialist, Wiesenspezialist, Landformer.
     Bei Hover: Angriffsreihe (Zauber) und schnellerer Blütenstaub.
 - **Text unten links** ohne Kasten: Eyebrow, Emblem (32 px) und Name Buchstabe für Buchstabe (28 ms), Untertitel
-  kursiv, drei Stichpunkte (80 ms versetzt). Untertitel und Stichpunkte sind aus `FACTIONS[].description` abgeleitet;
-  die Zeilen des Mock-ups, die dort nicht belegt sind („Lebensuhr“, „früh verwundbar, spät übermächtig“,
-  „Protokolle zur Elite“), stehen nicht drin.
+  kursiv, drei Stichpunkte (80 ms versetzt). Untertitel und Stichpunkte im
+  Wortlaut des Mock-ups (vom Nutzer festgelegt).
 - **Einstellungen unten rechts** als Textzeilen: Karte (Pfeile, sechs Karten und „Zufällige Karte“), Gegner (Chips,
   „Zufall“ ist Vorgabe), Schwierigkeit (Normal, Paulslike in Rot, mit Erklärzeile), Seite, „Mehr Einstellungen“ →
   Stationen. „Partie starten“ ist die Messingplatte und erst nach der Wahl aktiv.

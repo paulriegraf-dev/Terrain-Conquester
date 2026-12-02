@@ -13,7 +13,8 @@ Alle Grafiken in `assets/ui/` teilen eine Palette mit 37 Farben; die vollständi
 | Knopfplatten | Rot-Braun bis Kupfer, Hover heller und wärmer, gedrückt dunkler |
 | Akzent Technoclan / Myriaden / Terra-Former | `#5fd0ff` / `#ff9a3c` / `#9bd65a` |
 
-Fraktionsfarben sind nur Akzent (Reiter, Balken, Namen), nie Fläche. Porträts haben eine eigene Palette je Fraktion
+Fraktionsfarben sind nur Akzent (Reiter, Balken, Namen), nie Fläche. Ausnahme: die Plakate der Fraktionswahl
+(getönter Himmel). Das Pausemenü nutzt das Holo-Blau der Schlussstein-Karten (`#7fe3ff`) statt dieser Palette. Porträts haben eine eigene Palette je Fraktion
 (`assets/ui/portraits/README.md`).
 
 ## Schriften (lokal in `assets/fonts/`, keine Anfrage ins Netz)
@@ -28,6 +29,8 @@ Das HUD im Spiel nutzt weiterhin Silkscreen für Etiketten; es ist nicht Teil di
 
 ## Skalierung
 - Entworfen wird auf 960×540 Logikpixeln. Ein Logikpixel ist immer eine ganze Zahl Gerätepixel (`src/ui/stage.ts`).
+  Die Bühne wächst dabei bis an die Fensterränder; Elemente sind an den Ecken verankert. Bei gebrochener
+  Systemskalierung in knappen Fenstern gilt Faktor 1, die Kacheln sind dort leicht weich.
 - Kacheln, Porträts und Figuren werden nur ganzzahlig vergrößert (`image-rendering: pixelated`), nie frei gestreckt.
 - 9-Teile-Grafiken: Slice-Werte aus `assets/ui/README.md`, `border-image` mit ganzzahligem Vielfachen.
 

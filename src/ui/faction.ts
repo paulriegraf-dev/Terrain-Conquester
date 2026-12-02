@@ -46,11 +46,11 @@ export interface FactionHooks {
 
 const COLOR: Record<FactionId, string> = { technoclan: '#5fd0ff', myriaden: '#ff9a3c', terraformer: '#9bd65a' };
 const EMBLEM: Record<FactionId, string> = { technoclan: emblemTc, myriaden: emblemMyr, terraformer: emblemTf };
-/** Untertitel und drei Stichpunkte je Fraktion – aus `FACTIONS[].description` abgeleitet, nichts darüber hinaus. */
+/** Untertitel und drei Stichpunkte je Fraktion (Wortlaut vom Nutzer festgelegt, siehe docs/ui-mockups). */
 const STORY: Record<FactionId, { tag: string; pts: [string, string, string] }> = {
-  technoclan: { tag: 'Präzision und Reichweite', pts: ['Wenige, teure Einheiten mit großer Reichweite', 'Repariert die eigene Truppe im Feld', 'Tut sich gegen Masse schwer'] },
-  myriaden: { tag: 'Masse und Opfer', pts: ['Billige Myrs, die sich in der Gruppe stärken', 'Dienen als Munition und opfern sich', 'Wenig Aufklärung, kein Flankierer'] },
-  terraformer: { tag: 'Raum statt Masse', pts: ['Je Bodenart eine eigene Fabrik', 'Zähe Wächter halten die Linie', 'Terraformer formen Boden und rufen Spezialeinheiten'] },
+  technoclan: { tag: 'Elite durch Protokolle', pts: ['In jeder Spielphase stabil', 'Einheiten steigen über Protokolle zur Elite auf', 'Schwere Feuerkraft: Railgun-Batterie und Koloss'] },
+  myriaden: { tag: 'Masse mit Lebensuhr', pts: ['Die meisten Einheiten auf dem Feld', 'Lebensuhr: Truppen zerfallen mit der Zeit', 'Brut und Gelege verändern die eigenen Fabriken'] },
+  terraformer: { tag: 'Naturgewalt', pts: ['Fünf Geländearten, fünf Fabriken', 'Früh verwundbar, spät übermächtig', 'Terraformer formen Boden und rufen Wesen'] },
 };
 /** Stufen der KI aus AI_LEVEL_CHOICES („Normal“ ist intern `easy`, das alte Normal ist nicht wählbar). Die Erklärzeile folgt den Stufenwerten der KI. */
 const LEVEL_INFO: Partial<Record<AiLevel, string>> = {
@@ -187,10 +187,23 @@ class Poster {
 
     const berge = image(KULISSE.berge);
     if (ready(berge)) {
-      const bw = berge.naturalWidth * u;
+      const edge = 22; // leerer Rand links und rechts im Bild
+      const sw = berge.naturalWidth - 2 * edge;
+      const bw = sw * u;
       const bh = berge.naturalHeight * u;
       g.globalAlpha = 0.55;
-      for (let x = ((cx + farX) % bw) - bw; x < W; x += bw) g.drawImage(berge, x, hy + px(16) - bh, bw, bh);
+      // Die Bergkette ist nicht nahtlos: Jede zweite Kachel gespiegelt, dann treffen immer gleiche Kanten aufeinander.
+      const x0 = Math.round(cx + farX - bw / 2);
+      for (let n = Math.floor(-x0 / bw); x0 + n * bw < W; n++) {
+        const x = x0 + n * bw;
+        g.save();
+        if (n & 1) {
+          g.translate(2 * x + bw, 0);
+          g.scale(-1, 1);
+        }
+        g.drawImage(berge, edge, 0, sw, berge.naturalHeight, x, hy + px(16) - bh, bw, bh);
+        g.restore();
+      }
       g.globalAlpha = 1;
     }
     const ground = g.createLinearGradient(0, hy, 0, H);
