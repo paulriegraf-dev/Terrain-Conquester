@@ -64,6 +64,7 @@ import type { Room, RoomStatus } from '../net/room';
 import { gameVersion } from '../net/version';
 import { defaultLobbySettings, renderLobby } from './lobby';
 import type { LobbyView } from './lobby';
+import { FactionScreen } from './faction';
 import { mountStage } from './stage';
 import { TitleFx } from './titleFx';
 import { TitleHero } from './titleHero';
@@ -141,8 +142,13 @@ export class Game {
   /** Menü während einer eigenen Runde offen → Spiel steht. */
   private menuOpen = false;
   private readonly music: Music;
-  /** Titelbild sichtbar (nur beim ersten Öffnen). */
+  /** Titel-Bühne sichtbar: Startmenü oder Fraktionswahl (`titleScreen`). */
   private titleOpen = true;
+  /** Zustand der Titel-Bühne: Startmenü mit Tafel oder Fraktionswahl (gespiegelt als data-screen auf #title-stage). */
+  private titleScreen: 'start' | 'faction' = 'start';
+  private faction: FactionScreen | null = null;
+  private titleFxTimer = 0;
+  private titleMoveTimer = 0;
   /** Laufendes Tutorial (oder null). */
   private tutorial: Tutorial | null = null;
   /** Test-Box (15.11.): Seitenleiste, solange die Box läuft. */
@@ -293,7 +299,9 @@ export class Game {
       this.titleHero?.start();
     }
     // Kleiner Diagnose-Zugang (Multiplayer-Tests, Fehlersuche): Tick und Fingerabdruck der Welt.
-    (window as unknown as { __tc?: unknown }).__tc = { tick: () => this.session.world.tick, hash: () => hashWorld(this.session.world), mode: () => this.session.mode, online: () => !!this.session.lockstep, delay: () => this.session.lockstep?.delay ?? null };
+    (window as unknown as { __tc?: unknown }).__tc = { tick: () => this.session.world.tick, hash: () => hashWorld(this.session.world), mode: () => this.session.mode, online: () => !!this.session.lockstep, delay: () => this.session.lockstep?.delay ?? null,
+      // Womit läuft die Partie? (Prüfung der Fraktionswahl)
+      setup: () => ({ map: this.session.mapId, level: this.session.level, factions: this.session.factions, human: this.session.human, stations: this.session.stations, overtime: this.session.overtime, paused: this.paused || this.menuOpen }) };
     requestAnimationFrame(this.frame);
   }
 
@@ -312,7 +320,6 @@ export class Game {
     this.hud.clearLog();
     this.hud.log(this.session.world.seconds, 'Vorschau: Die KI spielt gegen sich selbst. Starte eine eigene Runde.', 'info');
     if (this.lobbyOpen) this.renderLobbyCard();
-    else this.hud.showStart(MAPS);
   }
 
   /** `factions` = [deine Fraktion, Fraktion der KI]; `side` = deine Seite (0 links, 1 rechts). */
@@ -856,7 +863,7 @@ export class Game {
     // Gamepad in Menüs: das jeweils oberste offene Menü ist der Fokusbereich.
     startMenuGamepad(this.doc, () => {
       if (this.codexOpen) return this.doc.getElementById('codex');
-      if (this.titleOpen) return this.doc.querySelector('.tp');
+      if (this.titleOpen) return this.titleScreen === 'faction' ? this.doc.getElementById('faction-screen') : this.doc.querySelector('.tp');
       if (this.lobbyOpen) return this.doc.getElementById('mp-card');
       if (this.menuOpen || this.hud.startOpen) return this.doc.getElementById('start-card');
       return null;
@@ -939,7 +946,9 @@ export class Game {
     const tag = (ev.target as HTMLElement | null)?.tagName;
     // Ausnahme: der Lautstärke-Regler im Titelmenü – dort gelten ↑/↓ (weiter zum nächsten Eintrag) und Esc wie auf den Knöpfen.
     const titleSlider = this.titleOpen && tag === 'INPUT' && (ev.target as HTMLInputElement).type === 'range';
-    if ((tag === 'INPUT' && !titleSlider) || tag === 'SELECT' || tag === 'TEXTAREA' || ev.ctrlKey || ev.metaKey || ev.altKey) return;
+    // Fraktionswahl: Esc gilt auch aus einem Eingabefeld (Raum-Code) heraus.
+    const factionEsc = this.titleOpen && this.titleScreen === 'faction' && ev.key === 'Escape';
+    if ((tag === 'INPUT' && !titleSlider && !factionEsc) || tag === 'SELECT' || tag === 'TEXTAREA' || ev.ctrlKey || ev.metaKey || ev.altKey) return;
     let key = ev.key.toLowerCase();
     // Variante C (HD-2D): Shift + Ziffer/Buchstabe = die Taste selbst (Shift+1 liefert sonst „!“).
     const shifted = !!this.hudC && ev.shiftKey && /^(Digit|Key)/.test(ev.code);
@@ -958,6 +967,13 @@ export class Game {
       this.openCodex();
       return;
     }
+    if (this.titleOpen && this.titleScreen === 'faction') {
+      if (key === 'escape') {
+        ev.preventDefault();
+        this.onAction('faction-back', {});
+      } else if (this.faction?.key(key, ev.target as HTMLElement | null)) ev.preventDefault();
+      return;
+    }
     if (this.titleOpen) {
       const onButton = !!(ev.target as HTMLElement | null)?.closest?.('.tp button');
       if (key === 'arrowdown' || key === 'arrowup') {
@@ -970,9 +986,8 @@ export class Game {
       } else if ((key === 'enter' || key === ' ') && !onButton) {
         // Fokus auf einem Knopf: der Browser löst genau diesen aus. Sonst gilt die Abkürzung.
         ev.preventDefault();
-        // Enter: Einzelspieler öffnen, dort „Gegen die KI“
-        if (this.titlePageId === 'main') this.titlePage('single');
-        else if (this.titlePageId === 'single') this.closeTitle();
+        // Enter ohne Fokus: Einzelspieler, also die Fraktionswahl. Dort startet Enter erst nach der Wahl.
+        if (this.titlePageId === 'main') this.openFaction('ki');
       } else if (key === 'escape') this.titlePage('main');
       return;
     }
@@ -1092,6 +1107,10 @@ export class Game {
     const screen = this.doc.getElementById('title-screen');
     const stage = this.doc.getElementById('title-stage');
     if (screen && stage) mountStage(screen, stage, this.doc.getElementById('title-mark'));
+    if (stage) this.faction = new FactionScreen(this.doc, stage, {
+      mpFaction: () => undefined,
+      mpSetting: () => undefined,
+    });
     const version = this.doc.getElementById('title-version');
     if (version) version.textContent = `Version ${gameVersion()}`;
     this.syncMusicButtons();
@@ -1126,6 +1145,57 @@ export class Game {
     }
   }
 
+  /**
+   * Fraktionswahl öffnen (zweiter Zustand der Titel-Bühne). Der Übergang ist reines CSS auf data-screen; `instant`
+   * überspringt ihn (z. B. „Neue Runde“ nach dem Rundenende).
+   */
+  private openFaction(mode: 'ki' | 'mp', preset?: Parameters<FactionScreen['open']>[1], instant = false): void {
+    const stage = this.doc.getElementById('title-stage');
+    if (!stage || !this.faction) return;
+    this.titleScreen = 'faction';
+    this.setTitleScreen(stage, 'faction', instant);
+    this.faction.open(mode, preset);
+    // Der Menüknopf, der hierher führte, ist jetzt unsichtbar: Fokus lösen, sonst löst Enter ihn noch einmal aus.
+    (this.doc.activeElement as HTMLElement | null)?.blur?.();
+    // Das Gefecht hinter den Plakaten ruht, sobald sie es verdecken.
+    window.clearTimeout(this.titleFxTimer);
+    this.titleFxTimer = window.setTimeout(() => {
+      if (this.titleScreen !== 'faction') return;
+      this.titleFx?.stop();
+      this.titleHero?.stop();
+    }, instant ? 0 : 1200);
+  }
+
+  private closeFaction(instant = false): void {
+    const stage = this.doc.getElementById('title-stage');
+    if (!stage || this.titleScreen !== 'faction') return;
+    this.titleScreen = 'start';
+    window.clearTimeout(this.titleFxTimer);
+    if (this.titleOpen) {
+      this.titleFx?.start();
+      this.titleHero?.start();
+    }
+    this.setTitleScreen(stage, 'start', instant);
+    this.faction?.close();
+    if (this.titleOpen) this.doc.querySelector<HTMLElement>('.tp-page[data-page="main"] .tp-btn')?.focus({ preventScroll: true });
+  }
+
+  /** data-screen setzen; .fs-moving schaltet für die Dauer des Wechsels den Flug des Logos ein. */
+  private setTitleScreen(stage: HTMLElement, screen: 'start' | 'faction', instant: boolean): void {
+    window.clearTimeout(this.titleMoveTimer);
+    if (instant) {
+      stage.classList.remove('fs-moving');
+      stage.classList.add('fs-instant');
+      stage.dataset.screen = screen;
+      void stage.offsetWidth; // Zustand ohne Übergang übernehmen
+      stage.classList.remove('fs-instant');
+      return;
+    }
+    stage.classList.add('fs-moving');
+    stage.dataset.screen = screen;
+    this.titleMoveTimer = window.setTimeout(() => stage.classList.remove('fs-moving'), 1300);
+  }
+
   private closeTitle(): void {
     if (!this.titleOpen) return;
     this.titleOpen = false;
@@ -1133,6 +1203,7 @@ export class Game {
     if (el) el.hidden = true;
     this.titleFx?.stop();
     this.titleHero?.stop();
+    this.closeFaction(true);
   }
 
   /** Zurück zum Startbildschirm (Wahl: gegen die KI oder Multiplayer). */
@@ -1202,8 +1273,6 @@ export class Game {
       const me = this.session.human;
       const f = this.session.factions;
       this.hud.showStart(MAPS, { mapId: this.session.mapId, level: this.session.level, factions: [f[me], f[otherPlayer(me)]], overtime: this.session.overtime, side: me, stations: this.session.stations });
-    } else if (!this.hud.startOpen) {
-      this.hud.showStart(MAPS);
     }
   }
 
@@ -1242,11 +1311,30 @@ export class Game {
         this.startMatch(opts.mapId, opts.level, opts.factions, opts.overtime, opts.side, opts.stations);
         break;
       }
-      case 'new-round':
+      case 'new-round': {
+        // „Runde aufgeben“ (Pause) führt zum Titel, „Neue Runde“ (nach dem Rundenende) gleich in die Fraktionswahl.
+        const ended = !!world.result;
         this.saveAbandoned();
         this.menuOpen = false;
         this.startDemo();
+        this.showTitle();
+        if (ended) this.openFaction('ki', undefined, true);
         break;
+      }
+      case 'faction-open':
+        this.openFaction('ki');
+        break;
+      case 'faction-back':
+        this.closeFaction();
+        break;
+      case 'faction-start': {
+        const opts = this.faction?.options();
+        if (!opts) break;
+        this.saveAbandoned();
+        this.closeTitle();
+        this.startMatch(opts.mapId, opts.level, opts.factions, 'off', opts.side, opts.stations);
+        break;
+      }
       case 'game-menu':
         this.toggleMenu();
         break;
@@ -1265,10 +1353,6 @@ export class Game {
         break;
       case 'title-variant':
         this.setTitleVariant(data.variant ?? 'a');
-        break;
-      case 'title-play':
-        this.closeTitle();
-        if (this.lobbyOpen) this.closeLobby();
         break;
       case 'save-match':
         if (this.lastSaved) downloadJson(`terrain-conquester-partie-${this.lastSaved.date.slice(0, 16).replace(/[:T]/g, '-')}.json`, this.lastSaved);
@@ -1304,7 +1388,6 @@ export class Game {
         this.leaveRoom();
         this.lobbyOpen = false;
         this.doc.getElementById('mp-overlay')!.hidden = true;
-        if (this.session.mode === 'demo') this.hud.showStart(MAPS); // liegt hinter dem Titel bereit
         this.showTitle();
         break;
       case 'mp-copy':
@@ -1868,12 +1951,6 @@ export class Game {
     if (this.session.mode !== 'demo') this.startDemo();
     this.hud.hideOverlays();
     this.renderLobbyCard();
-  }
-
-  private closeLobby(): void {
-    this.lobbyOpen = false;
-    this.doc.getElementById('mp-overlay')!.hidden = true;
-    if (this.session.mode === 'demo') this.hud.showStart(MAPS);
   }
 
   private renderLobbyCard(): void {

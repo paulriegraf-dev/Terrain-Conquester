@@ -1,0 +1,220 @@
+/*
+ * Fraktionswahl (Menü-Umbau Phase C) nach docs/ui-mockups/terrain-conquester-menue.html.
+ * Zweiter Zustand der Titel-Bühne: `#title-stage[data-screen="faction"]`. Alles in Logikpixeln der Bühne.
+ * Übergang (gut 1,1 s): Menüpunkte gestaffelt raus, Logo fliegt nach oben links, Titelbild weicht zurück und dunkelt
+ * ab, die drei Plakate schieben sich als schräge Schotten ein (Terra-Former zuerst), Text und Einstellungen ab 550 ms.
+ * Zurück spielt alles rückwärts. Diese Datei wird VOR styles.css eingesetzt; ihre Regeln hängen an .title-stage.
+ */
+.title-stage { --fs-ease: cubic-bezier(.2, .8, .2, 1); --fs-brass: #e3a84a; --fs-ink: #f3ead8; --fs-dim: #a79e8f; }
+
+/* ---------- Titel tritt zurück ---------- */
+.title-stage .title-bg { position: absolute; inset: 0; transition: transform .9s var(--fs-ease), filter .9s var(--fs-ease); }
+.title-stage[data-screen="faction"] .title-bg { transform: translateX(-90px) scale(1.06); filter: brightness(.35) blur(1px); }
+.title-stage .tp { transition: transform .6s var(--fs-ease), opacity .45s; }
+.title-stage[data-screen="faction"] .tp { transform: translate(60px, -80px); opacity: 0; pointer-events: none; }
+/* Menüpunkte gestaffelt: hinaus je 50 ms später, zurück in umgekehrter Folge nach 350 ms */
+.title-stage .tp-slot { --i: 0; transition: transform .35s var(--fs-ease) calc(.35s + (3 - var(--i)) * .05s), opacity .35s calc(.35s + (3 - var(--i)) * .05s); }
+.title-stage .tp-slot:nth-child(3) { --i: 1; }
+.title-stage .tp-slot:nth-child(4) { --i: 2; }
+.title-stage .tp-slot:nth-child(5) { --i: 3; }
+.title-stage .tp-small .tp-slot { --i: 3; }
+.title-stage[data-screen="faction"] .tp-slot { transform: translateX(48px); opacity: 0; transition-delay: calc(var(--i) * .05s); }
+/* Logo: ein Element, fliegt von unten rechts in die Ecke. Der Übergang gilt nur während des Wechsels (.fs-moving),
+   sonst würde das Logo bei jeder Größenänderung des Fensters hinterhergleiten. */
+.title-stage .title-mark { transform-origin: 0 0; z-index: 5; }
+.title-stage.fs-moving .title-mark { transition: left .85s var(--fs-ease), top .85s var(--fs-ease), transform .85s var(--fs-ease); }
+.title-stage[data-screen="faction"] .title-mark { left: 22px; top: 16px; transform: scale(.3); }
+.title-stage .title-foot { transition: opacity .3s; }
+/* Zustand ohne Übergang übernehmen (game.ts setzt .fs-instant für einen Augenblick) */
+.title-stage.fs-instant, .title-stage.fs-instant *, .title-stage.fs-instant *::before, .title-stage.fs-instant *::after { transition: none !important; }
+.title-stage[data-screen="faction"] .title-foot, .title-stage[data-screen="faction"] .tp-info { opacity: 0; pointer-events: none; }
+
+/* ---------- Plakate ---------- */
+.fs { position: absolute; inset: 0; z-index: 3; pointer-events: none; font-family: var(--font-body); color: var(--fs-ink); }
+.title-stage[data-screen="faction"] .fs { pointer-events: auto; }
+.fs[aria-hidden="true"] { visibility: hidden; transition: visibility 0s 1.2s; }
+.fs button { appearance: none; margin: 0; padding: 0; border: 0; background: none; font: inherit; color: inherit; cursor: pointer; }
+.fs button:disabled { cursor: default; }
+.fs-posters { position: absolute; inset: 0; display: flex; overflow: hidden; }
+.fs-poster {
+  position: relative; flex: 1 1 0; min-width: 0; margin-left: -58px; cursor: pointer; outline: none;
+  --cut: polygon(64px 0, 100% 0, calc(100% - 64px) 100%, 0 100%);
+  clip-path: polygon(calc(100% + 64px) 0, calc(100% + 64px) 0, 100% 100%, 100% 100%);
+  transition: clip-path .7s var(--fs-ease) var(--d, 0s), flex-grow .55s var(--fs-ease), filter .45s;
+  filter: brightness(.55) saturate(.6);
+}
+.fs-poster:first-child { margin-left: -64px; }
+.fs-poster:last-child { margin-right: -64px; }
+/* zurück: Technoclan zuerst; hinein (unten): Terra-Former zuerst, je 120 ms Versatz */
+.fs-poster[data-f="technoclan"] { --d: 0s; }
+.fs-poster[data-f="myriaden"] { --d: .08s; }
+.fs-poster[data-f="terraformer"] { --d: .16s; }
+.title-stage[data-screen="faction"] .fs-poster { clip-path: var(--cut); }
+.title-stage[data-screen="faction"] .fs-poster[data-f="technoclan"] { --d: .36s; }
+.title-stage[data-screen="faction"] .fs-poster[data-f="myriaden"] { --d: .24s; }
+.title-stage[data-screen="faction"] .fs-poster[data-f="terraformer"] { --d: .12s; }
+.fs-poster canvas { position: absolute; inset: 0; width: 100%; height: 100%; image-rendering: pixelated; }
+.fs-glow {
+  position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity .4s;
+  background: linear-gradient(180deg, transparent 34%, color-mix(in srgb, var(--fc) 26%, transparent) 74%, transparent);
+}
+.fs-poster:hover, .fs-poster:focus-visible { filter: brightness(.92) saturate(1); flex-grow: 1.4; }
+.fs-poster:hover .fs-glow, .fs-poster.sel .fs-glow, .fs-poster:focus-visible .fs-glow { opacity: 1; }
+.fs-poster.sel { filter: brightness(1.05) saturate(1.1); flex-grow: 1.75; }
+.fs-poster.dim { filter: brightness(.34) saturate(.3); }
+.fs-poster.dim:hover, .fs-poster.dim:focus-visible { filter: brightness(.72) saturate(.8); }
+/* Fokus (Tastatur, Gamepad): heller Balken an der Oberkante – ein Umriss ginge im Schrägschnitt verloren */
+.fs-poster::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 6px; z-index: 1; background: #ffe7ac; box-shadow: 0 2px 0 #7a4a12; opacity: 0; }
+.fs-poster:focus-visible::before, .gp-nav .fs-poster:focus::before { opacity: 1; }
+
+/* ---------- Kopf und Verläufe ---------- */
+.fs-dock {
+  position: absolute; left: 0; right: 0; bottom: 0; height: min(340px, 64%); pointer-events: none; opacity: 0; transition: opacity .5s .3s;
+  background: linear-gradient(0deg, rgba(6, 5, 9, .96) 0%, rgba(6, 5, 9, .86) 46%, rgba(6, 5, 9, .5) 78%, rgba(6, 5, 9, 0) 100%);
+}
+.fs-head {
+  position: absolute; left: 0; right: 0; top: 0; height: 76px; display: flex; align-items: flex-start; justify-content: center; padding-top: 16px; pointer-events: none;
+  background: linear-gradient(180deg, rgba(7, 6, 10, .86), rgba(7, 6, 10, 0)); opacity: 0; transition: opacity .4s;
+}
+.fs-head h2 { margin: 0; font-family: var(--font-menu); font-weight: 600; font-size: 22px; line-height: 1.2; color: #f1e4c8; text-shadow: 0 2px 0 #000; transform: translateY(-12px); transition: transform .6s var(--fs-ease); }
+.fs-top { position: absolute; right: 22px; top: 16px; display: flex; gap: 6px; opacity: 0; transition: opacity .4s; }
+.fs .fs-link { padding: 5px 10px; font-family: var(--font-menu); font-weight: 400; font-size: 15px; line-height: 1.2; color: #d8ccb4; text-shadow: 0 2px 0 #000; transition: color .15s; }
+.fs .fs-link:hover { color: var(--fs-brass); }
+.fs .fs-back { margin-left: 10px; color: #f1e4c8; }
+.title-stage[data-screen="faction"] :is(.fs-dock, .fs-head, .fs-top) { opacity: 1; }
+.title-stage[data-screen="faction"] .fs-head { transition-delay: .45s; }
+.title-stage[data-screen="faction"] .fs-top { transition-delay: .5s; }
+.title-stage[data-screen="faction"] .fs-head h2 { transform: none; }
+
+/* ---------- Text unten links, Einstellungen unten rechts ---------- */
+.fs-bottom { position: absolute; left: 44px; right: 32px; bottom: 28px; display: flex; justify-content: space-between; align-items: flex-end; gap: 28px; pointer-events: none; }
+.fs-story, .fs-setup, .fs-room { opacity: 0; transform: translateY(24px); transition: opacity .25s, transform .25s var(--fs-ease); }
+.title-stage[data-screen="faction"] :is(.fs-story, .fs-setup, .fs-room) { opacity: 1; transform: none; transition: opacity .5s .55s, transform .6s var(--fs-ease) .55s; }
+.title-stage[data-screen="faction"] .fs-setup { pointer-events: auto; }
+.fs-story { flex: 1 1 0; max-width: 420px; min-width: 0; --fcur: var(--fs-brass); }
+.fs-eyebrow { font-family: var(--font-menu); font-weight: 400; font-size: 13px; letter-spacing: .04em; color: #b3a892; text-shadow: 0 1px 0 #000; }
+.fs-name {
+  display: flex; align-items: center; flex-wrap: wrap; min-height: 46px; margin-top: 2px; font-family: var(--font-menu); font-weight: 700; font-size: 44px; line-height: 1; color: var(--fcur);
+  text-shadow: 0 3px 0 rgba(0, 0, 0, .75), 0 0 24px color-mix(in srgb, var(--fcur) 35%, transparent);
+}
+.fs-name span { display: inline-block; }
+.fs-emblem { width: 32px; height: 32px; margin-right: 12px; image-rendering: pixelated; filter: drop-shadow(0 3px 0 rgba(0, 0, 0, .7)); }
+.fs-tag { margin: 6px 0 10px; font-style: italic; font-weight: 500; font-size: 19px; line-height: 1.25; color: #efe3c6; text-shadow: 0 1px 0 #000; }
+.fs-pts { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 5px; min-height: 68px; }
+.fs-pts li { display: flex; gap: 10px; align-items: baseline; font-size: 15px; line-height: 1.25; color: #e3d9c7; text-shadow: 0 1px 0 #000; }
+.fs-pts li::before { content: ""; flex: none; width: 14px; height: 2px; background: var(--fcur); transform: translateY(-4px); }
+/* Einlauf bei jedem Fraktionswechsel */
+.fs-story.run .fs-name span { animation: fs-letter .5s var(--fs-ease) both; animation-delay: calc(var(--i) * 28ms); }
+.fs-story.run .fs-emblem { animation: fs-rise .4s var(--fs-ease) both; }
+.fs-story.run .fs-tag { animation: fs-rise .5s var(--fs-ease) .18s both; }
+.fs-story.run .fs-pts li { animation: fs-slide .5s var(--fs-ease) both; animation-delay: calc(.28s + var(--i) * 80ms); }
+@keyframes fs-letter { from { opacity: 0; transform: translateY(14px) skewX(-12deg); } to { opacity: 1; transform: none; } }
+@keyframes fs-rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@keyframes fs-slide { from { opacity: 0; transform: translateX(-16px); } to { opacity: 1; transform: none; } }
+
+.fs-setup { flex: none; width: min(440px, 100%); min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+.fs-setup, .fs-story { filter: drop-shadow(0 0 10px rgba(0, 0, 0, .6)); }
+.fs-line { display: flex; align-items: center; gap: 10px; min-height: 26px; }
+.fs-lbl { flex: none; width: 96px; font-family: var(--font-menu); font-weight: 400; font-size: 13px; color: #a2977f; text-shadow: 0 1px 0 #000; }
+.fs-cycle { display: flex; align-items: center; gap: 8px; min-width: 0; flex: 1; }
+.fs-val { min-width: 0; font-family: var(--font-menu); font-weight: 600; font-size: 18px; line-height: 1.15; color: #f6ead0; text-shadow: 0 2px 0 #000; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fs .fs-arrow { flex: none; width: 24px; height: 24px; background: url(../assets/ui/icon_arrow_left.png) 0 0 / 24px 24px no-repeat; image-rendering: pixelated; opacity: .82; transition: transform .12s, opacity .12s; }
+.fs .fs-arrow.r { background-image: url(../assets/ui/icon_arrow_right.png); }
+.fs .fs-arrow:hover { opacity: 1; transform: scale(1.17); }
+.fs .fs-arrow:active { transform: translateY(2px); }
+.fs-info { margin: -6px 0 2px 106px; font-size: 12.5px; line-height: 1.25; color: #b0a591; text-shadow: 0 1px 0 #000, 0 0 5px #000; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fs-chips { display: flex; flex-wrap: wrap; gap: 2px 13px; }
+.fs .fs-chip { position: relative; padding: 3px 0; font-family: var(--font-menu); font-weight: 400; font-size: 14.5px; line-height: 1.2; color: #a79d8a; text-shadow: 0 1px 0 #000; transition: color .15s; }
+.fs .fs-chip::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: var(--fs-brass); transform: scaleX(0); transform-origin: left; transition: transform .25s var(--fs-ease); }
+.fs .fs-chip:hover:not(:disabled) { color: #f1e4c8; }
+.fs .fs-chip[aria-pressed="true"] { font-weight: 600; color: #f8e9c8; }
+.fs .fs-chip[aria-pressed="true"]::after { transform: scaleX(1); }
+.fs .fs-chip.hard[aria-pressed="true"] { color: #ff9a8a; }
+.fs .fs-chip.hard::after { background: #e0604f; }
+.fs .fs-chip:disabled:not([aria-pressed="true"]) { opacity: .45; }
+.fs-small { min-height: 22px; }
+.fs-small .fs-chip { font-size: 13px; }
+.fs .fs-more { margin-left: auto; padding: 2px 0; font-family: var(--font-menu); font-weight: 400; font-size: 13px; color: #b3a892; text-shadow: 0 1px 0 #000; border-bottom: 2px dotted #6d6354; }
+.fs .fs-more:hover { color: var(--fs-brass); border-bottom-color: var(--fs-brass); }
+.fs-peer { display: inline-flex; align-items: center; gap: 8px; color: var(--fc); }
+.fs-peer img { width: 16px; height: 16px; image-rendering: pixelated; }
+.fs-start { display: flex; align-items: center; justify-content: flex-end; gap: 14px; margin-top: 8px; }
+.fs-hint { font-family: var(--font-menu); font-weight: 400; font-size: 13px; color: #b3a892; text-shadow: 0 1px 0 #000; }
+/* „Partie starten“: Messingplatte (btn_brass.png, Slice 6, zweifach) mit hartem Pixel-Schatten */
+.fs .fs-go {
+  position: relative; z-index: 0; min-height: 44px; padding: 4px 30px; font-family: var(--font-menu); font-weight: 700; font-size: 19px; line-height: 1; color: #2a1408; text-shadow: 0 1px 0 #ffe9a8;
+  filter: drop-shadow(4px 5px 0 rgba(0, 0, 0, .55)); transition: transform .06s, opacity .3s;
+}
+.fs .fs-go::before { content: ""; position: absolute; inset: 0; z-index: -1; border: 12px solid transparent; border-image: url(../assets/ui/btn_brass.png) 6 fill / 12px stretch; image-rendering: pixelated; }
+.fs .fs-go:hover:not(:disabled)::before { filter: brightness(1.14); }
+.fs .fs-go:active:not(:disabled) { transform: translateY(3px); }
+.fs .fs-go:active:not(:disabled)::before { filter: brightness(.86); }
+.fs .fs-go:disabled { color: #4a4038; text-shadow: none; opacity: .55; }
+.fs .fs-go:disabled::before { filter: saturate(.25) brightness(.7); }
+.fs-wait { display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin: 10px 0 0; font-family: var(--font-menu); font-weight: 400; font-size: 15px; color: #e3d9c7; text-shadow: 0 1px 0 #000; }
+.fs-dot { flex: none; width: 8px; height: 8px; background: #8a8073; box-shadow: 0 0 0 2px #000; }
+.fs-dot[data-s="ok"] { background: #8fd67a; }
+.fs-dot[data-s="wait"] { background: var(--fs-brass); animation: fs-blink 1s steps(2) infinite; }
+.fs-dot[data-s="bad"] { background: #f0806e; }
+@keyframes fs-blink { 50% { opacity: .35; } }
+
+/* ---------- Raumzeile (Mehrspieler) ---------- */
+.fs-room { position: absolute; left: 50%; top: 58px; width: max-content; max-width: calc(100% - 32px); margin: 0; translate: -50% 0; display: grid; justify-items: center; gap: 6px; padding: 10px 16px; background: rgba(7, 6, 10, .78); box-shadow: 0 0 0 2px #05060c, 0 0 0 4px #3a4662, 6px 8px 0 4px rgba(0, 0, 0, .4); pointer-events: auto; }
+.fs-room[hidden] { display: none; }
+.fs-roomrow { display: flex; align-items: center; flex-wrap: wrap; justify-content: center; gap: 8px 12px; font-family: var(--font-menu); font-size: 15px; }
+.fs-rlbl, .fs-or { color: #a2977f; font-weight: 400; }
+.fs-rcode { font-family: var(--font-display); font-size: 24px; letter-spacing: .1em; color: var(--fs-brass); text-shadow: 0 2px 0 #3b1c06; }
+.fs .fs-rbtn { position: relative; z-index: 0; min-height: 32px; padding: 2px 14px; font-family: var(--font-menu); font-weight: 600; font-size: 15px; color: #f8e9c8; text-shadow: 0 2px 0 #2a0a10; }
+.fs .fs-rbtn::before { content: ""; position: absolute; inset: 0; z-index: -1; border: 12px solid transparent; border-image: url(../assets/ui/btn_copper.png) 6 fill / 12px stretch; image-rendering: pixelated; }
+.fs .fs-rbtn:hover::before { border-image-source: url(../assets/ui/btn_copper_hover.png); }
+.fs .fs-rbtn:active { transform: translateY(2px); }
+.fs .fs-rbtn:active::before { border-image-source: url(../assets/ui/btn_copper_down.png); }
+.fs-code { display: flex; align-items: center; gap: 8px; color: #a2977f; font-weight: 400; }
+.fs-code input { width: 110px; height: 32px; padding: 0 8px; border: 0; background: #0a0b14; box-shadow: inset 0 3px 0 #04040a, inset 3px 0 0 #06070e, inset 0 -2px 0 #4a5a70, inset -2px 0 0 #35435a; font-family: var(--font-display); font-size: 16px; letter-spacing: .1em; text-transform: uppercase; color: var(--fs-brass); }
+.fs-code input::placeholder { color: #5b5346; }
+.fs-state { display: inline-flex; align-items: center; gap: 8px; font-weight: 400; color: #e3d9c7; }
+.fs-state.bad, .fs-err { color: #ff9c92; }
+.fs-check { display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: #a79d8a; cursor: pointer; }
+.fs-err { margin: 0; font-size: 13px; }
+.fs-err:empty { display: none; }
+.fs-rlink { margin: 0; font-family: var(--font-data); font-size: 11px; color: #a79d8a; word-break: break-all; user-select: all; }
+
+/* ---------- Fokus (Tastatur, Gamepad) ---------- */
+.fs :is(button, input):focus-visible, .gp-nav .fs :is(button, input):focus { outline: 3px solid #ffe7ac; outline-offset: 3px; }
+.fs .fs-chip:focus-visible, .fs .fs-link:focus-visible, .fs .fs-more:focus-visible, .gp-nav .fs :is(.fs-chip, .fs-link, .fs-more):focus { outline-offset: 2px; color: #fff6dc; }
+
+/* ---------- Kleine Fenster ---------- */
+@media (max-width: 959px), (max-height: 539px) {
+  .title-stage[data-screen="faction"] .title-mark { left: 14px; top: 12px; transform: scale(.4); }
+  .fs-head { height: 60px; padding-top: 34px; }
+  .fs-head h2 { font-size: 17px; }
+  .fs-top { right: 8px; top: 6px; gap: 0; }
+  .fs-bottom { left: 16px; right: 16px; bottom: 12px; gap: 16px; }
+  .fs-name { font-size: 30px; min-height: 34px; }
+  .fs-emblem { margin-right: 8px; }
+  .fs-tag { font-size: 16px; margin: 4px 0 6px; }
+  .fs-pts { min-height: 0; gap: 3px; }
+  .fs-pts li { font-size: 13.5px; }
+  .fs-room { top: 84px; }
+}
+@media (max-width: 620px) {
+  .fs-bottom { flex-direction: column; align-items: stretch; gap: 12px; }
+  .fs-story, .fs-setup { flex: none; width: auto; max-width: none; }
+  .fs-dock { height: 78%; }
+  .fs-head { display: none; }
+  .fs-top { top: 38px; }
+  .fs-info { white-space: normal; }
+  .fs-poster { margin-left: -28px; --cut: polygon(28px 0, 100% 0, calc(100% - 28px) 100%, 0 100%); clip-path: polygon(calc(100% + 28px) 0, calc(100% + 28px) 0, 100% 100%, 100% 100%); }
+  .fs-poster:first-child { margin-left: -28px; }
+  .fs-poster:last-child { margin-right: -28px; }
+}
+@media (max-height: 539px) {
+  .fs-head { display: none; }
+  .fs-dock { height: 100%; background: linear-gradient(0deg, rgba(6, 5, 9, .94) 0%, rgba(6, 5, 9, .8) 55%, rgba(6, 5, 9, .35) 100%); }
+  .fs-pts, .fs-info { display: none; }
+  .fs-setup { gap: 5px; }
+  .fs-room { top: 40px; padding: 6px 12px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .title-stage, .title-stage *, .title-stage *::before, .title-stage *::after { transition: none !important; animation: none !important; }
+}
