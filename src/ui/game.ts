@@ -51,7 +51,8 @@ import { Hud } from './hud';
 import { commandsFor } from './commands';
 import { Session } from './session';
 import { createView } from './view';
-import { counterMatrix, renderCodex } from './codex';
+import { counterMatrix } from './codex';
+import { codexKey, hideCodex, showCodex } from './codexUnits';
 import { weaponRoleOf } from './weaponRole';
 const ARMOR_LABEL: Partial<Record<string, string>> = { infantry: 'Infanterie', light: 'Leicht', heavy: 'Schwer' };
 import type { CodexState } from './codex';
@@ -944,7 +945,7 @@ export class Game {
       if (key === 'escape' || key === 'f1') {
         ev.preventDefault();
         this.closeCodex();
-      }
+      } else if (codexKey(key)) ev.preventDefault();
       return;
     }
     if (key === 'f1') {
@@ -1156,6 +1157,7 @@ export class Game {
   private closeCodex(): void {
     this.codexOpen = false;
     this.doc.getElementById('codex')!.hidden = true;
+    hideCodex();
   }
 
   private renderCodex(): void {
@@ -1163,8 +1165,7 @@ export class Game {
     const w = this.session?.world;
     const me = w ? (this.session.human ?? 0) : 0;
     const bought = w ? { [w.players[me].faction.id]: w.players[me].gate.byKeystone } : undefined;
-    this.doc.getElementById('codex-body')!.innerHTML = renderCodex({ ...this.codex, bought });
-    for (const b of this.doc.querySelectorAll<HTMLElement>('.codex-tab')) b.setAttribute('aria-selected', String(b.dataset.tab === this.codex.tab));
+    showCodex(this.doc, { ...this.codex, bought });
   }
 
   /** Menü (F10): in einer eigenen Runde pausiert es das Spiel – Neustart, andere Karte, andere Fraktionen. */
