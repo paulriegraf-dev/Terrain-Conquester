@@ -96,7 +96,8 @@
 #codex .cxu-uhead { position: absolute; left: 12px; top: 8px; right: 12px; z-index: 2; pointer-events: none; }
 #codex .cxu-uhead > * { pointer-events: auto; }
 #codex .cxu-uname { margin: 0; display: flex; flex-wrap: wrap; font-family: var(--f-menu); font-weight: 700; font-size: 28px; line-height: 1; color: #fff; text-shadow: 0 3px 0 rgba(0, 0, 0, .6); letter-spacing: 0; text-transform: none; }
-#codex .cxu-uname span { display: inline-block; white-space: pre; }
+#codex .cxu-uname .w { display: inline-flex; }
+#codex .cxu-uname .w > span { display: block; white-space: pre; }
 #codex .cxu-usrc { margin-top: 4px; font-family: var(--f-menu); font-size: 13px; line-height: 15px; color: var(--cx-fc); }
 #codex .cxu-tags { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 7px; }
 #codex .cxu-tag { padding: 2px 7px; font-family: var(--f-menu); font-size: 12px; line-height: 15px; background: #120e15; color: #d9cdb6; box-shadow: inset 0 0 0 1px #3a3040; white-space: nowrap; }
@@ -149,7 +150,7 @@
 #codex .cxu-sep { flex: none; height: 2px; background: var(--cx-line); }
 #codex .cxu-vs { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
 #codex .cxu-vs + .cxu-vs { margin-top: 5px; }
-#codex .cxu-lb { width: 96px; flex: none; font-family: var(--f-menu); font-size: 12px; line-height: 15px; white-space: nowrap; }
+#codex .cxu-lb { min-width: 96px; flex: none; font-family: var(--f-menu); font-size: 12px; line-height: 15px; white-space: nowrap; }
 #codex .cxu-lb.g, #codex .cxu-clabel.g { color: var(--cx-good); }
 #codex .cxu-lb.b, #codex .cxu-clabel.b { color: var(--cx-bad); }
 #codex .cxu-chip { padding: 2px 7px; font-family: var(--f-menu); font-size: 12px; line-height: 15px; background: #120e15; color: #e2d6bf; box-shadow: inset 0 0 0 1px #3a3040; }
@@ -175,11 +176,11 @@
 #codex .cxu-more { font-family: var(--f-data); font-size: 11px; line-height: 13px; color: var(--cx-dim); cursor: default; }
 #codex .cxu-hint { font-size: 12px; line-height: 1.3; color: var(--cx-dim); }
 
-#codex .cxu-tip { position: absolute; z-index: 20; left: 0; top: 0; max-width: 300px; padding: 5px 8px; pointer-events: none; background: #0d0a10; box-shadow: 0 0 0 2px #3a3040; font-family: var(--f-menu); font-size: 12px; line-height: 15px; color: #f1e4c8; white-space: pre-line; opacity: 0; transition: opacity .12s; }
+#codex .cxu-tip { position: absolute; z-index: 20; left: 0; top: 0; max-width: 360px; padding: 5px 8px; pointer-events: none; background: #0d0a10; box-shadow: 0 0 0 2px #3a3040; font-family: var(--f-menu); font-size: 12px; line-height: 15px; color: #f1e4c8; white-space: pre-line; opacity: 0; transition: opacity .12s; }
 #codex .cxu-tip.on { opacity: 1; }
 
 /* Einblenden beim Einheitenwechsel */
-#codex .run .cxu-uname span { animation: cxu-letter .45s var(--cx-ease) both; animation-delay: calc(var(--i) * 22ms); }
+#codex .run .cxu-uname .w > span { animation: cxu-letter .45s var(--cx-ease) both; animation-delay: calc(var(--i) * 22ms); }
 #codex .run .cxu-usrc, #codex .run .cxu-tags { animation: cxu-rise .45s var(--cx-ease) .15s both; }
 #codex .run .cxu-role { animation: cxu-rise .45s var(--cx-ease) .25s both; }
 #codex .run .cxu-step { animation: cxu-rise .45s var(--cx-ease) both; animation-delay: calc(.1s + var(--i) * 80ms); }
@@ -201,7 +202,7 @@
   background: var(--cx-bg); background-clip: padding-box; box-shadow: none;
   overflow-x: hidden; overflow-y: auto; scrollbar-gutter: stable; scrollbar-width: thin; scrollbar-color: #5b6b8c transparent;
 }
-#codex #codex-body { zoom: var(--cx-z); overflow: visible; padding: 10px 14px 14px; image-rendering: auto; }
+#codex #codex-body { width: calc(100% / var(--cx-z)); box-sizing: border-box; transform: scale(var(--cx-z)); transform-origin: 0 0; overflow: visible; padding: 10px 14px 14px; image-rendering: auto; }
 
 @media (prefers-reduced-motion: reduce) {
   #codex *, #codex *::before, #codex *::after { animation: none !important; transition: none !important; }

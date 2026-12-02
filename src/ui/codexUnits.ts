@@ -377,7 +377,10 @@ class CodexView {
 
   /** Alle Textfelder zur Einheit neu füllen (Figur und Liste bleiben). */
   private fill(s: UnitSheet): void {
-    this.el.name.innerHTML = [...s.name].map((c, i) => `<span style="--i:${i}">${escapeHtml(c)}</span>`).join('');
+    // Buchstaben einzeln (bauen sich nacheinander auf), aber wortweise gebündelt: Umbruch nur nach Leerzeichen oder Bindestrich.
+    let i = 0;
+    this.el.name.innerHTML = s.name.split(/(?<=[ -])/).map((word) =>
+      `<span class="w">${[...word].map((c) => `<span style="--i:${i++}">${escapeHtml(c)}</span>`).join('')}</span>`).join('');
     this.el.name.setAttribute('aria-label', s.name);
     this.el.src.textContent = s.source;
     this.el.tags.innerHTML = s.tags.map((t) => `<span class="cxu-tag${t.armor ? ' a' : ''}"${t.tip ? ` data-tip="${escapeHtml(t.tip)}"` : ''}>${escapeHtml(t.text)}</span>`).join('');
@@ -505,8 +508,10 @@ class CodexView {
     const every = this.row === 2 ? ATTACK_FRAME_MS : FRAME_MS;
     this.acc += dt;
     if (this.acc >= every) {
-      this.acc %= every;
-      this.frame = (this.frame + 1) % count;
+      // Nach Zeit, nicht nach Bildschirmbildern: Bei ruckelndem Bild werden Animationsbilder übersprungen.
+      const steps = Math.floor(this.acc / every);
+      this.acc -= steps * every;
+      this.frame = (this.frame + steps) % count;
       this.dirty = true;
     }
     if (!this.dirty) return;
@@ -538,6 +543,9 @@ class CodexView {
     const s = this.stage.getBoundingClientRect();
     const x = (r.left - s.left) / k;
     const below = (r.bottom - s.top) / k + 4;
+    // Erst frei messen (links oben), dann setzen – sonst staucht der rechte Bühnenrand den Text.
+    tip.style.left = '0px';
+    tip.style.top = '0px';
     tip.classList.add('on');
     const tw = tip.offsetWidth;
     const th = tip.offsetHeight;
