@@ -120,7 +120,7 @@
 #codex .cxu-phrow { flex: none; display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
 #codex .cxu-phrow .cxu-ph { margin: 0; }
 #codex .cxu-steps { flex: 1; min-height: 0; display: grid; grid-template-columns: 114px 102px minmax(0, 1fr); gap: 8px; }
-#codex .cxu-step { position: relative; min-width: 0; min-height: 0; padding: 4px 6px; display: flex; flex-direction: column; gap: 3px; background: var(--cx-panel2); box-shadow: inset 0 0 0 1px #2c2532; overflow-x: hidden; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #5a4d42 transparent; }
+#codex .cxu-step { position: relative; min-width: 0; min-height: 0; padding: 4px 6px; display: flex; flex-direction: column; gap: 3px; background: var(--cx-panel2); box-shadow: inset 0 0 0 1px #2c2532; overflow: hidden; }
 #codex .cxu-step > * { flex: none; }
 #codex .cxu-k { font-family: var(--f-menu); font-size: 11px; line-height: 13px; color: var(--cx-label); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #codex .cxu-step b { font-family: var(--f-menu); font-weight: 600; font-size: 14px; line-height: 16px; color: #f1e4c8; }
@@ -133,7 +133,8 @@
 #codex .cxu-step.ks { background: linear-gradient(180deg, color-mix(in srgb, var(--cx-fc) 12%, var(--cx-panel2)), var(--cx-panel2)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--cx-fc) 45%, #2c2532); }
 #codex .cxu-step.ks .cxu-k { padding-right: 20px; }
 #codex .cxu-ico { position: absolute; right: 6px; top: 3px; font-size: 16px; line-height: 18px; color: var(--cx-fc); }
-#codex .cxu-step.ks .rein { font-size: 11.5px; line-height: 13px; color: var(--cx-dim); }
+/* Nur für Vorleseprogramme: volle Regel samt Zügel (sichtbar steht sie im Tooltip). */
+#codex .cxu-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 #codex .cxu-gate { font-family: var(--f-menu); font-size: 11px; line-height: 13px; color: var(--cx-dim); white-space: nowrap; }
 #codex .cxu-step.ks.got { box-shadow: inset 0 0 0 2px var(--cx-fc); }
 
@@ -207,7 +208,3 @@
 @media (prefers-reduced-motion: reduce) {
   #codex *, #codex *::before, #codex *::after { animation: none !important; transition: none !important; }
 }
-
-/* Passt ein Ausbau-Text nicht ganz: Das Feld rollt, unten zeigt ein Verlauf mit Pfeil, dass es weitergeht (ganzer Text im Tooltip). */
-#codex .cxu-step.more { scrollbar-color: #8f826c #120e15; }
-#codex .cxu-step.more::after { content: "▾"; flex: none; position: sticky; bottom: -4px; margin: -16px -6px -4px; height: 22px; display: grid; place-items: end center; font-size: 11px; line-height: 12px; color: var(--cx-ink); background: linear-gradient(180deg, transparent, #17131b 70%); pointer-events: none; }

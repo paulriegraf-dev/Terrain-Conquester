@@ -34,7 +34,11 @@ describe('Übersicht: Einheiten-Ansicht', () => {
         for (const b of s.bars) assert.ok(b.text && b.filled >= 0 && b.filled <= BAR_SEGMENTS, `${unit}: Balken ${b.label}`);
         assert.ok(s.gear.title, `${unit}: Fabrik-Feld ohne Titel`);
         assert.ok(s.gateHint.includes('10:00'), `${unit}: Zeit-Tor`);
-        if (KEYSTONE_OF[unit]) assert.ok(s.keystone?.rule && s.keystone.rein && s.keystone.icon, `${unit}: Schlussstein`);
+        if (KEYSTONE_OF[unit]) {
+          assert.ok(s.keystone?.rule && s.keystone.rein && s.keystone.icon, `${unit}: Schlussstein`);
+          // Im Feld steht der Kurztext; ohne ihn stünde dort die volle Regel und könnte überlaufen.
+          assert.ok(s.keystone.short, `${unit}: Schlussstein ohne Kurztext (KEYSTONE_SHORT)`);
+        }
       }
     }
   });

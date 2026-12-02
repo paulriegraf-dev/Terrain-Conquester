@@ -22,8 +22,6 @@ import { portraitCanvas, sheetImage, spriteBounds, whenLoaded } from './unitPort
 /** Logische Größe der Bühne. */
 export const STAGE_W = 960;
 export const STAGE_H = 540;
-/** Ganzzahlige Skalierung gilt, solange sie mindestens diesen Anteil der passenden Größe erreicht (wie fit() im Mock-up). */
-const INTEGER_MIN_SHARE = 0.75;
 /** Die übrigen Reiter (nicht skalierter Altinhalt) werden mit diesem Anteil der Bühnen-Skalierung vergrößert, nie unter 1. */
 const OLD_ZOOM_SHARE = 0.75;
 /** Figur auf der Bühne: höchstens so hoch (Logikpixel), Bilddauer je Animation in ms. */
@@ -190,8 +188,13 @@ class CodexView {
   // ------------------------------------------------------------------ Skalierung
 
   /**
-   * Bühne einpassen: ein Logikpixel = ganze Zahl Gerätepixel, der Rest bleibt dunkler Rand. Wäre die ganzzahlige
-   * Größe kleiner als 75 % der passenden (kleines oder krummes Fenster, auch unter 960×540), wird stufenlos eingepasst.
+   * Bühne einpassen (gleiche Regel und Stufen wie die Titel-Bühne, `fitStage` in stage.ts des Menü-Umbaus; nach dem
+   * Zusammenführen lassen sich beide Stellen auf eine Funktion legen):
+   * - Fenster ab 960×540 CSS-Pixel: größte Skalierung k / dpr (k ganzzahlig), die hineinpasst – ein Logikpixel ist
+   *   eine ganze Zahl Gerätepixel, der Rest bleibt dunkler Rand. Nie stufenlos.
+   * - Gebrochene Systemskalierung (125 %, 150 %) in einem Fenster, in das nur eine Stufe unter 1 passt: Skalierung 1
+   *   (leicht weiche Kacheln) statt zu verkleinern.
+   * - Fenster kleiner als 960×540: Rückfall, die Bühne wird stufenlos verkleinert, damit alles sichtbar bleibt.
    */
   private fit(): void {
     const dpr = this.win.devicePixelRatio || 1;
@@ -199,8 +202,8 @@ class CodexView {
     const h = this.root.clientHeight;
     if (w === 0 || h === 0) return;
     let s = Math.min(w / STAGE_W, h / STAGE_H);
-    const whole = Math.floor(s * dpr) / dpr;
-    if (whole >= 1 / dpr && whole >= s * INTEGER_MIN_SHARE) s = whole;
+    // Kleiner Zuschlag wie in fitStage: Fenstermaße sind ganze CSS-Pixel (bei 175 % käme sonst 1,9995 statt 2 heraus).
+    if (s >= 1) s = Math.max(1, Math.floor(s * dpr + 0.01) / dpr);
     const snap = (v: number): number => Math.round(v * dpr) / dpr;
     const st = this.root.style;
     st.setProperty('--cx-s', String(s));
@@ -403,17 +406,17 @@ class CodexView {
         : '<p>Kein eigener Kniff.</p>'}</div>
       <div class="cxu-step" style="--i:1"><span class="cxu-k">${escapeHtml(s.gear.title)}</span>${gear ? `<div class="cxu-gear">${gear}</div>` : '<p>Kein Ausbau – kommt nicht aus einer Fabrik.</p>'}</div>
       <div class="cxu-step ks${k?.boughtAt !== undefined ? ' got' : ''}" style="--i:2"><span class="cxu-k">Schlussstein${k?.boughtAt !== undefined ? ` · gewählt, Tor ${k.boughtAt}` : ''}</span>${k
-        ? `<span class="cxu-ico" aria-hidden="true">${escapeHtml(k.icon)}</span><b>${escapeHtml(k.name)}</b><p>${escapeHtml(k.rule)}</p><p class="rein">${escapeHtml(k.rein)}</p>`
+        ? `<span class="cxu-ico" aria-hidden="true">${escapeHtml(k.icon)}</span><b>${escapeHtml(k.name)}</b><p>${escapeHtml(k.short ?? k.rule)}</p><span class="cxu-sr" id="cxu-ks-full">${escapeHtml(`${k.rule} Zügel: ${k.rein}`)}</span>`
         : '<p>Kein Schlussstein.</p>'}</div>`;
-    // Lange Regeln rollen im Feld; dann ist es auch mit der Tastatur erreichbar (Pfeil auf/ab).
-    for (const step of this.el.steps.querySelectorAll<HTMLElement>('.cxu-step')) {
-      if (step.scrollHeight > step.clientHeight + 1) {
-        step.classList.add('more');
-        step.dataset.tip = [...step.querySelectorAll('b, p')].map((x) => x.textContent).join(String.fromCharCode(10));
-        step.tabIndex = 0;
-        step.setAttribute('role', 'group');
-        step.setAttribute('aria-label', `${step.querySelector('.cxu-k')?.textContent ?? ''} (rollbar)`);
-      }
+    // Im Feld steht der Kurztext. Die volle Regel samt Zügel zeigt der Tooltip – beim Überfahren und, weil das Feld
+    // fokussierbar ist, auch mit Tastatur und Gamepad; Vorleseprogramme bekommen sie über aria-describedby.
+    const ks = this.el.steps.querySelector<HTMLElement>('.cxu-step.ks');
+    if (k && ks) {
+      ks.dataset.tip = `${k.rule}\nZügel: ${k.rein}`;
+      ks.tabIndex = 0;
+      ks.setAttribute('role', 'group');
+      ks.setAttribute('aria-label', `Schlussstein ${k.name}: ${k.short ?? k.rule}`);
+      ks.setAttribute('aria-describedby', 'cxu-ks-full');
     }
   }
 

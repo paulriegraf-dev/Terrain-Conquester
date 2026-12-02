@@ -1,7 +1,7 @@
 import { ARMOR_NAMES } from '../data/combat';
 import { FACTIONS, FACTION_IDS, buildingIds } from '../data/factions';
 import type { BuildingUpgradeDef, FactionId } from '../data/factions';
-import { KEYSTONE_OF, keystoneId } from '../data/keystones';
+import { KEYSTONE_OF, KEYSTONE_SHORT, keystoneId } from '../data/keystones';
 import { MOVE_PROFILES } from '../data/movement';
 import { RULES } from '../data/rules';
 import { UNITS } from '../data/units';
@@ -107,7 +107,8 @@ export interface UnitSheet {
   trick?: { name: string; description: string; cost: number };
   gear: { title: string; items: GearItem[] };
   /** `boughtAt`: in der laufenden Partie gewählt, an diesem Tor. */
-  keystone?: { icon: string; name: string; rule: string; rein: string; boughtAt?: number };
+  /** `short`: Kurztext für das Feld (fehlt er, steht dort die Regel); Regel und Zügel stehen im Tooltip. */
+  keystone?: { icon: string; name: string; short?: string; rule: string; rein: string; boughtAt?: number };
   /** Hinweis, ab wann es Schlusssteine gibt (Zeit-Tor). */
   gateHint: string;
 }
@@ -249,7 +250,7 @@ export function unitSheet(f: FactionId, unit: UnitId, bought: Readonly<Record<st
     fears: capped(fears),
     trick: trick ? { name: trick.name, description: trick.description, cost: trick.cost } : undefined,
     gear: { title: gearTitle, items: gearItems([...own, ...wide]) },
-    keystone: k ? { icon: k.icon, name: k.name, rule: k.rule, rein: k.rein, boughtAt: gate } : undefined,
+    keystone: k ? { icon: k.icon, name: k.name, short: KEYSTONE_SHORT[unit], rule: k.rule, rein: k.rein, boughtAt: gate } : undefined,
     gateHint: `Schlusssteine: Zeit-Tor ab ${clock(RULES.keystoneGate.first)}`,
   };
 }
