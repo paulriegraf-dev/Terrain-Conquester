@@ -56,11 +56,14 @@ Schriften als Variablen an `#codex`: `--f-menu` (Pixelify Sans, dann Silkscreen)
 
 ### Skalierung (`fit()` in `codexUnits.ts`)
 
-Gleiche Regel wie im Mock-up, zusätzlich auf die Höhe angewandt:
+Stand Runde 2 (Entscheidung des Nutzers): immer ganzzahlig auf Gerätepixel, nie stufenlos, solange das Fenster mindestens 960×540 CSS-Pixel hat. Die 75-%-Regel des Mock-ups ist entfallen.
 
 1. passende Größe `s = min(Breite / 960, Höhe / 540)`
-2. ganzzahlig `g = floor(s × dpr) / dpr`
-3. `g` gilt, wenn es mindestens ein Gerätepixel ist und mindestens 75 % von `s` erreicht (`INTEGER_MIN_SHARE`). Sonst wird stufenlos auf `s` eingepasst.
+2. ab `s ≥ 1`: `s = max(1, floor(s × dpr + 0,01) / dpr)`, also die größte Stufe k / dpr, die hineinpasst; der Rest ist dunkler Rand.
+3. Gebrochene Systemskalierung (125 %, 150 %) in einem Fenster, in das nur eine Stufe unter 1 passt: Skalierung 1. Ein Logikpixel ist dann 1,25 bzw. 1,5 Gerätepixel, die Kacheln sind leicht weich; verkleinert wird nicht.
+4. Fenster kleiner als 960×540: Rückfall, die Bühne wird stufenlos verkleinert, damit alles sichtbar bleibt.
+
+Das sind Regel und Stufen von `fitStage` in `src/ui/stage.ts` des Menü-Umbaus (Worktree `code-menue`), einschließlich des Zuschlags 0,01. **Nach dem Merge können beide Stellen auf eine gemeinsame Funktion gelegt werden**: `fit()` in `codexUnits.ts` ruft dann `fitStage` auf. Einziger Unterschied ist Punkt 4: Die Titel-Bühne nimmt unter 960×540 die Fenstergröße an und ordnet ihr Layout neu, die Übersicht hat ein festes Layout und wird verkleinert.
 
 | Fenster | Ergebnis |
 |---|---|
@@ -69,7 +72,9 @@ Gleiche Regel wie im Mock-up, zusätzlich auf die Höhe angewandt:
 | 2560×1440 | 2×, 1920×1080 mit Rand |
 | 1280×720 bei dpr 2 | 1× (2 Gerätepixel je Logikpixel) |
 | 1536×864 bei dpr 1,25 | 1,6× (genau 2 Gerätepixel) |
-| 1920×950 (Browserfenster mit Leisten) | Rückfall: 1,76× stufenlos, Pixel nicht mehr gleichmäßig |
+| 1920×950 (Browserfenster mit Leisten) | 1×, 960×540 mit dunklem Rand |
+| 1536×730 bei dpr 1,25 | 1× (Ausnahme Punkt 3: die nächste ganze Stufe 1,6× passt in der Höhe nicht, 0,8× würde verkleinern) |
+| 1097×617 bei dpr 1,75 | 1,14× (genau 2 Gerätepixel) |
 | unter 960×540, z. B. 844×390 | Rückfall: stufenlos verkleinert (0,72×), alles bleibt sichtbar, Schrift entsprechend klein |
 
 Die übrigen Reiter liegen neben der Bühne und werden mit `max(1, 0,75 × s)` vergrößert (`OLD_ZOOM_SHARE`), bei 1080p also 1,5×.
@@ -117,7 +122,7 @@ Aus `codex.ts` übernommen und dort weiter fest verdrahtet: die Zuordnung Boden 
 
 ## Bedienung
 
-- Tab-Reihenfolge: Fraktionsreiter, Schließen, Themenreiter, Liste, Pfeil links, Stand/Laufen/Angriff, Pfeil rechts, rollbare Ausbau-Felder, Konter-Porträts. Tab bleibt in der Übersicht.
+- Tab-Reihenfolge: Fraktionsreiter, Schließen, Themenreiter, Liste, Pfeil links, Stand/Laufen/Angriff, Pfeil rechts, Schlussstein-Feld (zeigt die volle Regel), Konter-Porträts. Tab bleibt in der Übersicht.
 - Pfeil links/rechts: vorige/nächste Einheit der Fraktion, mit Umlauf. Escape und F1 schließen; der Fokus geht zurück auf den Auslöser.
 - Fokus: heller Rahmen, anders als Überfahren und Auswahl. Tooltips erscheinen auch bei Tastatur- und Gamepad-Fokus.
 - Gamepad: `src/ui/gamepad.ts` ist unverändert und läuft über die Knöpfe der Übersicht (mit nachgebildetem Pad geprüft: Steuerkreuz, A, B).
@@ -134,7 +139,8 @@ Aus `codex.ts` übernommen und dort weiter fest verdrahtet: die Zuordnung Boden 
 | Takt zeigt Sekunden („1,6 s“) statt „schnell/mittel/langsam“; Balken gemessen an der langsamsten Waffe (3,2 s) statt fest an 4 s. | Vorgabe „Zahl rechts“ und „relativ zum Maximum“; keine fest verdrahteten Wortgrenzen. |
 | „Bauwerk“ statt „Gebäude“. | So heißt die Panzerung in den Daten (`ARMOR_NAMES`). |
 | Etiketten in normaler Schreibung ohne Sperrung, mindestens 11 px. | Vorgabe und Schriftregeln aus `BERICHT.md`. „Spezialisierung“ ist ganz lesbar. |
-| Zeit-Tor-Hinweis in der Kopfzeile des Ausbau-Felds („Schlusssteine: Zeit-Tor ab 10:00“), nicht im Schlussstein-Feld. | Spart dort eine Zeile; die meisten Regeln passen dadurch ganz hinein. |
+| Schlussstein-Feld zeigt Name und Kurztext (`KEYSTONE_SHORT`), nicht Regel und Zügel. | Entscheidung des Nutzers (Runde 2): Lange Regeln passten nicht ins Feld. Regel und Zügel stehen im Tooltip. |
+| Zeit-Tor-Hinweis in der Kopfzeile des Ausbau-Felds („Schlusssteine: Zeit-Tor ab 10:00“), nicht im Schlussstein-Feld. | gilt für alle Schlusssteine, steht einmal am Feld. |
 | Feld 2 heißt bei den Terra-Formern „Alle Fabriken“ (Mock-up: „Fraktion“). Helden und Geworfene ohne Fabrik: „Kein Ausbau – kommt nicht aus einer Fabrik.“ | klarer als ein Strich. |
 | Gerufene der Terra-Former zeigen die Spezialisierung ihrer Linie (Mock-up: keine). | Der Kniff nennt beide Einheiten, der Reiter „Ausbau“ ordnet ihn ebenso der Fabrik zu. |
 | Liste enger gesetzt (72 statt 78 je Gruppe). | Sechs Gruppen der Terra-Former passen ohne Rollen. |
@@ -143,7 +149,8 @@ Aus `codex.ts` übernommen und dort weiter fest verdrahtet: die Zuordnung Boden 
 
 ## Offen
 
-- **Lange Schlussstein-Regeln rollen im Feld**: Myr-Drohnen (Brechstange), Myr-Katapult, Battlesphäre, Steppenjäger, Frontbrecher. Ein Pfeil mit Verlauf zeigt es an, der ganze Text steht im Tooltip, das Feld ist mit der Tastatur erreichbar. Mit dem Gamepad lässt es sich fokussieren (Tooltip), aber nicht rollen. Alternative: für diese Fälle die Kurzfassung `KEYSTONE_SHORT` zeigen.
+- **Schlussstein-Feld** (Runde 2 erledigt): Im Feld steht der Kurztext, nichts rollt mehr, der Pfeil mit Verlauf ist weg. Die volle Regel samt Zügel zeigt der Tooltip beim Überfahren und bei Fokus; das Feld ist dafür mit Tab und Gamepad erreichbar und trägt `aria-describedby` auf den vollen Text. Alle 23 Schlusssteine haben einen Kurztext, bei allen 29 Einheiten bleiben im Feld mindestens 64 px frei. Fehlt einer neuen Einheit der Kurztext, steht die volle Regel im Feld und wird bei Überlänge abgeschnitten; der Test `tests/codexUnits.test.ts` schlägt dann an.
+- **Gebrochene Systemskalierung** in knappen Fenstern (Punkt 3 der Skalierung) zeichnet die Kacheln leicht weich.
 - **Rollentext**: bei 7 von 29 Einheiten länger als vier Zeilen (mit „…“, ganzer Satz im Tooltip).
 - **Schnelle Konter (28 px)** zeigen bei großen Figuren nur einen kleinen Ausschnitt um den Kopf und sind schwer zu erkennen. Mit gemalten Porträts erledigt sich das.
 - **Übrige Reiter** sind nur eingerahmt, nicht neu gestaltet: alte Farben (Navy), alte Schriften mit Versalien, Porträts nicht ganzzahlig skaliert.
@@ -155,7 +162,7 @@ Aus `codex.ts` übernommen und dort weiter fest verdrahtet: die Zuordnung Boden 
 
 Skripte liegen im Scratchpad (`pw/d/`), nicht im Repo. Schriften wurden im Playwright-Skript zur Laufzeit von Google Fonts nachgeladen (Link des Mock-ups), damit die Bilder dem Endzustand entsprechen. Mit den heutigen Font-Links (ohne Pixelify Sans) greift Silkscreen: breite Versalien, Etiketten und lange Namen laufen dann über.
 
-Screenshots in `docs/ui-review/`: `uebersicht-d-vorher-einheiten.png`, `uebersicht-d-nachher-technoclan.png`, `-myriaden.png`, `-terraformer.png`, `-angriff-tooltip.png`, `-reiter-konter.png`, `-1280x720.png`, `-2560x1440.png`, `-1280x720-dpr2.png`, `-1920x950-rueckfall.png`, `-844x390-rueckfall.png`.
+Screenshots in `docs/ui-review/`: `uebersicht-d-vorher-einheiten.png`, `uebersicht-d-nachher-technoclan.png`, `-myriaden.png`, `-terraformer.png`, `-angriff-tooltip.png`, `-reiter-konter.png`, `-1280x720.png`, `-2560x1440.png`, `-1280x720-dpr2.png`, `-1920x950.png`, `-1536x730-dpr125.png`, `-844x390-rueckfall.png`.
 
 Ergebnisse (02.12.):
 
@@ -163,5 +170,7 @@ Ergebnisse (02.12.):
 - Tests: 505 von 505 bestanden, in 71 von 72 Testdateien. `tests/raum.test.ts` beendet sich auf diesem Rechner nicht (hing 11 Minuten ohne Rechenzeit, im Worktree `code-menue` zur selben Zeit ebenso). Die Datei und `src/net` sind von diesem Branch nicht berührt; ich habe sie ausgelassen und nicht untersucht.
 - Im gebauten Spiel mit Playwright (Edge): alle 29 Einheiten einmal gewählt, ohne Konsolenfehler, ohne leeres Feld, ohne leeres Porträt, ohne abgeschnittenes Etikett; Werte-Spalte und Liste laufen bei keiner Einheit über. Stand/Laufen/Angriff, Pfeile und Pfeiltasten mit Umlauf, schnelles Wechseln, Konter-Porträt (Tooltip, Sprung zu Fraktion und Einheit), alle fünf übrigen Reiter samt Gegner-Wahl und ganzer Tafel, Tab-Falle, Escape/F1, zehnmal Öffnen und Schließen (danach genau eine Schleife, nach dem Schließen keine), Öffnen vom Titelbild und aus einer laufenden Partie.
 - Gemaltes Porträt: in einer Kopie des Worktrees mit einem Testbild über `PORTRAIT_FILES` eingehängt, gebaut und angesehen (Liste 1:1 beschnitten, Konter halbiert). Die Kopie ist gelöscht.
+
+Runde 2 (02.12., Kurztext im Schlussstein-Feld, Skalierung nur ganzzahlig): Typecheck und Build fehlerfrei; `tests/codexUnits.test.ts` und `tests/stammdaten.test.ts` bestanden (5 von 5), die übrigen Tests sind in dieser Runde nicht erneut gelaufen. Alle 29 Einheiten erneut durchgeklickt: kein Überlauf in einem Ausbau-Feld, keine Konsolenfehler. Schlussstein-Tooltip mit Maus, Tab und nachgebildetem Gamepad geprüft.
 
 Nicht geprüft: echtes Gamepad, Firefox und Safari, `npm run dev` (der Dev-Server lädt `codex.css` über das native `@import`), die eingebetteten Schriften des Titelmenüs, die endgültige Rahmengrafik.
