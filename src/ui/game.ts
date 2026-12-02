@@ -62,7 +62,7 @@ import type { NetMsg, OnlineMatch, RejoinPayload } from '../net/protocol';
 import { LocalRoom, PeerRoom, newRoomCode, normalizeCode } from '../net/room';
 import type { Room, RoomStatus } from '../net/room';
 import { gameVersion } from '../net/version';
-import { defaultLobbySettings, renderLobby } from './lobby';
+import { defaultLobbySettings } from './lobby';
 import type { LobbyView } from './lobby';
 import { FactionScreen } from './faction';
 import { PauseMenu } from './pauseMenu';
@@ -294,16 +294,14 @@ export class Game {
     const params = new URLSearchParams(location.search);
     const code = normalizeCode(params.get('raum') ?? '');
     if (code) {
-      this.closeTitle();
       this.lobby.local = params.get('lokal') === '1';
-      this.openLobby();
+      this.openLobby(true);
       // h=1: Diese Seite war der Host (neu geladen) – denselben Raum wieder öffnen.
       if (params.get('h') === '1') this.hostRoom(code);
       else this.joinRoom(code);
-    } else {
-      this.titleFx?.start();
-      this.titleHero?.start();
     }
+    this.titleFx?.start();
+    this.titleHero?.start();
     // Kleiner Diagnose-Zugang (Multiplayer-Tests, Fehlersuche): Tick und Fingerabdruck der Welt.
     (window as unknown as { __tc?: unknown }).__tc = { tick: () => this.session.world.tick, hash: () => hashWorld(this.session.world), mode: () => this.session.mode, online: () => !!this.session.lockstep, delay: () => this.session.lockstep?.delay ?? null,
       // Womit läuft die Partie? (Prüfung der Fraktionswahl)
@@ -873,7 +871,6 @@ export class Game {
     startMenuGamepad(this.doc, () => {
       if (this.codexOpen) return this.doc.getElementById('codex');
       if (this.titleOpen) return this.titleScreen === 'faction' ? this.doc.getElementById('faction-screen') : this.doc.querySelector('.tp');
-      if (this.lobbyOpen) return this.doc.getElementById('mp-card');
       if (this.menuOpen) return this.pauseMenu?.element ?? null;
       return null;
     });
@@ -1121,8 +1118,26 @@ export class Game {
     const stage = this.doc.getElementById('title-stage');
     if (screen && stage) mountStage(screen, stage, this.doc.getElementById('title-mark'));
     if (stage) this.faction = new FactionScreen(this.doc, stage, {
-      mpFaction: () => undefined,
-      mpSetting: () => undefined,
+      mpFaction: (f) => {
+        const st = this.lobby.settings;
+        if (this.room?.role === 'host') {
+          st.hostFaction = f;
+          this.sendLobby();
+        } else {
+          st.guestFaction = f;
+          if (this.room?.status === 'connected') this.room.send({ k: 'pick', faction: f });
+        }
+        this.renderLobbyCard();
+      },
+      mpSetting: (key, value) => {
+        const st = this.lobby.settings;
+        if (this.room?.role !== 'host') return;
+        if (key === 'map') st.mapId = value;
+        else if (key === 'side') st.hostSide = value === '1' ? 1 : 0;
+        else st.overtime = value as typeof st.overtime;
+        this.sendLobby();
+        this.renderLobbyCard();
+      },
     });
     const version = this.doc.getElementById('title-version');
     if (version) version.textContent = `Version ${gameVersion()}`;
@@ -1386,9 +1401,18 @@ export class Game {
         this.openFaction('ki');
         break;
       case 'faction-back':
+        if (this.lobbyOpen) {
+          // Mehrspieler: Raum verlassen und zurück zum Startmenü.
+          this.leaveRoom();
+          this.lobbyOpen = false;
+        }
         this.closeFaction();
         break;
       case 'faction-start': {
+        if (this.lobbyOpen) {
+          if (this.faction?.canStart) this.startOnline();
+          break;
+        }
         const opts = this.faction?.options();
         if (!opts) break;
         this.saveAbandoned();
@@ -1435,7 +1459,6 @@ export class Game {
         this.leaveToTitle();
         break;
       case 'mp-open':
-        this.closeTitle();
         this.openLobby();
         break;
       case 'mp-host':
@@ -1443,13 +1466,6 @@ export class Game {
         break;
       case 'mp-join':
         this.joinRoom(this.lobby.joinCode);
-        break;
-      case 'mp-leave':
-        // Zurück aus dem Mehrspieler-Raum: zum Startbildschirm (nicht in die Einstellungen gegen die KI).
-        this.leaveRoom();
-        this.lobbyOpen = false;
-        this.doc.getElementById('mp-overlay')!.hidden = true;
-        this.showTitle();
         break;
       case 'mp-copy':
         void navigator.clipboard?.writeText(this.lobby.link).then(() => {
@@ -2007,20 +2023,28 @@ export class Game {
     }
   }
 
-  private openLobby(): void {
+  /**
+   * Mehrspieler-Lobby: die Fraktionswahl im Modus `mp` mit Raumzeile (Raum erstellen oder beitreten, Code, Stand).
+   * `instant` ohne Übergang – Einladungslink, Rückkehr nach einer Runde.
+   */
+  private openLobby(instant = false): void {
     this.lobbyOpen = true;
     this.closeMenu();
     if (this.session.mode !== 'demo') this.startDemo();
     this.hud.hideOverlays();
+    const wasOpen = this.titleOpen;
+    if (!wasOpen) this.showTitle();
+    // Nach einer Runde bleibt die eigene Fraktion gewählt – beide können gleich wieder starten.
+    const st = this.lobby.settings;
+    const mine = this.room?.status === 'connected' ? (this.room.role === 'host' ? st.hostFaction : st.guestFaction) : null;
+    this.openFaction('mp', mine ? { factions: [mine, mine] } : undefined, instant || !wasOpen);
     this.renderLobbyCard();
   }
 
+  /** Stand des Raums in die Fraktionswahl schreiben (der Name stammt von der früheren Lobby-Karte). */
   private renderLobbyCard(): void {
     if (!this.lobbyOpen) return;
-    this.hud.hideOverlays();
-    const card = this.doc.getElementById('mp-card')!;
-    card.innerHTML = renderLobby(this.lobby);
-    this.doc.getElementById('mp-overlay')!.hidden = false;
+    this.faction?.setLobby(this.lobby);
   }
 
   private bindLobbyInputs(): void {
@@ -2112,7 +2136,8 @@ export class Game {
     this.leaveRoom();
     this.setUrl(`?raum=${code}${this.lobby.local ? '&lokal=1' : ''}`);
     this.lobby = { ...this.lobby, role: 'guest', status: 'connecting', detail: '', code, link: '', copied: false, ping: 0 };
-    this.lobby.settings = { ...defaultLobbySettings(), guestFaction: this.lobby.settings.guestFaction ?? 'technoclan' };
+    // Ohne Vorgabe: Der Gast meldet seine Fraktion erst, wenn er ein Plakat gewählt hat.
+    this.lobby.settings = { ...defaultLobbySettings(), guestFaction: null };
     this.room = this.makeRoom('guest', code);
     this.renderLobbyCard();
   }
@@ -2142,7 +2167,8 @@ export class Game {
     this.lobby.detail = detail ?? '';
     if (st === 'connected') {
       this.room?.send({ k: 'hello', v: gameVersion(), match: this.activeMatchId() });
-      if (this.room?.role === 'guest') this.room.send({ k: 'pick', faction: this.lobby.settings.guestFaction ?? 'technoclan' });
+      const picked = this.lobby.settings.guestFaction;
+      if (this.room?.role === 'guest' && picked) this.room.send({ k: 'pick', faction: picked });
     }
     if ((st === 'closed' || st === 'error') && this.activeMatchId()) {
       if (st === 'error' && this.reconnectSince) {
@@ -2464,7 +2490,6 @@ export class Game {
     this.closeMenu();
     this.lobbyOpen = false;
     this.closeTitle();
-    this.doc.getElementById('mp-overlay')!.hidden = true;
     this.doc.body.classList.remove('start-mode');
     this.music.play('game');
     const m = p.match;
@@ -2521,7 +2546,6 @@ export class Game {
     this.closeMenu();
     this.lobbyOpen = false;
     this.closeTitle();
-    this.doc.getElementById('mp-overlay')!.hidden = true;
     this.doc.body.classList.remove('start-mode');
     this.music.play('game');
     this.session = new Session('play', m.mapId, m.seed, 'normal', m.factions, undefined, m.overtime, me, ls);
@@ -2573,9 +2597,8 @@ export class Game {
   private returnToLobby(): void {
     this.mp = null;
     this.onlineEnded = false;
-    this.lobbyOpen = true;
     this.startDemo();
-    this.renderLobbyCard();
+    this.openLobby(true);
   }
 
   /** Menü → Zurück zum Startbildschirm (im Multiplayer: aufgeben und Raum verlassen). */
@@ -2610,7 +2633,6 @@ export class Game {
     if (this.session.lockstep && !this.session.world.result && !this.onlineEnded) this.room?.send({ k: 'resign' });
     this.leaveRoom();
     this.lobbyOpen = false;
-    this.doc.getElementById('mp-overlay')!.hidden = true;
     this.closeMenu();
     this.startDemo();
     this.showTitle();

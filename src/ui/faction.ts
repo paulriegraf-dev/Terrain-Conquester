@@ -404,7 +404,7 @@ export class FactionScreen {
       if (preset.side !== undefined) this.side = preset.side;
       if (preset.stations) this.stations = preset.stations;
     }
-    if (mode === 'mp') this.sel = null;
+    if (mode === 'mp' && !preset?.factions) this.sel = null;
     this.open_ = true;
     this.root.setAttribute('aria-hidden', 'false');
     for (const p of Object.values(this.posters)) p.el.tabIndex = 0;
