@@ -212,13 +212,15 @@ describe('Lernen aus Partien von Menschen', () => {
 });
 
 describe('Stufen-Auswahl (18.11.)', () => {
-  it('Startbildschirm: nur „Normal“ (= intern easy, vorgewählt) und „Paulslike“; das alte Normal ist nicht wählbar', async () => {
+  it('Fraktionswahl: nur „Normal“ (= intern easy, vorgewählt) und „Paulslike“; das alte Normal ist nicht wählbar', async () => {
     const { readFileSync } = await import('node:fs');
     const { AI_LEVEL_CHOICES } = await import('../src/ai/simpleAi');
-    const html = readFileSync('index.html', 'utf8');
-    const radios = [...html.matchAll(/<input type="radio" name="opt-level"[^>]*value="(\w+)"([^>]*)><span>([^<]+)<\/span>/g)].map((m) => ({ level: m[1], checked: /checked/.test(m[2]!), name: m[3] }));
-    assert.deepEqual(radios.map((r) => ({ level: r.level, name: r.name })), AI_LEVEL_CHOICES.map((c) => ({ level: c.level, name: c.name })));
-    assert.deepEqual(radios.filter((r) => r.checked).map((r) => r.level), ['easy']);
-    assert.ok(!radios.some((r) => r.level === 'normal'));
+    // Seit dem Menü-Umbau (02.12.) steht die Auswahl nicht mehr als Radioknöpfe in index.html: Die Fraktionswahl
+    // (src/ui/faction.ts) baut ihre Chips aus AI_LEVEL_CHOICES und wählt den ersten Eintrag vor.
+    assert.deepEqual(AI_LEVEL_CHOICES.map((c) => ({ level: c.level, name: c.name })), [{ level: 'easy', name: 'Normal' }, { level: 'paulslike', name: 'Paulslike' }]);
+    const src = readFileSync('src/ui/faction.ts', 'utf8');
+    assert.ok(src.includes('const LEVELS = AI_LEVEL_CHOICES.map('), 'Chips kommen aus AI_LEVEL_CHOICES');
+    assert.ok(src.includes('private level: AiLevel = AI_LEVEL_CHOICES[0]!.level;'), 'der erste Eintrag ist vorgewählt');
+    assert.ok(src.includes(`this.level = preset.level === 'paulslike' ? 'paulslike' : 'easy';`), 'eine Vorbelegung kann das alte Normal nicht einschleusen');
   });
 });

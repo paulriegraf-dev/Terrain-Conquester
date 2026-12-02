@@ -163,14 +163,14 @@
 .fs-room[hidden] { display: none; }
 .fs-roomrow { display: flex; align-items: center; flex-wrap: wrap; justify-content: center; gap: 8px 12px; font-family: var(--font-menu); font-size: 15px; }
 .fs-rlbl, .fs-or { color: #a2977f; font-weight: 400; }
-.fs-rcode { font-family: var(--font-display); font-size: 24px; letter-spacing: .1em; color: var(--fs-brass); text-shadow: 0 2px 0 #3b1c06; }
+.fs-rcode { font-family: var(--font-data); font-weight: 500; font-size: 22px; letter-spacing: .14em; color: var(--fs-brass); text-shadow: 0 2px 0 #3b1c06; }
 .fs .fs-rbtn { position: relative; z-index: 0; min-height: 32px; padding: 2px 14px; font-family: var(--font-menu); font-weight: 600; font-size: 15px; color: #f8e9c8; text-shadow: 0 2px 0 #2a0a10; }
 .fs .fs-rbtn::before { content: ""; position: absolute; inset: 0; z-index: -1; border: 12px solid transparent; border-image: url(../assets/ui/btn_copper.png) 6 fill / 12px stretch; image-rendering: pixelated; }
 .fs .fs-rbtn:hover::before { border-image-source: url(../assets/ui/btn_copper_hover.png); }
 .fs .fs-rbtn:active { transform: translateY(2px); }
 .fs .fs-rbtn:active::before { border-image-source: url(../assets/ui/btn_copper_down.png); }
 .fs-code { display: flex; align-items: center; gap: 8px; color: #a2977f; font-weight: 400; }
-.fs-code input { width: 110px; height: 32px; padding: 0 8px; border: 0; background: #0a0b14; box-shadow: inset 0 3px 0 #04040a, inset 3px 0 0 #06070e, inset 0 -2px 0 #4a5a70, inset -2px 0 0 #35435a; font-family: var(--font-display); font-size: 16px; letter-spacing: .1em; text-transform: uppercase; color: var(--fs-brass); }
+.fs-code input { width: 110px; height: 32px; padding: 0 8px; border: 0; background: #0a0b14; box-shadow: inset 0 3px 0 #04040a, inset 3px 0 0 #06070e, inset 0 -2px 0 #4a5a70, inset -2px 0 0 #35435a; font-family: var(--font-data); font-weight: 500; font-size: 16px; letter-spacing: .12em; text-transform: uppercase; color: var(--fs-brass); }
 .fs-code input::placeholder { color: #5b5346; }
 .fs-state { display: inline-flex; align-items: center; gap: 8px; font-weight: 400; color: #e3d9c7; }
 .fs-state.bad, .fs-err { color: #ff9c92; }

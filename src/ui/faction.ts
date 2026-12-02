@@ -1,3 +1,4 @@
+import { AI_LEVEL_CHOICES } from '../ai/simpleAi';
 import type { AiLevel } from '../ai/simpleAi';
 import { FACTIONS, FACTION_IDS } from '../data/factions';
 import type { FactionId } from '../data/factions';
@@ -51,11 +52,12 @@ const STORY: Record<FactionId, { tag: string; pts: [string, string, string] }> =
   myriaden: { tag: 'Masse und Opfer', pts: ['Billige Myrs, die sich in der Gruppe stärken', 'Dienen als Munition und opfern sich', 'Wenig Aufklärung, kein Flankierer'] },
   terraformer: { tag: 'Raum statt Masse', pts: ['Je Bodenart eine eigene Fabrik', 'Zähe Wächter halten die Linie', 'Terraformer formen Boden und rufen Spezialeinheiten'] },
 };
-/** Stufen der KI wie in der bisherigen Startkarte: „Normal“ ist intern `easy`. Die Erklärzeile folgt den Stufenwerten der KI. */
-const LEVELS: readonly { level: AiLevel; name: string; info: string }[] = [
-  { level: 'easy', name: 'Normal', info: 'Entscheidet gemächlich und greift öfter zur zweitbesten Wahl.' },
-  { level: 'paulslike', name: 'Paulslike', info: 'Entscheidet schnell und nimmt immer die beste Wahl.' },
-];
+/** Stufen der KI aus AI_LEVEL_CHOICES („Normal“ ist intern `easy`, das alte Normal ist nicht wählbar). Die Erklärzeile folgt den Stufenwerten der KI. */
+const LEVEL_INFO: Partial<Record<AiLevel, string>> = {
+  easy: 'Entscheidet gemächlich und greift öfter zur zweitbesten Wahl.',
+  paulslike: 'Entscheidet schnell und nimmt immer die beste Wahl.',
+};
+const LEVELS = AI_LEVEL_CHOICES.map((c) => ({ ...c, info: LEVEL_INFO[c.level] ?? '' }));
 
 // ------------------------------------------------------------------ Plakat-Szenen
 
@@ -325,7 +327,7 @@ export class FactionScreen {
   private hover: FactionId | null = null;
   private map = 0; // 0 = Zufall, sonst MAPS[map - 1]
   private enemy: Enemy = 'random';
-  private level: AiLevel = 'easy';
+  private level: AiLevel = AI_LEVEL_CHOICES[0]!.level;
   private side: PlayerId = 0;
   private stations: StationMode = 'random';
   private more = false;
