@@ -5,7 +5,25 @@
  */
 import { build } from 'esbuild';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { dirname, extname, join } from 'node:path';
 import { simSourceHash } from './simSource.mjs';
+
+const MIME = { '.png': 'image/png', '.webp': 'image/webp', '.woff2': 'font/woff2' };
+
+/** CSS in einem Stück: lokale `@import "./x.css";` einsetzen und `url(../assets/…)` als Daten-URL einbetten. */
+async function bundleCss(file) {
+  let css = await readFile(file, 'utf8');
+  for (const m of [...css.matchAll(/@import\s+["']\.\/([^"']+)["'];/g)]) {
+    const part = await bundleCss(join(dirname(file), m[1]));
+    css = css.replace(m[0], () => part);
+  }
+  for (const m of new Set([...css.matchAll(/url\(["']?(\.\.\/assets\/[^"')]+)["']?\)/g)].map((x) => x[1]))) {
+    const data = await readFile(join(dirname(file), m));
+    const uri = `data:${MIME[extname(m)]};base64,${data.toString('base64')}`;
+    css = css.replaceAll(new RegExp(`url\\(["']?${m.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}["']?\\)`, 'g'), () => `url(${uri})`);
+  }
+  return css;
+}
 
 const result = await build({
   entryPoints: ['src/main.ts'],
@@ -19,7 +37,7 @@ const result = await build({
   define: { __SIM_SOURCE__: JSON.stringify(simSourceHash()) },
 });
 const js = result.outputFiles[0].text.replace(/<\/script/gi, '<\\/script');
-const css = await readFile('src/styles.css', 'utf8');
+const css = await bundleCss('src/styles.css');
 const template = await readFile('index.html', 'utf8');
 
 const styleTag = `<style>\n${css}</style>`;
