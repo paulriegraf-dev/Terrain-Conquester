@@ -4,6 +4,19 @@
  * rechts eine schmale Lageleiste (Energie, Markt, Lagebericht, Ansicht).
  * Auf großen Bildschirmen muss nichts gescrollt werden. Bewusst nur ein dunkles Thema.
  */
+/* Schriften liegen lokal unter assets/fonts (SIL Open Font License, Lizenztexte daneben), nur lateinischer Zeichensatz.
+   Der Build bettet sie in die Einzeldatei ein; es wird nichts mehr von Google Fonts geladen. */
+@font-face { font-family: "Silkscreen"; font-weight: 400; font-style: normal; font-display: swap; src: url(../assets/fonts/silkscreen-latin-400-normal.woff2) format("woff2"); }
+/* Fetter Silkscreen-Schnitt unter eigenem Namen: nur für den Schriftzug. Als Gewicht 700 von "Silkscreen" würde er
+   überall greifen, wo das HUD bisher den vom Browser verdickten Normalschnitt zeigt. */
+@font-face { font-family: "Silkscreen Bold"; font-weight: 400; font-style: normal; font-display: swap; src: url(../assets/fonts/silkscreen-latin-700-normal.woff2) format("woff2"); }
+@font-face { font-family: "Pixelify Sans"; font-weight: 600; font-style: normal; font-display: swap; src: url(../assets/fonts/pixelify-sans-latin-600-normal.woff2) format("woff2"); }
+@font-face { font-family: "Sofia Sans Semi Condensed"; font-weight: 400; font-style: normal; font-display: swap; src: url(../assets/fonts/sofia-sans-semi-condensed-latin-400-normal.woff2) format("woff2"); }
+@font-face { font-family: "Sofia Sans Semi Condensed"; font-weight: 600; font-style: normal; font-display: swap; src: url(../assets/fonts/sofia-sans-semi-condensed-latin-600-normal.woff2) format("woff2"); }
+@font-face { font-family: "Sofia Sans Semi Condensed"; font-weight: 700; font-style: normal; font-display: swap; src: url(../assets/fonts/sofia-sans-semi-condensed-latin-700-normal.woff2) format("woff2"); }
+@font-face { font-family: "IBM Plex Mono"; font-weight: 400; font-style: normal; font-display: swap; src: url(../assets/fonts/ibm-plex-mono-latin-400-normal.woff2) format("woff2"); }
+@font-face { font-family: "IBM Plex Mono"; font-weight: 500; font-style: normal; font-display: swap; src: url(../assets/fonts/ibm-plex-mono-latin-500-normal.woff2) format("woff2"); }
+
 :root {
   --ink: #0d1310;        /* Tischfläche */
   --panel: #141c18;      /* Leisten und Karten */
@@ -26,6 +39,8 @@
   --font-display: "Silkscreen", "IBM Plex Mono", ui-monospace, monospace;
   --font-body: "Sofia Sans Semi Condensed", "Arial Narrow", "Helvetica Neue", Arial, sans-serif;
   --font-data: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+  --font-menu: "Pixelify Sans", "Silkscreen", ui-monospace, monospace;   /* Menütext im Titelmenü */
+  --font-logo: "Silkscreen Bold", "Silkscreen", ui-monospace, monospace; /* nur der Schriftzug */
 
   --step--3: 0.625rem;   /* 10 px: nur Tastenkappen und Zähler-Plaketten */
   --step--2: 0.6875rem;  /* 11 px: Untergrenze für Etiketten und kleine Pixelschrift */
@@ -553,17 +568,8 @@ select {
 .title-screen[hidden] { display: none; }
 .title-inner { display: grid; gap: 18px; justify-items: center; text-align: center; max-width: 760px; }
 .title-kicker { margin: 0; font-family: var(--font-data); font-size: var(--step--1); color: var(--muted); letter-spacing: 0.12em; text-transform: uppercase; }
-.title-name {
-  margin: 0; font-family: var(--font-display); font-weight: 400; line-height: 0.95;
-  font-size: clamp(2.2rem, 8vw, 5.2rem); letter-spacing: 0.02em; color: var(--brass);
-  display: flex; flex-wrap: wrap; justify-content: center; gap: 0 0.2em;
-  text-shadow: 0 4px 0 #6b4a12, 0 0 28px rgba(232, 176, 74, 0.25);
-}
-.title-dash { color: var(--muted); }
-.title-lede { margin: 0; font-size: var(--step-1, 1.1rem); color: var(--text); max-width: 44ch; }
 .title-actions { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; }
 .title-play { padding: 12px 34px; font-size: 1.25rem; }
-.title-note { margin: 0; font-size: 0.78rem; color: var(--muted); max-width: 56ch; }
 
 /* ---------------------------------------------------------------- Übersicht: Einheiten, Konter, Gelände (24.10.) */
 .codex {
@@ -957,142 +963,182 @@ body.start-mode .sp-fields { gap: 7px; }
 .tut-s-holo .tut-name { color: #9be9ff; }
 @keyframes tut-flicker { 0%, 100% { opacity: 0.9; } 47% { opacity: 0.55; } 48% { opacity: 0.92; } 82% { opacity: 0.7; } 83% { opacity: 0.9; } }
 
-/* ------------------------------------------------------------------ Startbild (25.10. abends): Menü-Rahmen mit Ketten */
-.title-screen { display: block; padding: 0; overflow: hidden; }
+/* ------------------------------------------------------------------ Startbild (Menü-Umbau Phase B, 02.12.)
+   Bühne: 960×540 Logikpixel, von src/ui/stage.ts auf ganze Gerätepixel eingerastet und mittig gesetzt; der Rest
+   des Fensters bleibt dunkel. Alles in der Bühne ist in Logikpixeln bemaßt und an ihren Rändern verankert.
+   Die Kacheln aus assets/ui werden nur ganzzahlig vergrößert (Rahmen, Tafelgrund, Knopf, Klammer 2×, Kette 3×). */
+.title-screen { display: block; padding: 0; overflow: hidden; background: #07060a; }
+.title-stage { position: absolute; left: 0; top: 0; width: 960px; height: 540px; transform-origin: 0 0; overflow: hidden; }
+.title-stage *, .title-stage *::before, .title-stage *::after { box-sizing: border-box; }
 .title-hero { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; image-rendering: pixelated; z-index: 1; }
 .title-fx { z-index: 0; }
-.title-logo { position: absolute; left: clamp(16px, 4vw, 56px); top: clamp(16px, 5vh, 48px); z-index: 2; max-width: 46vw; }
-.title-logo .title-name { justify-content: flex-start; font-size: clamp(2rem, 5.4vw, 4.4rem); }
-.title-logo .title-lede { margin-top: 10px; font-size: var(--step-0); color: #d9e3dc; text-shadow: 0 1px 0 #000; }
-/* Die Beschreibung steht nur noch im Startbild C (Trupp bei Tag). */
-.title-screen:not(.ts-d) .title-lede { display: none; }
 
-/* Rahmen */
-.tp { position: absolute; z-index: 3; right: clamp(16px, 4vw, 64px); top: 0; width: min(clamp(340px, 22vw, 420px), calc(100vw - 32px)); display: flex; flex-direction: column; align-items: stretch; }
-.tp-chains { position: relative; height: clamp(40px, 9vh, 90px); }
-.tp-chains i {
-  position: absolute; top: 0; bottom: -6px; width: 12px;
-  background:
-    radial-gradient(ellipse 5px 8px at 50% 50%, transparent 55%, #6d7680 58%, #2a2f35 80%, transparent 84%) 0 0 / 12px 16px repeat-y;
-  filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.7));
+/* Logo unten rechts: --lx/--ly setzt stage.ts aus der gemessenen Breite, damit es mit keiner Schrift abgeschnitten wird. */
+.title-mark {
+  position: absolute; left: var(--lx, 520px); top: var(--ly, 420px); z-index: 2; margin: 0; width: max-content; pointer-events: none;
+  font-family: var(--font-logo); font-weight: 400; font-size: 48px; line-height: 0.92; letter-spacing: 0.03em;
 }
-.tp-chains i:first-child { left: 22%; }
-.tp-chains i:last-child { right: 22%; }
+.title-l {
+  display: block; white-space: nowrap; color: transparent;
+  /* Messing in drei harten Stufen; darüber ein schmaler Glanzstreifen, der alle 6 s einmal durchläuft */
+  background:
+    linear-gradient(110deg, transparent 0 42%, rgba(255, 250, 225, 0.8) 50%, transparent 58%) -120px 0 / 120px 100% no-repeat,
+    linear-gradient(180deg, #ffe3a1 0 30%, #f0b44f 30% 62%, #c97a26 62% 100%);
+  -webkit-background-clip: text; background-clip: text;
+  filter: drop-shadow(0 4px 0 #3b1c06) drop-shadow(4px 0 0 #3b1c06) drop-shadow(0 0 16px rgba(240, 170, 70, 0.3));
+  animation: title-glint 6s 1.2s infinite;
+}
+.title-l1 { padding-left: 84px; }
+@keyframes title-glint { 0% { background-position: -120px 0, 0 0; } 18%, 100% { background-position: 560px 0, 0 0; } }
+
+/* Fußzeile unten links: Version, daneben die Bilanz (nur wenn es gespeicherte Partien mit Ausgang gibt) */
+.title-foot {
+  position: absolute; left: 24px; bottom: 16px; z-index: 2; margin: 0; display: flex; gap: 16px;
+  font-family: var(--font-data); font-size: 11px; line-height: 1.2; color: #b9ad98; font-variant-numeric: tabular-nums; text-shadow: 0 1px 0 #000;
+}
+.title-record { display: flex; gap: 10px; }
+.title-rec-w { color: #9fe0a6; }
+.title-rec-x { color: #ff9c92; }
+
+/* Menütafel oben rechts: zwei Ketten, Tafel mit Stahlrahmen, Plakette, Knöpfe in eingelassenen Fassungen mit
+   Halteklammer; darunter an kurzen Ketten eine zweite kleine Tafel. */
+.tp {
+  position: absolute; right: 46px; top: -8px; width: 252px; z-index: 4; display: flex; flex-direction: column; align-items: stretch;
+  /* harter Pixel-Schatten nach rechts unten, dazu ein weicher Schatten aufs Bild */
+  filter: drop-shadow(9px 12px 0 rgba(10, 4, 6, 0.38)) drop-shadow(0 22px 26px rgba(0, 0, 0, 0.45));
+}
+/* Unterseiten sind einen Eintrag länger: Die Tafel hängt dort höher, damit sie über dem Logo endet. Optionen ist
+   außerdem breiter, damit „Startmusik: …“ in eine Zeile passt. */
+@media (min-width: 960px) and (min-height: 540px) {
+  .title-stage:not([data-page="main"]) .tp { top: -32px; }
+  .title-stage[data-page="options"] .tp { width: 300px; }
+}
+.tp-chains { display: flex; justify-content: space-between; height: 46px; }
+.tp-chains i { width: 24px; height: calc(100% + 12px); background: url(../assets/ui/chain.png) 0 0 / 24px 48px repeat-y; image-rendering: pixelated; }
+.tp-chains.tp-short { height: 22px; padding: 0 26px; margin: -4px 0; }
+.tp-short i { background-position: 0 -18px; }
 .tp-board {
-  /* Niete: dunkler Senkring, gewölbter Kopf mit Glanzpunkt oben links */
-  --rivet: radial-gradient(circle at 40% 38%, #e4e9ee 0 0.8px, #a3acb5 1.4px, #5c656e 2.6px, #1a1d21 3.4px, rgba(255, 255, 255, 0.10) 4.2px, transparent 5px);
-  position: relative; padding: 26px 26px 18px;
+  position: relative; z-index: 1; margin-top: -10px; padding: 4px 2px 6px;
+  border: 24px solid transparent; border-image: url(../assets/ui/frame_board.png) 12 / 24px stretch;
+  background: url(../assets/ui/plate_steel.png) 0 0 / 96px 36px repeat; background-clip: padding-box; image-rendering: pixelated;
+}
+.tp-board::after { /* Schatten des Rahmens auf dem Tafelgrund */
+  content: ""; position: absolute; inset: 0; pointer-events: none;
   background:
-    var(--rivet) 6px 6px / 12px 12px no-repeat,
-    var(--rivet) calc(100% - 6px) 6px / 12px 12px no-repeat,
-    var(--rivet) 6px calc(100% - 6px) / 12px 12px no-repeat,
-    var(--rivet) calc(100% - 6px) calc(100% - 6px) / 12px 12px no-repeat,
-    linear-gradient(180deg, #2e343b, #1a1e23 55%, #121519);
-  border: 3px solid #0a0c0e; border-radius: 6px;
-  /* Stahlkante, schmale Messinglinie, dunkler Spalt, oben ein Lichtsaum */
-  box-shadow: inset 0 0 0 2px #4b535c, inset 0 0 0 3px rgba(232, 176, 74, 0.28), inset 0 0 0 6px #15181c, inset 0 2px 18px rgba(255, 255, 255, 0.05), 0 12px 32px rgba(0, 0, 0, 0.65);
+    linear-gradient(180deg, rgba(0, 0, 0, 0.35) 0 6px, rgba(0, 0, 0, 0.18) 6px 12px, transparent 12px),
+    linear-gradient(90deg, rgba(0, 0, 0, 0.25) 0 6px, transparent 6px calc(100% - 6px), rgba(0, 0, 0, 0.25) calc(100% - 6px));
 }
-.tp-board::before { /* Kerben links wie Haken am Rahmen */
-  content: ''; position: absolute; left: -12px; top: 26px; bottom: 26px; width: 12px;
-  background: linear-gradient(90deg, transparent 0 3px, #3b424a 3px 9px, transparent 9px) 0 0 / 12px 62px repeat-y;
-  clip-path: polygon(0 50%, 100% 0, 100% 100%);
-}
-.tp-logo { display: none; }
-.tp-page { display: grid; gap: 10px; }
+.tp-board.tp-small { margin-top: 0; padding: 2px 2px 4px; }
+.tp-page { display: flex; flex-direction: column; gap: 7px; }
 .tp-page[hidden] { display: none; }
-/* Knöpfe: Navy-Platte mit Fase (Licht oben, Schatten unten) und 3 px Sockel; drücken = in den Sockel sinken */
+.tp-plaque {
+  align-self: center; margin-bottom: 3px; padding: 3px 14px 4px;
+  font-family: var(--font-menu); font-weight: 600; font-size: 13px; line-height: 1.2; letter-spacing: 0.04em; color: #8a7252;
+  background: #1a1311; text-shadow: 0 -2px 0 #050303, 0 2px 0 #4a3a2c;
+  box-shadow: 0 0 0 2px #0d0908, 0 0 0 4px #7d6a52, 0 0 0 6px #0d0908, inset 0 3px 0 #0b0707, inset 0 -2px 0 #3a2b22;
+}
+.tp-slot { position: relative; z-index: 2; padding: 3px; background: #0c0809; box-shadow: inset 0 4px 0 #040203, inset 4px 0 0 #070405, inset 0 -3px 0 #4b392c, inset -3px 0 0 #3a2c23; }
+.tp-brk { position: absolute; left: -50px; top: 50%; width: 32px; height: 44px; margin-top: -22px; background: url(../assets/ui/bracket.png) 0 0 / 32px 44px no-repeat; image-rendering: pixelated; }
+.tp-brk::after { /* Bolzen von der Klammer in die Fassung */
+  content: ""; position: absolute; left: 28px; top: 16px; width: 22px; height: 10px; background: #5c4a36;
+  box-shadow: inset 0 2px 0 #a88c64, inset 0 -2px 0 #2c2118, 0 0 0 2px #100b09;
+}
 .tp-btn {
-  position: relative; display: flex; align-items: center; justify-content: center; gap: 8px;
-  min-height: 46px; padding: 8px 28px; cursor: pointer;
-  font-family: var(--font-display); font-size: 1rem; letter-spacing: 0.06em; color: #f1e6c8;
-  background: linear-gradient(180deg, #22416e, #152a4c 52%, #0e1c35);
-  border: 2px solid #070b14; border-radius: 3px;
-  box-shadow: inset 0 0 0 1px #3d5f92, inset 0 2px 0 rgba(255, 255, 255, 0.16), inset 0 -2px 0 rgba(0, 0, 0, 0.35), 0 3px 0 #04070d;
-  text-shadow: 0 1px 0 #000;
-  transition: background-color 0.08s, box-shadow 0.08s, transform 0.08s, color 0.08s;
+  appearance: none; position: relative; z-index: 0; display: flex; align-items: center; justify-content: center; width: 100%; min-height: 40px;
+  margin: 0; padding: 4px 10px; border: 0; background: none; cursor: pointer; text-align: center;
+  font-family: var(--font-menu); font-weight: 600; font-size: 17px; line-height: 1; letter-spacing: 0; color: #f4e6c2; text-shadow: 0 2px 0 #0a1230, 0 0 1px #0a1230;
+  transition: transform 0.06s;
 }
-.tp-btn:hover:not(:disabled) {
-  color: #fff; background: linear-gradient(180deg, #2b5089, #1b3664 52%, #12254a);
-  box-shadow: inset 0 0 0 1px #e8b04a, inset 0 2px 0 rgba(255, 255, 255, 0.22), inset 0 -2px 0 rgba(0, 0, 0, 0.35), 0 3px 0 #04070d, 0 0 14px rgba(232, 176, 74, 0.28);
+.tp-btn::before { /* Knopfplatte als 9-Teile-Grafik; Zustände tauschen nur die Datei */
+  content: ""; position: absolute; inset: 0; z-index: -1;
+  border: 12px solid transparent; border-image: url(../assets/ui/btn_copper.png) 6 fill / 12px stretch; image-rendering: pixelated;
 }
-/* Fokus (Tastatur/Pfeiltasten) sieht anders aus als Hover: Messingrahmen außen und Zeiger-Winkel links und rechts */
-:is(.tp-btn:focus-visible, .gp-nav .tp-btn:focus) { outline: 2px solid var(--brass); outline-offset: 3px; color: #fff; }
-:is(.tp-btn:focus-visible, .gp-nav .tp-btn:focus)::before, :is(.tp-btn:focus-visible, .gp-nav .tp-btn:focus)::after {
-  content: ''; position: absolute; top: 50%; width: 7px; height: 12px; margin-top: -6px; background: var(--brass);
-  filter: drop-shadow(0 1px 0 #000);
+.tp-btn:hover:not(:disabled) { color: #fff6dc; }
+.tp-btn:hover:not(:disabled)::before { border-image-source: url(../assets/ui/btn_copper_hover.png); }
+.tp-btn:active:not(:disabled) { transform: translateY(3px); }
+.tp-btn:active:not(:disabled)::before { border-image-source: url(../assets/ui/btn_copper_down.png); }
+.tp-btn:disabled { cursor: default; color: #a9b0c4; text-shadow: none; }
+.tp-btn:disabled::before { filter: saturate(0.35) brightness(0.7); }
+/* Primärknopf (Einzelspieler, Gegen die KI): Messingplatte. Helle Schrift mit dunkler Kontur, damit sie auf der
+   blauen Platzhalter-Platte und auf der späteren Messingplatte lesbar ist (der Tausch bleibt ein Dateiwechsel). */
+.tp-btn.tp-primary { color: #ffe9b0; text-shadow: 0 2px 0 #2a1408, 1px 0 0 #2a1408, -1px 0 0 #2a1408, 0 -1px 0 #2a1408; }
+.tp-btn.tp-primary::before { border-image-source: url(../assets/ui/btn_brass.png); }
+.tp-btn.tp-primary:hover:not(:disabled) { color: #fff6dc; }
+.tp-btn.tp-primary:hover:not(:disabled)::before { border-image-source: url(../assets/ui/btn_brass.png); filter: brightness(1.14); }
+.tp-btn.tp-primary:active:not(:disabled)::before { border-image-source: url(../assets/ui/btn_brass.png); filter: brightness(0.86); }
+/* Fokus (Tastatur, Pfeiltasten, Gamepad) sieht anders aus als Hover: heller Pixelrahmen um die Fassung und der
+   Bolzen der Halteklammer leuchtet. Die Platte selbst hellt nur bei Hover auf. */
+:is(.tp-btn, .tp-vol input):is(:focus-visible, .gp-nav :focus) { outline: 3px solid #ffe7ac; outline-offset: 3px; }
+.tp-slot:has(:focus-visible, .gp-nav :focus) .tp-brk::after { background: #ffd47c; box-shadow: inset 0 2px 0 #fff3cf, inset 0 -2px 0 #b9802a, 0 0 0 2px #100b09; }
+/* Lautstärke: Regler in derselben Fassung, ohne Knopfplatte */
+.tp-vol { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 0 10px; font-family: var(--font-menu); font-weight: 600; font-size: 15px; color: #d8ccb4; }
+.tp-vol input { appearance: none; flex: 1; min-width: 0; height: 22px; margin: 0; background: none; cursor: pointer; }
+.tp-vol input::-webkit-slider-runnable-track { height: 6px; background: #2b3f78; box-shadow: 0 0 0 2px #05060c; }
+.tp-vol input::-webkit-slider-thumb { appearance: none; width: 10px; height: 20px; margin-top: -7px; background: #e3a84a; box-shadow: inset 0 2px 0 #ffe3a1, inset 0 -2px 0 #a8641c, 0 0 0 2px #05060c; }
+.tp-vol input::-moz-range-track { height: 6px; background: #2b3f78; box-shadow: 0 0 0 2px #05060c; }
+.tp-vol input::-moz-range-thumb { width: 10px; height: 20px; border: 0; border-radius: 0; background: #e3a84a; box-shadow: inset 0 2px 0 #ffe3a1, inset 0 -2px 0 #a8641c, 0 0 0 2px #05060c; }
+/* Musik-Hinweis und Mitwirkende: freier Text links neben der Tafel, nur auf der Optionen-Seite */
+.tp-info {
+  display: none; position: absolute; right: 412px; top: 44px; width: 250px; z-index: 3; padding: 10px 12px;
+  background: rgba(14, 11, 16, 0.72); font-family: var(--font-body); font-size: 13px; line-height: 1.4; color: #e3d9c7; text-align: right;
 }
-:is(.tp-btn:focus-visible, .gp-nav .tp-btn:focus)::before { left: 10px; clip-path: polygon(0 0, 100% 50%, 0 100%); }
-:is(.tp-btn:focus-visible, .gp-nav .tp-btn:focus)::after { right: 10px; clip-path: polygon(100% 0, 0 50%, 100% 100%); }
-.tp-btn:active:not(:disabled) {
-  transform: translateY(2px);
-  box-shadow: inset 0 0 0 1px #e8b04a, inset 0 2px 4px rgba(0, 0, 0, 0.55), 0 1px 0 #04070d;
+.title-stage[data-page="options"] .tp-info { display: grid; gap: 6px; }
+.tp-info p { margin: 0; }
+
+/* Kleine Fenster (unter 960×540 CSS-Pixel): Die Bühne nimmt die Fenstergröße an (Skalierung 1), siehe stage.ts.
+   Schmal: Tafel mittig, Hinweistext unten. Niedrig: obere Ketten und Plakette fallen weg, Knöpfe flacher. */
+@media (max-width: 959px), (max-height: 539px) {
+  .title-mark { font-size: 32px; }
+  .title-l1 { padding-left: 56px; }
+  .tp-info { right: 330px; width: min(250px, calc(100% - 346px)); }
 }
-.tp-btn:disabled { opacity: 0.45; cursor: default; }
-.tp-btn kbd { font-family: var(--font-data); font-size: 0.72rem; color: #b8c4d6; border: 1px solid #3d5f92; border-radius: 3px; padding: 0 4px; }
-/* Primäraktion (Einzelspieler, Gegen die KI): Messing, etwas höher, dunkle Schrift */
-.tp-btn.tp-primary {
-  min-height: 56px; font-size: 1rem; color: #1c1305; text-shadow: 0 1px 0 rgba(255, 236, 190, 0.55);
-  background: linear-gradient(180deg, #f6cd72, #e3a940 50%, #bf8424);
-  border-color: #2e1e06;
-  box-shadow: inset 0 0 0 1px #ffe2a0, inset 0 2px 0 rgba(255, 255, 255, 0.5), inset 0 -3px 0 rgba(120, 72, 10, 0.55), 0 3px 0 #3a2607, 0 6px 16px rgba(232, 176, 74, 0.18);
-  margin-bottom: 4px;
+@media (max-width: 620px) {
+  .tp { right: calc(50% - 150px); }
+  .tp-info { left: 16px; right: 16px; top: auto; bottom: 130px; width: auto; text-align: left; }
 }
-.tp-btn.tp-primary:hover:not(:disabled) {
-  color: #120c02; background: linear-gradient(180deg, #ffdb8a, #efb64c 50%, #c98c28);
-  box-shadow: inset 0 0 0 1px #fff0c8, inset 0 2px 0 rgba(255, 255, 255, 0.6), inset 0 -3px 0 rgba(120, 72, 10, 0.55), 0 3px 0 #3a2607, 0 0 20px rgba(255, 200, 100, 0.45);
+@media (max-height: 539px) {
+  .tp { right: 16px; top: 8px; }
+  .tp > .tp-chains:not(.tp-short), .tp-plaque { display: none; }
+  .tp-board { margin-top: 0; }
+  .tp-page { gap: 5px; }
+  .tp-btn, .tp-vol { min-height: 34px; }
+  /* Unterseiten reichen bis an den unteren Rand: Logo dort ausblenden */
+  .title-stage:not([data-page="main"]) .title-mark { display: none; }
+  .tp-info { top: 12px; }
 }
-:is(.tp-btn.tp-primary:focus-visible, .gp-nav .tp-btn.tp-primary:focus) { color: #120c02; outline-color: #ffe2a0; }
-:is(.tp-btn.tp-primary:focus-visible, .gp-nav .tp-btn.tp-primary:focus)::before, :is(.tp-btn.tp-primary:focus-visible, .gp-nav .tp-btn.tp-primary:focus)::after { background: #2e1e06; filter: none; }
-.tp-btn.tp-primary:active:not(:disabled) { box-shadow: inset 0 0 0 1px #ffe2a0, inset 0 3px 5px rgba(80, 45, 0, 0.6), 0 1px 0 #3a2607; }
-.tp-back { background: linear-gradient(180deg, #2d3239, #1b1e23); box-shadow: inset 0 0 0 1px #4b535c, inset 0 2px 0 rgba(255, 255, 255, 0.1), 0 3px 0 #04070d; }
-.tp-vol { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 10px; color: #d9e3dc; font-size: 0.86rem; padding: 4px 2px; }
-/* Bilanz: kleine Statuszeile unter einer eingravierten Linie */
-.tp-record {
-  margin: 6px 0 0; padding-top: 12px; border-top: 1px solid #0b0d10; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
-  display: flex; flex-wrap: wrap; justify-content: center; align-items: baseline; column-gap: 14px; row-gap: 6px;
-  font-size: 0.86rem; color: #c9d3cc; font-variant-numeric: tabular-nums;
+@media (prefers-reduced-motion: reduce) {
+  .tp-btn { transition: none; }
+  .title-l { animation: none; }
 }
-.tp-rec-l { font-family: var(--font-display); font-size: 0.72rem; letter-spacing: 0.08em; text-transform: uppercase; color: #a9b3ad; }
-.tp-rec-w { color: #8fe09a; }
-.tp-rec-x { color: #ff8b80; }
-.tp-rec-bar { flex: 1 0 100%; height: 4px; border-radius: 2px; background: linear-gradient(90deg, #4fae5d var(--won, 0%), #b8473f var(--won, 0%)); box-shadow: 0 0 0 1px #0b0d10; opacity: 0.85; }
-@media (prefers-reduced-motion: reduce) { .tp-btn { transition: none; } }
-.tp-credits { margin: 0; color: #d9e3dc; font-size: 0.9rem; line-height: 1.5; }
-.tp-foot { margin-top: clamp(16px, 6vh, 60px); padding: 14px 24px; }
+
+/* Hintergründe der Startbild-Varianten (TitleHero). Im Spiel ist fest F aktiv; die anderen bleiben über
+   setTitleVariant erreichbar, ihre alten Tafel- und Schriftzug-Regeln sind mit der neuen Tafel entfallen. */
 .ts-switch { position: absolute; left: 14px; bottom: 12px; z-index: 4; display: flex; gap: 4px; align-items: center; font-family: var(--font-data); font-size: 0.72rem; color: var(--muted); background: rgba(0, 0, 0, 0.45); padding: 4px 6px; border-radius: 4px; }
-.ts-switch button { font: inherit; color: var(--text); background: var(--raise); border: 1px solid var(--line); border-radius: 3px; padding: 1px 7px; cursor: pointer; }
+.ts-switch button { font: inherit; color: var(--text); background: var(--raise); border: 1px solid var(--line); border-radius: 3px; padding: 1px 8px; cursor: pointer; }
 .ts-switch button[aria-pressed="true"] { background: var(--brass); color: #120d05; border-color: var(--brass); }
-
-/* Entwurf B: Tafel links (mit Schriftzug), Brakk groß rechts, Nacht */
-.title-screen.ts-b { background: radial-gradient(ellipse at 70% 30%, #23305a 0%, #0c1328 45%, #05070f 100%); }
+.ts-b .title-stage { background: radial-gradient(ellipse at 70% 30%, #23305a 0%, #0c1328 45%, #05070f 100%); }
 .ts-b .title-fx { display: none; }
-.ts-b .title-logo { display: none; }
-.ts-b .tp { right: auto; left: clamp(16px, 4vw, 64px); width: min(360px, calc(100vw - 32px)); }
-.ts-b .tp-board::before { left: auto; right: -12px; transform: scaleX(-1); }
-.ts-b .tp-logo { display: grid; justify-items: center; margin: 0 0 18px; font-family: var(--font-display); color: var(--brass); font-size: 1.7rem; line-height: 1; text-shadow: 0 3px 0 #6b4a12, 0 0 18px rgba(232, 176, 74, 0.3); }
-.ts-b .tp-board { background: linear-gradient(180deg, #3a2a1c, #241910 60%, #1a120b); box-shadow: inset 0 0 0 2px #6b4f33, inset 0 0 0 5px #1a120b, 0 10px 30px rgba(0, 0, 0, 0.6); }
-
-/* Entwurf D: Tag, Himmel und Wolken, Trupp in Formation */
-.title-screen.ts-d {
+.ts-d .title-stage {
   background:
     radial-gradient(ellipse 18% 6% at 20% 22%, rgba(255, 255, 255, 0.85), transparent 70%),
     radial-gradient(ellipse 24% 7% at 55% 14%, rgba(255, 255, 255, 0.75), transparent 70%),
     radial-gradient(ellipse 14% 5% at 38% 34%, rgba(255, 255, 255, 0.6), transparent 70%),
     linear-gradient(180deg, #5d9fe0 0%, #9cc8f0 50%, #d8ecff 75%, #6f8f5a 75.5%, #4c6b3c 100%);
 }
-.ts-d .title-name { text-shadow: 0 4px 0 #6b4a12, 0 0 2px #000, 0 6px 14px rgba(0, 0, 0, 0.45); }
-.ts-d .title-lede, .ts-d .title-kicker { color: #0f1a24; text-shadow: none; }
 .ts-d .title-fx { opacity: 0.8; }
-
-@media (max-width: 820px) {
-  .title-logo { max-width: none; right: 16px; }
-  .tp, .ts-b .tp { left: 16px; right: 16px; width: auto; top: auto; bottom: 48px; }
-  .tp-chains { display: none; }
+.ts-g .title-stage { background: radial-gradient(ellipse at 66% 40%, #2a2f66 0%, #0c1328 45%, #05070f 100%); }
+.ts-g .title-fx { display: none; }
+.ts-e .title-stage {
+  background:
+    radial-gradient(ellipse at 30% 40%, rgba(200, 230, 255, 0.35), transparent 45%),
+    linear-gradient(180deg, #1f3550 0%, #3d6080 40%, #7a9bb6 70%, #2a4560 100%);
 }
-.tp-foot { display: grid; }
-.tp-chains i {
-  width: 16px;
-  background: radial-gradient(ellipse 6px 10px at 50% 50%, transparent 50%, #8a939c 53%, #4a5159 70%, #1d2126 82%, transparent 86%) 0 0 / 16px 20px repeat-y;
+.ts-e .title-fx { display: none; }
+.ts-f .title-stage {
+  background:
+    linear-gradient(180deg, rgba(0, 0, 0, 0.0) 40%, rgba(10, 6, 8, 0.75) 100%),
+    radial-gradient(ellipse at 60% 70%, rgba(255, 110, 50, 0.35), transparent 50%),
+    linear-gradient(180deg, #2b1a2a 0%, #5a2a2a 45%, #8a4a2a 70%, #1a0f10 100%);
 }
 
 /* Menü (Pause, Einstellungen, Ende) im Spiel: über das ganze Fenster, auch vor der Befehlsleiste – nichts scrollen */
@@ -1102,44 +1148,6 @@ body.start-mode .sp-fields { gap: 7px; }
 }
 /* Tutorial-Ring: Rand nach innen, damit er genau auf dem Knopf sitzt */
 .tut-ring { box-sizing: border-box; }
-/* Brakk-Entwürfe (25.10. abends, Ganzkörper des Nutzers) */
-.title-screen.ts-g { background: radial-gradient(ellipse at 66% 40%, #2a2f66 0%, #0c1328 45%, #05070f 100%); }
-.ts-g .title-fx, .ts-g .title-logo { display: none; }
-.ts-g .tp { width: min(360px, calc(100vw - 32px)); }
-.ts-g .tp-logo { display: grid; justify-items: center; margin: 0 0 18px; font-family: var(--font-display); color: var(--brass); font-size: 1.7rem; line-height: 1; text-shadow: 0 3px 0 #6b4a12, 0 0 18px rgba(232, 176, 74, 0.3); }
-.ts-g .tp-board { background: linear-gradient(180deg, #3a2a1c, #241910 60%, #1a120b); box-shadow: inset 0 0 0 2px #6b4f33, inset 0 0 0 5px #1a120b, 0 10px 30px rgba(0, 0, 0, 0.6); }
-.title-screen.ts-e {
-  background:
-    radial-gradient(ellipse at 30% 40%, rgba(200, 230, 255, 0.35), transparent 45%),
-    linear-gradient(180deg, #1f3550 0%, #3d6080 40%, #7a9bb6 70%, #2a4560 100%);
-}
-.ts-e .title-fx { display: none; }
-.ts-e .title-logo { left: auto; right: clamp(16px, 4vw, 64px); top: auto; bottom: 48px; text-align: right; }
-.ts-e .title-logo .title-name { justify-content: flex-end; }
-.ts-e .title-lede, .ts-e .title-kicker { color: #e6f2fb; }
-.title-screen.ts-f {
-  background:
-    linear-gradient(180deg, rgba(0, 0, 0, 0.0) 40%, rgba(10, 6, 8, 0.75) 100%),
-    radial-gradient(ellipse at 60% 70%, rgba(255, 110, 50, 0.35), transparent 50%),
-    linear-gradient(180deg, #2b1a2a 0%, #5a2a2a 45%, #8a4a2a 70%, #1a0f10 100%);
-}
-.ts-f .title-logo { left: auto; right: clamp(16px, 4vw, 64px); top: auto; bottom: 48px; text-align: right; }
-.ts-f .title-logo .title-name { justify-content: flex-end; }
-/* Die Kerben links lasen sich vor dem warmen Himmel als grauer Fleck neben der Tafel */
-.ts-f .tp-board::before { display: none; }
-/* Niedrige Fenster (Handy quer): Ketten weg, Knöpfe etwas flacher, damit die Tafel ganz sichtbar bleibt */
-@media (max-height: 560px) and (min-width: 821px) {
-  .tp-chains { display: none; }
-  .tp { top: 12px; }
-  .tp-board { padding: 18px 20px 12px; }
-  .tp-page { gap: 8px; }
-  .tp-btn { min-height: 40px; }
-  .tp-btn.tp-primary { min-height: 46px; }
-  .ts-f .title-logo { right: auto; left: clamp(16px, 4vw, 64px); bottom: 16px; text-align: left; }
-  .ts-f .title-logo .title-name { justify-content: flex-start; font-size: clamp(1.6rem, 4.4vw, 2.4rem); }
-}
-
-.ts-switch button { padding: 1px 8px; }
 
 /* ------------------------------------------------------------ Schlussstein-Zone (28.10. abends): Soldat + Karten */
 
