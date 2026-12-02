@@ -1,0 +1,68 @@
+/*
+ * Pausemenü (Menü-Umbau Phase E): schmales Holo-Panel mittig, das Spielfeld bleibt dahinter sichtbar (35 % hell,
+ * 2 px unscharf). Maße in Logikpixeln; --pm-s ist derselbe ganzzahlige Faktor wie bei Titel und Übersicht
+ * (pauseMenu.ts setzt ihn über fitStage). Rahmen: frame_thin.png (18 px, Slice 6) zweifach. Der Holo-Look folgt den
+ * Schlussstein-Karten (Akzent #7fe3ff, feine Scanlinien).
+ */
+.pm {
+  --pm-s: 1; --pm-accent: #7fe3ff; --pm-glow: rgba(110, 230, 255, .55);
+  position: fixed; inset: 0; z-index: 55; display: grid; place-items: center; overflow: hidden;
+  /* Rückfall ohne backdrop-filter: deckendes Dunkel */
+  background: rgba(3, 7, 12, .72);
+}
+.pm[hidden] { display: none; }
+@supports (backdrop-filter: blur(2px)) or (-webkit-backdrop-filter: blur(2px)) {
+  .pm { background: rgba(3, 9, 16, .18); -webkit-backdrop-filter: brightness(.35) blur(2px); backdrop-filter: brightness(.35) blur(2px); }
+}
+.pm-panel {
+  position: relative; box-sizing: border-box; width: 300px; min-height: 120px; padding: 12px 10px 10px;
+  transform: scale(var(--pm-s)); transform-origin: 50% 50%;
+  border: 12px solid transparent; border-image: url(../assets/ui/frame_thin.png) 6 / 12px stretch; image-rendering: pixelated;
+  color: #dff8ff; font-family: var(--font-body);
+  filter: drop-shadow(6px 8px 0 rgba(0, 0, 0, .45)) drop-shadow(0 0 18px rgba(60, 180, 220, .25));
+  animation: pm-in .2s cubic-bezier(.2, .8, .2, 1);
+}
+.pm-panel *, .pm-panel *::before, .pm-panel *::after { box-sizing: border-box; }
+.pm-panel::before { /* Holo-Fläche unter dem Rahmen: Blauschwarz, Scanlinien, oben ein Lichtsaum */
+  content: ""; position: absolute; inset: -6px; z-index: -1;
+  background:
+    repeating-linear-gradient(0deg, rgba(127, 227, 255, .055) 0 1px, transparent 1px 3px),
+    linear-gradient(180deg, rgba(127, 227, 255, .16) 0, rgba(127, 227, 255, 0) 44px),
+    rgba(6, 20, 32, .93);
+  box-shadow: inset 0 0 26px rgba(60, 170, 210, .22);
+}
+@keyframes pm-in { from { opacity: 0; transform: scale(calc(var(--pm-s) * .94)); } }
+.pm-title { margin: 0 0 2px; padding: 0 8px 9px; font-family: var(--font-menu); font-weight: 600; font-size: 22px; line-height: 1.1; color: #e9fbff; text-shadow: 0 2px 0 #021018, 0 0 12px var(--pm-glow); border-bottom: 2px solid rgba(127, 227, 255, .35); }
+.pm-note, .pm-ask { margin: 8px 8px 2px; font-size: 13px; line-height: 1.35; color: #9fdcf0; }
+.pm-ask { font-size: 15px; color: #dff8ff; margin-bottom: 6px; }
+.pm-list { display: flex; flex-direction: column; gap: 1px; margin-top: 6px; }
+.pm-item {
+  appearance: none; position: relative; display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; min-height: 32px;
+  margin: 0; padding: 4px 8px 4px 26px; border: 0; background: none; cursor: pointer; text-align: left;
+  font-family: var(--font-menu); font-weight: 400; font-size: 17px; line-height: 1.1; color: #bfe9f5; text-shadow: 0 2px 0 #021018;
+}
+.pm-item::before { /* Pfeil-Marker, nur bei Hover und Fokus */
+  content: ""; position: absolute; left: 8px; top: 50%; width: 8px; height: 12px; margin-top: -6px; background: var(--pm-accent);
+  clip-path: polygon(0 0, 100% 50%, 0 100%); opacity: 0; transform: translateX(-6px); transition: opacity .12s, transform .12s;
+}
+.pm-item:hover, .pm-item:focus-visible, .gp-nav .pm-item:focus { color: #fff; font-weight: 600; background: linear-gradient(90deg, rgba(127, 227, 255, .2), rgba(127, 227, 255, 0) 85%); outline: none; }
+.pm-item:hover::before, .pm-item:focus-visible::before, .gp-nav .pm-item:focus::before { opacity: 1; transform: none; }
+/* Fokus (Tastatur, Gamepad) zusätzlich mit Linie links – anders als bloßes Überfahren */
+.pm-item:focus-visible, .gp-nav .pm-item:focus { box-shadow: inset 3px 0 0 var(--pm-accent), 0 0 12px rgba(110, 230, 255, .25); }
+.pm-item:active { transform: translateY(1px); }
+.pm-item kbd { flex: none; font-family: var(--font-data); font-size: 11px; font-weight: 400; color: #8fc7da; padding: 1px 5px; border: 1px solid rgba(127, 227, 255, .4); background: rgba(127, 227, 255, .08); }
+.pm-warn:hover, .pm-warn:focus-visible, .gp-nav .pm-warn:focus { color: #ffd0c6; background: linear-gradient(90deg, rgba(255, 120, 100, .22), rgba(255, 120, 100, 0) 85%); }
+.pm-warn:hover::before, .pm-warn:focus-visible::before, .gp-nav .pm-warn:focus::before { background: #ff9c8a; }
+.pm-warn:focus-visible, .gp-nav .pm-warn:focus { box-shadow: inset 3px 0 0 #ff9c8a; }
+.pm-rule { margin: 6px 8px; border: 0; height: 2px; background: repeating-linear-gradient(90deg, rgba(127, 227, 255, .4) 0 3px, transparent 3px 6px); }
+.pm-vol { display: flex; align-items: center; gap: 12px; min-height: 32px; padding: 4px 8px 4px 26px; font-family: var(--font-menu); font-size: 17px; color: #bfe9f5; text-shadow: 0 2px 0 #021018; }
+.pm-vol input { appearance: none; flex: 1; min-width: 0; height: 22px; margin: 0; background: none; cursor: pointer; }
+.pm-vol input::-webkit-slider-runnable-track { height: 6px; background: rgba(127, 227, 255, .3); box-shadow: 0 0 0 2px #021018; }
+.pm-vol input::-webkit-slider-thumb { appearance: none; width: 10px; height: 20px; margin-top: -7px; background: var(--pm-accent); box-shadow: inset 0 2px 0 #e9fbff, inset 0 -2px 0 #2c93b4, 0 0 0 2px #021018; }
+.pm-vol input::-moz-range-track { height: 6px; background: rgba(127, 227, 255, .3); box-shadow: 0 0 0 2px #021018; }
+.pm-vol input::-moz-range-thumb { width: 10px; height: 20px; border: 0; border-radius: 0; background: var(--pm-accent); box-shadow: inset 0 2px 0 #e9fbff, inset 0 -2px 0 #2c93b4, 0 0 0 2px #021018; }
+.pm-vol input:focus-visible, .gp-nav .pm-vol input:focus { outline: 2px solid var(--pm-accent); outline-offset: 3px; }
+@media (prefers-reduced-motion: reduce) {
+  .pm-panel { animation: none; }
+  .pm-item::before { transition: none; }
+}

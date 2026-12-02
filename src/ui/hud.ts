@@ -1,18 +1,13 @@
-import { factionTiles } from './factionPicker';
-import type { AiLevel } from '../ai/simpleAi';
 import { AI_STRATEGIES } from '../ai/simpleAi';
 import { orderCost, scoutCost, scoutDelay } from '../sim/systems/hq';
 import { DISGUISE, SWAP } from '../data/abilities';
 import { BUILDINGS, HQ } from '../data/buildings';
 import type { BuildingId } from '../data/buildings';
 import { MARKET, MARKET_LEVELS, PART_IDS, PARTS } from '../data/market';
-import { OVERTIME_VARIANTS, OVERTIME_VARIANT_IDS } from '../data/rules';
-import type { OvertimeVariant } from '../data/rules';
 import { keystoneKnown } from '../sim/systems/keystone';
 import { keystoneUpgradeName } from './keystoneZone';
 import { TERRAIN_INDEX, TERRAIN_LIST } from '../data/terrain';
-import { FACTIONS, FACTION_IDS, PLANNED_FACTIONS, buildingIds } from '../data/factions';
-import type { FactionId } from '../data/factions';
+import { buildingIds } from '../data/factions';
 import { UNITS, UNIT_IDS, emptyUnitCounts } from '../data/units';
 import type { UnitId } from '../data/units';
 import type { Entity } from '../sim/entity';
@@ -22,8 +17,6 @@ import type { BuildCheck } from '../sim/placement';
 import { checkSwapArea, checkWallPreview, swapCostAt, wallTiles } from '../sim/systems/abilities';
 import { wallBudget, wallTileCost } from '../sim/systems/hq';
 import { incomePerSecond, overtimeHint } from '../sim/systems/economy';
-import { STATIONS, pairLabel, stationPool } from '../data/stations';
-import type { StationMode } from '../data/stations';
 import { checkPrep } from '../sim/systems/prep';
 import { lockedStock, marketLevel, marketView, productionFactor } from '../sim/systems/market';
 import { factorySpeed, mixOf, mix2Of, settleFactor } from '../sim/systems/production';
@@ -90,8 +83,6 @@ export const ROOT_TITLE = 'Befehle';
 export class Hud {
   private readonly el;
   private lastFrame = 0;
-  /** Bildkarten der Fraktionswahl angleichen (16.11.). */
-  private syncFactionTiles: (() => void)[] = [];
   private readonly logEntries: { time: string; text: string; tone: Tone }[] = [];
   private flashTimer = 0;
   private infoSig = '';
@@ -113,7 +104,7 @@ export class Hud {
   icon?: (id: string) => string | null;
 
   constructor(
-    private readonly doc: Document,
+    doc: Document,
     onAction: ActionHandler,
   ) {
     const q = <T extends HTMLElement = HTMLElement>(id: string): T => byId<T>(doc, id);
@@ -157,24 +148,7 @@ export class Hud {
       layerVision: q<HTMLButtonElement>('layer-vision'),
       layerInfluence: q<HTMLButtonElement>('layer-influence'),
       flowSelect: q<HTMLSelectElement>('flow-select'),
-      startOverlay: q('start-overlay'),
       endOverlay: q('end-overlay'),
-      mapSelect: q<HTMLSelectElement>('opt-map'),
-      mapDesc: q('map-desc'),
-      factionSelect: q<HTMLSelectElement>('opt-faction'),
-      enemyFactionSelect: q<HTMLSelectElement>('opt-enemy-faction'),
-      factionDesc: q('faction-desc'),
-      overtimeSelect: q<HTMLSelectElement>('opt-overtime'),
-      stationsSelect: q<HTMLSelectElement>('opt-stations'),
-      stationsDesc: q('stations-desc'),
-      overtimeDesc: q('overtime-desc'),
-      startEyebrow: q('start-eyebrow'),
-      startTitle: q('start-title'),
-      startLede: q('start-lede'),
-      startFine: q('start-fine'),
-      startButton: q<HTMLButtonElement>('btn-start'),
-      resumeButton: q<HTMLButtonElement>('btn-resume'),
-      mainMenuButton: q<HTMLButtonElement>('btn-mainmenu'),
       endEyebrow: q('end-eyebrow'),
       endTitle: q('end-title'),
       endSummary: q('end-summary'),
@@ -183,9 +157,6 @@ export class Hud {
       endAgain: q<HTMLButtonElement>('btn-again'),
       endDamage: q('end-damage'),
       endLobby: q<HTMLButtonElement>('btn-lobby'),
-      resignButton: q<HTMLButtonElement>('btn-resign'),
-      toTitleButton: q<HTMLButtonElement>('btn-to-title'),
-      spFields: q('sp-fields'),
       endNote: q('end-note'),
     };
 
@@ -649,136 +620,7 @@ export class Hud {
 
   // ------------------------------------------------------------------ Start und Ende
 
-  /**
-   * Startkarte. `ingame` = Menü während einer laufenden Runde: Spiel pausiert, Einstellungen
-   * sind mit der aktuellen Runde vorbelegt, „Neu starten“ übernimmt die (geänderten) Einstellungen.
-   */
-  showStart(
-    maps: readonly { id: string; name: string; description: string }[],
-    ingame?: { mapId: string; level: AiLevel; factions: [FactionId, FactionId]; overtime: OvertimeVariant; side: PlayerId; stations: StationMode },
-    /** Menü während einer Multiplayer-Runde: Das Spiel läuft weiter, nur Aufgeben, Übersicht, Musik. */
-    online = false,
-  ): void {
-    if (!this.el.overtimeSelect.options.length) {
-      this.el.overtimeSelect.innerHTML = OVERTIME_VARIANT_IDS.map((id) => `<option value="${id}">${escapeHtml(OVERTIME_VARIANTS[id].name)}</option>`).join('');
-      const describe = (): void => {
-        const v = OVERTIME_VARIANTS[this.el.overtimeSelect.value as OvertimeVariant] ?? OVERTIME_VARIANTS.off;
-        this.el.overtimeDesc.textContent = v.description;
-      };
-      this.el.overtimeSelect.addEventListener('change', describe);
-      describe();
-    }
-    if (!this.el.factionSelect.options.length) {
-      const options =
-        FACTION_IDS.map((id) => `<option value="${id}">${escapeHtml(FACTIONS[id].name)}</option>`).join('') +
-        PLANNED_FACTIONS.map((f) => `<option disabled>${escapeHtml(f.name)} (in Arbeit)</option>`).join('');
-      this.el.factionSelect.innerHTML = options;
-      this.el.enemyFactionSelect.innerHTML = options;
-      const describe = (): void => {
-        const mine = FACTIONS[this.el.factionSelect.value as FactionId];
-        const planned = PLANNED_FACTIONS.map((f) => `${f.name}: ${f.description}`).join(' ');
-        this.el.factionDesc.textContent = `${mine ? `${mine.name}: ${mine.description}` : ''}${planned ? ` · Bald: ${planned}` : ''}`;
-      };
-      this.el.factionSelect.addEventListener('change', describe);
-      describe();
-      this.syncFactionTiles = [factionTiles(this.el.factionSelect), factionTiles(this.el.enemyFactionSelect)];
-    }
-    if (!this.el.mapSelect.options.length) {
-      this.el.mapSelect.innerHTML =
-        `<option value="random">Zufällige Karte</option>` +
-        maps.map((m) => `<option value="${m.id}">${escapeHtml(m.name)}</option>`).join('');
-      const describe = (): void => {
-        const m = maps.find((x) => x.id === this.el.mapSelect.value);
-        this.el.mapDesc.textContent = m ? m.description : 'Jede Runde eine andere Karte.';
-        this.fillStations();
-      };
-      this.el.mapSelect.addEventListener('change', describe);
-      this.el.stationsSelect.addEventListener('change', () => this.describeStations());
-      describe();
-    }
-    if (ingame) {
-      this.el.mapSelect.value = ingame.mapId;
-      this.el.mapSelect.dispatchEvent(new Event('change'));
-      this.el.factionSelect.value = ingame.factions[0];
-      this.el.enemyFactionSelect.value = ingame.factions[1];
-      this.el.factionSelect.dispatchEvent(new Event('change'));
-      for (const sync of this.syncFactionTiles) sync();
-      const radio = this.doc.querySelector<HTMLInputElement>(`input[name="opt-level"][value="${ingame.level}"]`);
-      if (radio) radio.checked = true;
-      this.el.stationsSelect.value = ingame.stations;
-      this.describeStations();
-      this.el.overtimeSelect.value = ingame.overtime;
-      this.el.overtimeSelect.dispatchEvent(new Event('change'));
-      const sideRadio = this.doc.querySelector<HTMLInputElement>(`input[name="opt-side"][value="${ingame.side}"]`);
-      if (sideRadio) sideRadio.checked = true;
-    }
-    this.el.startEyebrow.textContent = online ? 'Menü · Multiplayer' : ingame ? 'Pause · Menü' : 'Neue Runde · gegen die KI';
-    this.el.startTitle.textContent = online ? 'Das Spiel läuft weiter' : ingame ? 'Runde pausiert' : 'Erobere das Gelände';
-    this.el.startLede.hidden = !!ingame || online;
-    this.el.spFields.hidden = online;
-    this.el.startButton.hidden = online;
-    this.el.startButton.textContent = ingame ? 'Neu starten' : 'Runde starten';
-    this.el.resumeButton.hidden = !ingame && !online;
-    this.el.mainMenuButton.hidden = !ingame || online;
-    this.el.resignButton.hidden = !online;
-    this.el.toTitleButton.hidden = false; // auch aus dem Startbildschirm heraus: zurück dorthin
-    this.el.startFine.textContent = online
-      ? 'Im Multiplayer hält das Menü das Spiel nicht an – pausieren kann nur der Host (Leertaste). Zurück zum Startbildschirm heißt aufgeben.'
-      : ingame
-        ? 'Neu starten beginnt eine frische Runde mit den Einstellungen oben – gleiche Karte oder eine andere. Aufgeben führt zur Vorschau, der Startbildschirm zur Wahl zwischen KI und Multiplayer.'
-        : 'Dahinter läuft eine Vorschau: die KI gegen sich selbst.';
-    this.el.endOverlay.hidden = true;
-    this.el.startOverlay.hidden = false;
-  }
-
-  get startOpen(): boolean {
-    return !this.el.startOverlay.hidden;
-  }
-
-  startOptions(): { mapId: string; level: AiLevel; factions: [FactionId, FactionId]; overtime: OvertimeVariant; side: PlayerId; stations: StationMode } {
-    const level = this.doc.querySelector<HTMLInputElement>('input[name="opt-level"]:checked')?.value;
-    const faction = (sel: HTMLSelectElement): FactionId =>
-      FACTION_IDS.includes(sel.value as FactionId) ? (sel.value as FactionId) : 'technoclan';
-    return {
-      mapId: this.el.mapSelect.value,
-      level: level === 'paulslike' ? 'paulslike' : 'easy', // 18.11.: „Normal“ in der Auswahl = intern easy
-      factions: [faction(this.el.factionSelect), faction(this.el.enemyFactionSelect)],
-      overtime: OVERTIME_VARIANT_IDS.includes(this.el.overtimeSelect.value as OvertimeVariant) ? (this.el.overtimeSelect.value as OvertimeVariant) : 'off',
-      side: this.doc.querySelector<HTMLInputElement>('input[name="opt-side"]:checked')?.value === '1' ? 1 : 0,
-      stations: (this.el.stationsSelect.value || 'random') as StationMode,
-    };
-  }
-
-  /** Stationen-Auswahl je Karte: Zufall, Hauptpaarung, jede Paarung des Pools, aus. */
-  private fillStations(): void {
-    const sel = this.el.stationsSelect;
-    const before = sel.value;
-    const mapId = this.el.mapSelect.value;
-    const pool = mapId === 'random' ? [] : stationPool(mapId);
-    sel.innerHTML =
-      `<option value="random">Zufall aus dem Pool der Karte</option>` +
-      `<option value="main">Hauptpaarung${pool[0] ? `: ${escapeHtml(pairLabel(pool[0]))}` : ''}</option>` +
-      pool.slice(1).map((p, i) => `<option value="pair${i + 1}">${escapeHtml(pairLabel(p))}</option>`).join('') +
-      `<option value="off">Aus (keine Stationen)</option>`;
-    sel.value = [...sel.options].some((o) => o.value === before) ? before : 'random';
-    this.describeStations();
-  }
-
-  private describeStations(): void {
-    const v = this.el.stationsSelect.value;
-    const mapId = this.el.mapSelect.value;
-    const pool = mapId === 'random' ? [] : stationPool(mapId);
-    const pair = v === 'main' ? pool[0] : v.startsWith('pair') ? pool[Number(v.slice(4))] : undefined;
-    this.el.stationsDesc.textContent =
-      v === 'off'
-        ? 'Ohne Stationen.'
-        : pair
-          ? `Oben ${STATIONS[pair.top].name}, unten ${STATIONS[pair.bottom].name}.`
-          : 'Oben und unten je eine – wer sie hält, stärkt seine Lane.';
-  }
-
   hideOverlays(): void {
-    this.el.startOverlay.hidden = true;
     this.el.endOverlay.hidden = true;
   }
 
@@ -807,7 +649,6 @@ export class Hud {
     this.el.endLobby.hidden = !s.lobby;
     this.el.endNote.textContent = s.replayNote;
     this.el.endNote.hidden = !s.replayNote;
-    this.el.startOverlay.hidden = true;
     this.el.endOverlay.hidden = false;
   }
 }

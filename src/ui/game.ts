@@ -65,6 +65,7 @@ import { gameVersion } from '../net/version';
 import { defaultLobbySettings, renderLobby } from './lobby';
 import type { LobbyView } from './lobby';
 import { FactionScreen } from './faction';
+import { PauseMenu } from './pauseMenu';
 import { mountStage } from './stage';
 import { TitleFx } from './titleFx';
 import { TitleHero } from './titleHero';
@@ -139,8 +140,13 @@ export class Game {
   private emergencyWasReady = false;
   private wallVertical = true;
   private pointer: { x: number; y: number } | null = null;
-  /** Menü während einer eigenen Runde offen → Spiel steht. */
+  /** Pausemenü offen → eine eigene Runde steht (im Mehrspieler läuft sie weiter). */
   private menuOpen = false;
+  private pauseMenu: PauseMenu | null = null;
+  /** Mehrspieler, Gast: Das Menü ging von selbst auf, weil der Host pausiert hat – es schließt sich mit der Pause wieder. */
+  private menuAuto = false;
+  /** Runde gegen die KI aufgegeben: Sie steht, die Auswertung ist offen (das Ergebnis liegt nicht in der Simulation). */
+  private localEnded = false;
   private readonly music: Music;
   /** Titel-Bühne sichtbar: Startmenü oder Fraktionswahl (`titleScreen`). */
   private titleOpen = true;
@@ -319,6 +325,7 @@ export class Game {
     this.resetView('demo');
     this.hud.clearLog();
     this.hud.log(this.session.world.seconds, 'Vorschau: Die KI spielt gegen sich selbst. Starte eine eigene Runde.', 'info');
+    this.hud.hideOverlays(); // eine offene Auswertung gehört zur alten Runde
     if (this.lobbyOpen) this.renderLobbyCard();
   }
 
@@ -327,7 +334,7 @@ export class Game {
     this.endTutorial();
     this.endSandbox();
     const id = mapId === 'random' ? pick(MAPS).id : mapId;
-    this.menuOpen = false;
+    this.closeMenu();
     this.doc.body.classList.remove('start-mode');
     this.music.play('game');
     const bySide: [FactionId, FactionId] = side === 0 ? factions : [factions[1], factions[0]];
@@ -359,7 +366,7 @@ export class Game {
   private startSandbox(setup: SandboxSetup = { map: 'felsenpass', factions: ['technoclan', 'myriaden'] }): void {
     this.closeTitle();
     this.endTutorial();
-    this.menuOpen = false;
+    this.closeMenu();
     this.doc.body.classList.remove('start-mode');
     this.music.play('game');
     this.session = new Session('play', setup.map, randomSeed(), 'easy', setup.factions, undefined, 'off', 0, null, 'main', true);
@@ -422,6 +429,7 @@ export class Game {
     this.acc = 0;
     this.lastSeq = 0;
     this.endHandled = false;
+    this.localEnded = false;
     this.demoRestartAt = 0;
     this.seenEnemies.clear();
     this.snapshots = [];
@@ -505,7 +513,7 @@ export class Game {
       if (!this.session.catchUp) this.onCatchUpDone();
     } else if (this.session.lockstep) {
       if (!this.doc.hidden) this.advanceOnline(dt, now);
-    } else if (!this.paused && !this.menuOpen && !this.session.prepActive && !this.session.world.result) {
+    } else if (!this.paused && !this.menuOpen && !this.localEnded && !this.session.prepActive && !this.session.world.result) {
       this.acc += dt * speed;
       let steps = 0;
       while (this.acc >= tickMs && steps < 60 && !this.session.world.result) {
@@ -535,6 +543,7 @@ export class Game {
     if (this.tutorial && !this.menuOpen) this.tutorial.update(now);
     this.updateStatusLine(world);
     this.updateNetUi(now);
+    this.syncPauseMenu();
     this.updateCounterBoard();
     if (world.result && !this.endHandled) this.onEnd(now);
     if (this.demoRestartAt && now >= this.demoRestartAt) {
@@ -865,7 +874,7 @@ export class Game {
       if (this.codexOpen) return this.doc.getElementById('codex');
       if (this.titleOpen) return this.titleScreen === 'faction' ? this.doc.getElementById('faction-screen') : this.doc.querySelector('.tp');
       if (this.lobbyOpen) return this.doc.getElementById('mp-card');
-      if (this.menuOpen || this.hud.startOpen) return this.doc.getElementById('start-card');
+      if (this.menuOpen) return this.pauseMenu?.element ?? null;
       return null;
     });
     const flow =this.doc.getElementById('flow-select') as HTMLSelectElement;
@@ -945,7 +954,7 @@ export class Game {
   private onKey(ev: KeyboardEvent): void {
     const tag = (ev.target as HTMLElement | null)?.tagName;
     // Ausnahme: der Lautstärke-Regler im Titelmenü – dort gelten ↑/↓ (weiter zum nächsten Eintrag) und Esc wie auf den Knöpfen.
-    const titleSlider = this.titleOpen && tag === 'INPUT' && (ev.target as HTMLInputElement).type === 'range';
+    const titleSlider = (this.titleOpen || this.menuOpen) && tag === 'INPUT' && (ev.target as HTMLInputElement).type === 'range';
     // Fraktionswahl: Esc gilt auch aus einem Eingabefeld (Raum-Code) heraus.
     const factionEsc = this.titleOpen && this.titleScreen === 'faction' && ev.key === 'Escape';
     if ((tag === 'INPUT' && !titleSlider && !factionEsc) || tag === 'SELECT' || tag === 'TEXTAREA' || ev.ctrlKey || ev.metaKey || ev.altKey) return;
@@ -999,8 +1008,11 @@ export class Game {
     if (this.menuOpen) {
       if (key === 'escape') {
         ev.preventDefault();
-        this.closeMenu();
-      }
+        if (!this.pauseMenu?.back()) this.closeMenu();
+      } else if (key === ' ' && this.session.lockstep && !(ev.target as HTMLElement | null)?.closest?.('button')) {
+        ev.preventDefault();
+        this.toggleOnlinePause();
+      } else if (this.pauseMenu?.key(key, ev.shiftKey)) ev.preventDefault();
       return;
     }
     if (this.lobbyOpen) return;
@@ -1052,7 +1064,8 @@ export class Game {
           else this.paused = !this.paused;
           return true;
         case 'escape':
-          this.back();
+          // Erst abbrechen, was offen ist (Werkzeug, Untermenü, Auswahl); ist nichts offen, öffnet Esc das Pausemenü.
+          if (!this.back()) this.toggleMenu();
           return true;
         case 'e':
           this.onAction('layer', { layer: 'influence' });
@@ -1252,47 +1265,72 @@ export class Game {
     showCodex(this.doc, { ...this.codex, bought });
   }
 
-  /** Menü (F10): in einer eigenen Runde pausiert es das Spiel – Neustart, andere Karte, andere Fraktionen. */
+  /**
+   * Pausemenü (Esc, F10, Menüknopf): In einer eigenen Runde hält es das Spiel an. Im Mehrspieler läuft die Runde
+   * weiter – Aufgeben und Verlassen bleiben für beide Seiten erreichbar, pausieren kann nur der Host.
+   */
   private toggleMenu(): void {
     if (this.menuOpen) {
       this.closeMenu();
       return;
     }
-    if (this.lobbyOpen) return;
-    if (this.session.lockstep && !this.session.world.result && !this.onlineEnded) {
-      // Multiplayer: Menü ohne Pause – Aufgeben, Startbildschirm, Übersicht, Musik.
-      this.menuOpen = true;
-      this.hud.showStart(MAPS, undefined, true);
-      return;
-    }
-    if (this.session.mode === 'play' && !this.session.world.result) {
-      this.menuOpen = true;
+    const s = this.session;
+    if (this.titleOpen || this.lobbyOpen || s.mode === 'demo' || s.world.result || this.onlineEnded || this.localEnded) return;
+    this.menuOpen = true;
+    this.menuAuto = false;
+    if (!s.lockstep) {
       this.view.build = null;
       this.view.wall = null;
       this.view.swap = null;
-      const me = this.session.human;
-      const f = this.session.factions;
-      this.hud.showStart(MAPS, { mapId: this.session.mapId, level: this.session.level, factions: [f[me], f[otherPlayer(me)]], overtime: this.session.overtime, side: me, stations: this.session.stations });
     }
+    this.pauseMenu ??= new PauseMenu(this.doc);
+    this.pauseMenu.open(this.pauseContext());
+  }
+
+  private pauseContext(): Parameters<PauseMenu['open']>[0] {
+    const s = this.session;
+    return {
+      online: !!s.lockstep,
+      host: !!this.mp?.host,
+      sharedPause: !!s.lockstep?.paused,
+      kind: s.lockstep ? 'online' : s.mode === 'replay' ? 'replay' : this.tutorial ? 'tutorial' : this.sandbox ? 'sandbox' : 'ki',
+      musicOn: this.music.enabled,
+      volume: this.music.volume,
+    };
   }
 
   private closeMenu(): void {
     if (!this.menuOpen) return;
     this.menuOpen = false;
+    this.menuAuto = false;
     this.lastTime = 0;
-    this.hud.hideOverlays();
+    this.pauseMenu?.close();
   }
 
-  /** Esc: erst laufendes Werkzeug abbrechen, dann Untermenü schließen, dann Auswahl aufheben. */
-  private back(): void {
+  /** Mehrspieler: Pause des Hosts im Menü nachführen; beim Gast geht das Panel mit der Pause auf und wieder zu. */
+  private syncPauseMenu(): void {
+    const ls = this.session.lockstep;
+    if (ls && !this.mp?.host && !this.onlineEnded && !this.session.world.result) {
+      if (ls.paused && !this.menuOpen && !this.codexOpen) {
+        this.toggleMenu();
+        this.menuAuto = this.menuOpen;
+      } else if (!ls.paused && this.menuOpen && this.menuAuto) this.closeMenu();
+    }
+    if (this.menuOpen) this.pauseMenu?.update(this.pauseContext());
+  }
+
+  /** Esc: erst laufendes Werkzeug abbrechen, dann Untermenü schließen, dann Auswahl aufheben. false = es war nichts offen. */
+  private back(): boolean {
     this.hudSellArmed = 0;
-    if (this.sandbox?.disarm()) return;
+    if (this.sandbox?.disarm()) return true;
     if (this.view.build) this.view.build = null;
     else if (this.view.rally) this.view.rally = null;
     else if (this.view.wall) this.view.wall = null;
     else if (this.view.swap) this.view.swap = null;
     else if (this.view.menu !== 'main') this.view.menu = 'main';
-    else this.view.selected = null;
+    else if (this.view.selected) this.view.selected = null;
+    else return false;
+    return true;
   }
 
   private onAction(action: string, data: DOMStringMap): void {
@@ -1305,22 +1343,45 @@ export class Game {
       return e?.alive && e.owner === this.view.human && e.producer ? e : undefined;
     };
     switch (action) {
-      case 'start': {
+      case 'new-round':
+        // „Neue Runde“ auf der Auswertung: gleich in die Fraktionswahl, die letzte Auswahl ist noch gesetzt.
         this.saveAbandoned();
-        const opts = this.hud.startOptions();
-        this.startMatch(opts.mapId, opts.level, opts.factions, opts.overtime, opts.side, opts.stations);
-        break;
-      }
-      case 'new-round': {
-        // „Runde aufgeben“ (Pause) führt zum Titel, „Neue Runde“ (nach dem Rundenende) gleich in die Fraktionswahl.
-        const ended = !!world.result;
-        this.saveAbandoned();
-        this.menuOpen = false;
+        this.closeMenu();
         this.startDemo();
         this.showTitle();
-        if (ended) this.openFaction('ki', undefined, true);
+        this.openFaction('ki', undefined, true);
+        break;
+      case 'pm-restart': {
+        // Pausemenü → Optionen → Neu starten: dieselben Einstellungen, frische Runde.
+        const s = this.session;
+        if (s.mode !== 'play' || s.lockstep) break;
+        this.saveAbandoned();
+        this.closeMenu();
+        this.startMatch(s.mapId, s.level, [s.factions[s.human], s.factions[otherPlayer(s.human)]], s.overtime, s.human, s.stations);
         break;
       }
+      case 'pm-setup': {
+        // Pausemenü → Optionen → Andere Einstellungen: in die Fraktionswahl, mit der laufenden Runde vorbelegt.
+        const s = this.session;
+        if (s.mode !== 'play' || s.lockstep) break;
+        const preset = { mapId: s.mapId, level: s.level, factions: [s.factions[s.human], s.factions[otherPlayer(s.human)]] as [FactionId, FactionId], side: s.human, stations: s.stations };
+        this.leaveToTitle();
+        this.openFaction('ki', preset, true);
+        break;
+      }
+      case 'pm-resign':
+        this.resignLocal();
+        break;
+      case 'pm-save': {
+        // Es gibt keine ladbaren Spielstände: Gesichert wird die Partie als Datei zum Nachrechnen (wie nach dem Rundenende).
+        const m = this.matchRecord(null, 'zwischenstand');
+        downloadJson(`terrain-conquester-partie-${m.date.slice(0, 16).replace(/[:T]/g, '-')}.json`, m);
+        this.hud.flash('Partie als Datei gesichert');
+        break;
+      }
+      case 'pm-mp-pause':
+        this.toggleOnlinePause();
+        break;
       case 'faction-open':
         this.openFaction('ki');
         break;
@@ -1409,6 +1470,7 @@ export class Game {
         if (this.mp?.host) this.session.lockstep?.resume();
         break;
       case 'mp-resign':
+        this.closeMenu();
         if (this.session.lockstep && !this.session.world.result && !this.onlineEnded) {
           this.room?.send({ k: 'resign' });
           this.endOnline('Aufgegeben', 'Du hast die Runde aufgegeben.', false);
@@ -1947,7 +2009,7 @@ export class Game {
 
   private openLobby(): void {
     this.lobbyOpen = true;
-    this.menuOpen = false;
+    this.closeMenu();
     if (this.session.mode !== 'demo') this.startDemo();
     this.hud.hideOverlays();
     this.renderLobbyCard();
@@ -2263,7 +2325,7 @@ export class Game {
   private updateCounterBoard(): void {
     const el = this.doc.getElementById('counter-board')!;
     const mode = this.session.mode;
-    const overlay = !this.doc.getElementById('end-overlay')!.hidden || !this.doc.getElementById('start-overlay')!.hidden;
+    const overlay = !this.doc.getElementById('end-overlay')!.hidden || this.menuOpen;
     const show = this.counterBoard.on && mode !== 'demo' && !this.titleOpen && !overlay;
     (this.doc.getElementById('layer-counters') as HTMLElement).setAttribute('aria-pressed', String(this.counterBoard.on));
     const wasHidden = el.hidden;
@@ -2399,7 +2461,7 @@ export class Game {
     this.desyncShown = false;
     this.stalledSince = 0;
     this.reconnectSince = 0;
-    this.menuOpen = false;
+    this.closeMenu();
     this.lobbyOpen = false;
     this.closeTitle();
     this.doc.getElementById('mp-overlay')!.hidden = true;
@@ -2456,7 +2518,7 @@ export class Game {
     this.onlineEnded = false;
     this.desyncShown = false;
     this.stalledSince = 0;
-    this.menuOpen = false;
+    this.closeMenu();
     this.lobbyOpen = false;
     this.closeTitle();
     this.doc.getElementById('mp-overlay')!.hidden = true;
@@ -2492,7 +2554,7 @@ export class Game {
   private endOnline(title: string, summary: string, won: boolean | null): void {
     this.onlineEnded = true;
     this.recordMatch(won === null ? null : won ? this.session.human : otherPlayer(this.session.human), won === null ? 'abbruch' : 'aufgabe');
-    this.menuOpen = false;
+    this.closeMenu();
     const world = this.session.world;
     const me = this.session.human;
     this.hud.showEnd({
@@ -2520,7 +2582,27 @@ export class Game {
   /** Runde gegen die KI abgebrochen: trotzdem speichern (als Aufgabe). */
   private saveAbandoned(): void {
     const s = this.session;
-    if (s.mode === 'play' && !s.lockstep && !s.world.result && !s.prepActive) this.recordMatch(otherPlayer(s.human), 'aufgabe');
+    if (s.mode === 'play' && !s.lockstep && !s.world.result && !s.prepActive && !this.localEnded) this.recordMatch(otherPlayer(s.human), 'aufgabe');
+  }
+
+  /** Pausemenü → Aufgeben (gegen die KI): Die Runde endet als Niederlage und zeigt die Auswertung. */
+  private resignLocal(): void {
+    const s = this.session;
+    this.closeMenu();
+    if (s.mode !== 'play' || s.lockstep || s.world.result || this.localEnded) return;
+    this.saveAbandoned();
+    this.localEnded = true;
+    const world = s.world;
+    const me = s.human;
+    this.hud.showEnd({
+      eyebrow: `Runde vorbei · ${clock(world.seconds)} · ${world.map.def.name}`,
+      title: 'Niederlage',
+      summary: 'Du hast die Runde aufgegeben.',
+      stats: [world.players[me].stats, world.players[otherPlayer(me)].stats],
+      sideNames: ['Du', 'KI'],
+      canReplay: false,
+      replayNote: '',
+    });
   }
 
   private leaveToTitle(): void {
@@ -2529,7 +2611,7 @@ export class Game {
     this.leaveRoom();
     this.lobbyOpen = false;
     this.doc.getElementById('mp-overlay')!.hidden = true;
-    this.menuOpen = false;
+    this.closeMenu();
     this.startDemo();
     this.showTitle();
   }
