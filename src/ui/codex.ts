@@ -40,7 +40,7 @@ export interface CodexState {
 }
 
 export const FACTION_SHORT: Readonly<Record<FactionId, string>> = { technoclan: 'TC', myriaden: 'Myr', terraformer: 'TF' };
-const ROMAN = ['', 'I', 'II', 'III', 'IV'];
+export const ROMAN = ['', 'I', 'II', 'III', 'IV'];
 
 // ------------------------------------------------------------------ Ausbau: Einheitenbaum und Upgrade-Pfad (v2, 16.11.)
 
@@ -111,10 +111,12 @@ function treeTab(state: CodexState): string {
     <div class="cx-legend"><span class="cx-pil-kampf">Kampfwerte <small>stärker</small></span><span class="cx-pil-verh">Verhalten <small>Fabrik macht etwas anders</small></span><span class="cx-pil-spez">Spezialisierung <small>kleiner Kniff</small></span><span class="cx-pil-ks">Schlussstein <small>neue Regel</small></span></div>
     ${wideCard}<div class="cx-facs">${cols}</div>${hero}`;
 }
-const CLASSES: readonly ArmorClass[] = ['infantry', 'light', 'heavy', 'structure'];
+export const CLASSES: readonly ArmorClass[] = ['infantry', 'light', 'heavy', 'structure'];
 
-interface Entry {
+export interface Entry {
   unit: UnitId;
+  /** Fabrik, aus der die Einheit kommt (Stufen, Beimischung, Gerufene dieser Linie) – fehlt bei Former, Geworfenen, Held. */
+  building?: BuildingId;
   /** Woher die Einheit kommt (Fabrik und Stufe, Beimischung, gerufen, geworfen, Held). */
   source: string;
 }
@@ -123,15 +125,15 @@ interface Entry {
 export function factionEntries(f: FactionId): Entry[] {
   const def = FACTIONS[f];
   const out: Entry[] = [];
-  const add = (unit: UnitId, source: string): void => {
-    if (!out.some((e) => e.unit === unit)) out.push({ unit, source });
+  const add = (unit: UnitId, source: string, building?: BuildingId): void => {
+    if (!out.some((e) => e.unit === unit)) out.push({ unit, source, building });
   };
   for (const id of buildingIds(def)) {
     const fb = def.buildings[id]!;
-    fb.tiers.forEach((u, k) => add(u, fb.tiers.length > 1 ? `${fb.name} · Stufe ${ROMAN[k + 1]}` : fb.name));
+    fb.tiers.forEach((u, k) => add(u, fb.tiers.length > 1 ? `${fb.name} · Stufe ${ROMAN[k + 1]}` : fb.name, id));
     if (fb.mix) {
       const every = fb.mix.every === 'clutch' ? 'einer je Gelege' : `jeder ${fb.mix.every}. Verband`;
-      add(fb.mix.unit, `${fb.name} · ab Stufe ${ROMAN[fb.mix.level]}, Beimischung (${every})`);
+      add(fb.mix.unit, `${fb.name} · ab Stufe ${ROMAN[fb.mix.level]}, Beimischung (${every})`, id);
     }
     if (fb.mix2) {
       const entry = out.find((x) => x.unit === fb.mix2!.unit);
@@ -142,7 +144,7 @@ export function factionEntries(f: FactionId): Entry[] {
       // 26.10. spät: Das Wesen bestimmt der Boden unter dem 2×2-Block, nicht der Terraformer.
       const ground = UNITS[fb.tiers[0]!].ground;
       const special = ({ meadow: 'specialMeadow', forest: 'specialForest', mud: 'specialMud', snow: 'specialSnow', rubble: 'specialRubble' } as const)[ground as 'meadow'];
-      if (special) add(special, `ruft der Terraformer auf einem 2×2-Block eigenen Bodens dieser Art – Naturspeicher: Fabrikstufe I ${RULES.terraform.storeByLevel[0]}, II ${RULES.terraform.storeByLevel[1]}, III ${RULES.terraform.storeByLevel[2]} Rufe; die Kacheln werden danach ${RULES.terraform.wasteSeconds} s Ödland`);
+      if (special) add(special, `ruft der Terraformer auf einem 2×2-Block eigenen Bodens dieser Art – Naturspeicher: Fabrikstufe I ${RULES.terraform.storeByLevel[0]}, II ${RULES.terraform.storeByLevel[1]}, III ${RULES.terraform.storeByLevel[2]} Rufe; die Kacheln werden danach ${RULES.terraform.wasteSeconds} s Ödland`, id);
     }
   }
   for (const e of [...out]) {
@@ -167,18 +169,30 @@ function dps(attacker: UnitDef, w: WeaponDef, d: Defense, modelWounds: number): 
 }
 
 /** Stufe 0–3 aus der relativen Wirkung (1 = Durchschnitt dieser Waffe über alle Panzerungen). */
-function level(rel: number): 0 | 1 | 2 | 3 {
+export function level(rel: number): 0 | 1 | 2 | 3 {
   return rel >= 1.4 ? 3 : rel >= 1.0 ? 2 : rel >= 0.6 ? 1 : 0;
 }
 /** Kurzfassung für die Konter-Tafel auf dem Spielfeld (Wunsch 24.10.: „stark / schwach“ statt Zeiten). */
 const STRENGTH_TEXT = ['schwach', 'mäßig', 'gut', 'stark'] as const;
-const COUNTER_TEXT = ['langsam (über 32 s)', 'mäßig (bis 32 s)', 'schnell (bis 16 s)', 'sehr schnell (bis 8 s)'] as const;
+/**
+ * Konter-Schwellen: Sekunden, in denen ein voller Verband den anderen ausschaltet (Richtwert ohne Upgrades und Gelände).
+ * Eine Quelle für Konter-Tafel, Ratgeber und die Einheiten-Ansicht (harte Konter vorn, schnelle gedimmt dahinter).
+ */
+export const COUNTER_HARD_SECONDS = 8;
+export const COUNTER_FAST_SECONDS = 16;
+const COUNTER_SLOW_SECONDS = 32;
+export const COUNTER_TEXT = [
+  `langsam (über ${COUNTER_SLOW_SECONDS} s)`,
+  `mäßig (bis ${COUNTER_SLOW_SECONDS} s)`,
+  `schnell (bis ${COUNTER_FAST_SECONDS} s)`,
+  `sehr schnell (bis ${COUNTER_HARD_SECONDS} s)`,
+] as const;
 
 /**
  * Was die Übersicht rechnet (25.10.): Der Sprengetopp kämpft erst mit seinen Sprengladungen – die zeigen wir statt der
  * Kamikaze-Explosion (die kommt danach nur noch mit 40 %).
  */
-function shown(u: UnitDef): UnitDef {
+export function shown(u: UnitDef): UnitDef {
   if (!u.charges || !u.weapon) return u;
   return { ...u, kamikaze: false, weapon: { ...u.weapon, damage: u.charges.damage, cooldown: u.charges.cooldown, range: u.charges.range, splash: u.charges.radius } };
 }
@@ -239,7 +253,7 @@ function roleChart(): string {
 }
 
 /** Stufe 0–3 eines Konters (Angreifer gegen Ziel): wie schnell ein voller Verband den anderen ausschaltet. */
-function counterLevel(raw: UnitDef, target: UnitDef): 0 | 1 | 2 | 3 {
+export function counterLevel(raw: UnitDef, target: UnitDef): 0 | 1 | 2 | 3 {
   const a = shown(raw);
   const w = a.weapon!;
   const { d, wounds } = defenseOfUnit(target);
@@ -248,7 +262,7 @@ function counterLevel(raw: UnitDef, target: UnitDef): 0 | 1 | 2 | 3 {
     return share >= 0.5 ? 3 : share >= 0.25 ? 2 : share >= 0.1 ? 1 : 0;
   }
   const s = target.hp / Math.max(0.01, dps(a, w, d, wounds));
-  return s <= 8 ? 3 : s <= 16 ? 2 : s <= 32 ? 1 : 0;
+  return s <= COUNTER_HARD_SECONDS ? 3 : s <= COUNTER_FAST_SECONDS ? 2 : s <= COUNTER_SLOW_SECONDS ? 1 : 0;
 }
 
 /**
@@ -312,7 +326,7 @@ function traitsTab(state: CodexState): string {
 // ------------------------------------------------------------------ Übersicht v2 (16.11., Nutzer: „wenig Text, auf den Punkt“)
 
 /** Kurze Herkunft einer Einheit (statt des langen Satzes aus factionEntries). */
-function shortSource(f: FactionId, unit: UnitId): string {
+export function shortSource(f: FactionId, unit: UnitId): string {
   const def = FACTIONS[f];
   for (const id of buildingIds(def)) {
     const fb = def.buildings[id]!;

@@ -1,0 +1,210 @@
+/*
+ * Übersicht (F1), Fassung 02.12. nach docs/ui-mockups/terrain-conquester-uebersicht.html.
+ * Eine Bühne mit 960×540 Logikpixeln, die codexUnits.ts ganzzahlig skaliert (--cx-s, --cx-x, --cx-y).
+ * Kopfzeile 6–40, Themenreiter 42–58, Felder ab 62: Liste 214 breit, Bühne 404×258, Ausbau 404 breit, Werte 302 breit.
+ * Alle Regeln hängen an #codex: Diese Datei wird VOR styles.css eingesetzt, die ID schlägt deren ältere .codex-Regeln.
+ * Fraktionsfarbe: --cx-fc (setzt das Skript aus CODEX_FACTION_COLOR), das CSS kennt keine Fraktionen.
+ */
+#codex {
+  --cx-s: 1; --cx-x: 0px; --cx-y: 0px; --cx-z: 1;
+  --cx-fc: #e3a84a;
+  --cx-night: #08060a; --cx-ink: #f1e7d3; --cx-dim: #a39a8a; --cx-label: #8f826c;
+  --cx-panel: #16121a; --cx-panel2: #1d1822; --cx-line: #2e2630; --cx-brass: #e3a84a;
+  --cx-good: #8fd67a; --cx-bad: #f0806e;
+  --cx-ease: cubic-bezier(.2, .8, .2, 1);
+  /* Schriften: Überschriften und Etiketten, Fließtext, Zahlen (die Font-Dateien bindet das Titelmenü ein). */
+  --f-menu: "Pixelify Sans", "Silkscreen", ui-monospace, monospace;
+  --f-body: "Sofia Sans Semi Condensed", "Arial Narrow", Arial, sans-serif;
+  --f-data: "IBM Plex Mono", ui-monospace, Menlo, monospace;
+  /* Rahmen: 18×18-Kachel, Slice 6, doppelt so groß gezeichnet (ein Kachelpixel = 2 Logikpixel). Tausch = Dateiwechsel. */
+  --cx-frame: url(../assets/ui/frame_thin.png);
+  position: fixed; inset: 0; z-index: 60; display: block; padding: 0; overflow: hidden;
+  background: var(--cx-night); color: var(--cx-ink);
+}
+#codex .cxu-stage {
+  position: absolute; left: 0; top: 0; width: 960px; height: 540px; overflow: hidden;
+  transform-origin: 0 0; transform: translate(var(--cx-x), var(--cx-y)) scale(var(--cx-s));
+  font-family: var(--f-body); font-size: 13px; line-height: 1.3;
+  background: radial-gradient(ellipse at 50% 30%, color-mix(in srgb, var(--cx-fc) 10%, #120f16), #09070b 70%);
+}
+#codex .cxu-stage *, #codex .cxu-stage *::before, #codex .cxu-stage *::after { box-sizing: border-box; }
+#codex .cxu-stage button { all: unset; box-sizing: border-box; cursor: pointer; }
+#codex .cxu-stage canvas { image-rendering: pixelated; display: block; }
+
+/* ---------------------------------------------------------------- Kopfzeile */
+#codex .cxu-top { position: absolute; left: 12px; right: 12px; top: 6px; height: 34px; display: flex; align-items: center; gap: 16px; }
+#codex .cxu-title { margin: 0; flex: 1 1 0; font-family: var(--f-menu); font-weight: 700; font-size: 20px; line-height: 1; color: #f4e6c2; text-shadow: 0 2px 0 #000; letter-spacing: 0; text-transform: none; }
+#codex .cxu-title small { margin-left: 8px; font-family: var(--f-data); font-weight: 400; font-size: 11px; color: var(--cx-dim); }
+#codex .cxu-ftabs { display: flex; gap: 4px; }
+#codex .cxu-ftabs[data-off="true"] { visibility: hidden; }
+#codex .cxu-stage .cxu-ftab {
+  position: relative; padding: 6px 14px 7px; font-family: var(--f-menu); font-size: 15px; line-height: 1; color: var(--cx-dim); background: #141016;
+  box-shadow: inset 0 0 0 2px #0a080b, inset 0 2px 0 #241e28; transition: color .15s;
+}
+#codex .cxu-ftab::after { content: ""; position: absolute; left: 6px; right: 6px; bottom: 3px; height: 2px; background: var(--c); transform: scaleX(0); transition: transform .3s var(--cx-ease); }
+#codex .cxu-ftab:hover { color: #f1e4c8; }
+#codex .cxu-ftab[aria-selected="true"] { color: #fff; background: #1f1a24; }
+#codex .cxu-ftab[aria-selected="true"]::after { transform: scaleX(1); }
+#codex .cxu-stage .cxu-close { flex: 1 1 0; text-align: right; font-family: var(--f-menu); font-size: 14px; color: var(--cx-dim); }
+#codex .cxu-close:hover { color: var(--cx-brass); }
+#codex .cxu-close kbd { margin-left: 6px; padding: 1px 4px; font-family: var(--f-data); font-size: 10px; color: inherit; background: none; border: 1px solid #3a3238; border-radius: 0; }
+
+/* Themenreiter: zweite, kleinere Zeile (Einheiten, Konter, dann die übrigen). */
+#codex .cxu-tabs { position: absolute; left: 12px; right: 12px; top: 42px; height: 16px; display: flex; gap: 14px; align-items: center; }
+#codex .cxu-stage .cxu-tab { position: relative; padding: 0 1px 3px; font-family: var(--f-menu); font-size: 12px; line-height: 13px; color: var(--cx-dim); transition: color .15s; }
+#codex .cxu-tab::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: var(--cx-brass); transform: scaleX(0); transition: transform .25s var(--cx-ease); }
+#codex .cxu-tab:hover { color: #f1e4c8; }
+#codex .cxu-tab[aria-selected="true"] { color: #fff; }
+#codex .cxu-tab[aria-selected="true"]::after { transform: scaleX(1); }
+
+/* ---------------------------------------------------------------- Felder mit Pixelrahmen */
+#codex .cxu-pnl { position: absolute; border: 12px solid transparent; border-image: var(--cx-frame) 6 / 12px stretch; image-rendering: pixelated; background: var(--cx-panel); background-clip: padding-box; }
+#codex .cxu-in { position: relative; width: 100%; height: 100%; }
+#codex .cxu-ph { margin: 0 0 5px; font-family: var(--f-menu); font-weight: 400; font-size: 12px; line-height: 13px; color: var(--cx-label); }
+
+/* Liste links */
+#codex .cxu-roster { left: 12px; top: 62px; width: 214px; bottom: 12px; }
+#codex .cxu-roster .cxu-in { overflow-x: hidden; overflow-y: auto; padding: 3px 4px 2px; scrollbar-width: thin; scrollbar-color: #4a3f36 transparent; }
+#codex .cxu-grp { margin-bottom: 5px; }
+#codex .cxu-gname { display: flex; align-items: center; gap: 8px; margin: 0 0 3px; font-family: var(--f-menu); font-size: 12px; line-height: 14px; color: #cbbfa8; white-space: nowrap; }
+#codex .cxu-gname::after { content: ""; flex: 1; height: 2px; background: var(--cx-line); }
+#codex .cxu-tiles { display: flex; flex-wrap: wrap; gap: 5px; }
+#codex .cxu-stage .cxu-tile {
+  position: relative; display: block; width: 50px; height: 50px; overflow: hidden;
+  background: linear-gradient(180deg, #0e0b11 0 12px, #141017 12px 26px, color-mix(in srgb, var(--cx-fc) 12%, #19141d) 26px 100%);
+  box-shadow: inset 0 0 0 2px #060407, inset 0 4px 0 #050305, inset 0 -2px 0 #2c2431; transition: transform .15s;
+}
+#codex .cxu-tile canvas { position: absolute; left: 2px; top: 2px; }
+#codex .cxu-tile:hover { transform: translateY(-2px); box-shadow: inset 0 0 0 2px var(--cx-fc), inset 0 3px 0 #000; }
+#codex .cxu-stage .cxu-tile[aria-current="true"] {
+  background: color-mix(in srgb, var(--cx-fc) 14%, #0f0c12);
+  box-shadow: inset 0 0 0 2px #070508, inset 0 0 0 4px var(--cx-fc), 0 0 12px color-mix(in srgb, var(--cx-fc) 45%, transparent);
+}
+
+/* Bühne Mitte */
+#codex .cxu-show { left: 234px; top: 62px; width: 404px; height: 258px; }
+#codex .cxu-show .cxu-in { overflow: hidden; }
+#codex .cxu-floor { position: absolute; left: 0; right: 0; bottom: 0; height: 90px; background: linear-gradient(180deg, color-mix(in srgb, var(--cx-fc) 8%, #18131c), #0c0a0e); }
+#codex .cxu-floor::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 2px; background: color-mix(in srgb, var(--cx-fc) 30%, #2a2230); }
+#codex .cxu-glow { position: absolute; left: 62%; bottom: 40px; width: 300px; height: 220px; transform: translateX(-50%); background: radial-gradient(ellipse at 50% 70%, color-mix(in srgb, var(--cx-fc) 26%, transparent), transparent 65%); }
+#codex .cxu-figwrap { position: absolute; inset: 0; transition: transform .35s var(--cx-ease), opacity .25s; }
+#codex .cxu-figwrap.out-l { transform: translateX(-60px); opacity: 0; }
+#codex .cxu-figwrap.out-r { transform: translateX(60px); opacity: 0; }
+#codex .cxu-figwrap.snap { transition: none; }
+#codex .cxu-shadow { position: absolute; left: 62%; bottom: 38px; width: 150px; height: 14px; transform: translateX(-50%); border-radius: 50%; background: rgba(0, 0, 0, .5); }
+#codex .cxu-fig { position: absolute; left: 62%; bottom: 44px; transform: translateX(-50%); }
+#codex .cxu-uhead { position: absolute; left: 12px; top: 8px; right: 12px; z-index: 2; pointer-events: none; }
+#codex .cxu-uhead > * { pointer-events: auto; }
+#codex .cxu-uname { margin: 0; display: flex; flex-wrap: wrap; font-family: var(--f-menu); font-weight: 700; font-size: 28px; line-height: 1; color: #fff; text-shadow: 0 3px 0 rgba(0, 0, 0, .6); letter-spacing: 0; text-transform: none; }
+#codex .cxu-uname .w { display: inline-flex; }
+#codex .cxu-uname .w > span { display: block; white-space: pre; }
+#codex .cxu-usrc { margin-top: 4px; font-family: var(--f-menu); font-size: 13px; line-height: 15px; color: var(--cx-fc); }
+#codex .cxu-tags { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 7px; }
+#codex .cxu-tag { padding: 2px 7px; font-family: var(--f-menu); font-size: 12px; line-height: 15px; background: #120e15; color: #d9cdb6; box-shadow: inset 0 0 0 1px #3a3040; white-space: nowrap; }
+#codex .cxu-tag.a { color: #1a1208; background: #cdb489; box-shadow: none; }
+#codex .cxu-role { margin: 7px 0 0; max-width: 46%; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; font-style: italic; font-weight: 500; font-size: 13px; line-height: 1.3; color: #e8dcc4; text-shadow: 0 2px 0 #000; }
+#codex .cxu-stage .cxu-arrow { position: absolute; bottom: 4px; z-index: 3; width: 34px; height: 26px; display: grid; place-items: center; font-family: var(--f-menu); font-size: 20px; line-height: 1; color: #cbbfa8; background: rgba(10, 8, 12, .6); transition: color .15s, transform .15s; }
+#codex .cxu-arrow:hover { color: var(--cx-fc); transform: scale(1.1); }
+#codex .cxu-arrow.l { left: 6px; }
+#codex .cxu-arrow.r { right: 6px; }
+#codex .cxu-anims { position: absolute; left: 50%; bottom: 8px; z-index: 3; transform: translateX(-50%); display: flex; gap: 14px; }
+#codex .cxu-stage .cxu-an { position: relative; padding: 2px 0; font-family: var(--f-menu); font-size: 13px; line-height: 15px; color: var(--cx-dim); }
+#codex .cxu-an::after { content: ""; position: absolute; left: 0; right: 0; bottom: -2px; height: 2px; background: var(--cx-fc); transform: scaleX(0); transition: transform .25s var(--cx-ease); }
+#codex .cxu-an:hover { color: #f1e4c8; }
+#codex .cxu-an[aria-pressed="true"] { color: #fff; }
+#codex .cxu-an[aria-pressed="true"]::after { transform: scaleX(1); }
+
+/* Ausbau unten Mitte: Spezialisierung, Fabrik, Schlussstein */
+#codex .cxu-path { left: 234px; top: 326px; width: 404px; bottom: 12px; }
+#codex .cxu-path .cxu-in { padding: 0 4px; display: flex; flex-direction: column; }
+#codex .cxu-phrow { flex: none; display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
+#codex .cxu-phrow .cxu-ph { margin: 0; }
+#codex .cxu-steps { flex: 1; min-height: 0; display: grid; grid-template-columns: 114px 102px minmax(0, 1fr); gap: 8px; }
+#codex .cxu-step { position: relative; min-width: 0; min-height: 0; padding: 4px 6px; display: flex; flex-direction: column; gap: 3px; background: var(--cx-panel2); box-shadow: inset 0 0 0 1px #2c2532; overflow: hidden; }
+#codex .cxu-step > * { flex: none; }
+#codex .cxu-k { font-family: var(--f-menu); font-size: 11px; line-height: 13px; color: var(--cx-label); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#codex .cxu-step b { font-family: var(--f-menu); font-weight: 600; font-size: 14px; line-height: 16px; color: #f1e4c8; }
+#codex .cxu-step p { margin: 0; font-size: 12px; line-height: 14px; color: #c9bfae; }
+#codex .cxu-gear { display: flex; flex-direction: column; gap: 5px; }
+#codex .cxu-g { display: flex; flex-direction: column; gap: 2px; font-family: var(--f-menu); font-size: 12px; line-height: 14px; color: #d9cdb6; white-space: nowrap; }
+#codex .cxu-pips { display: flex; gap: 3px; }
+#codex .cxu-pips i { min-width: 20px; padding: 1px 3px; font-style: normal; font-family: var(--f-data); font-size: 11px; line-height: 13px; text-align: center; background: #120e15; color: #b8ac96; box-shadow: inset 0 0 0 1px #3a3040; }
+#codex .cxu-pips i:last-child { color: #1a1208; background: var(--cx-brass); box-shadow: none; }
+#codex .cxu-step.ks { background: linear-gradient(180deg, color-mix(in srgb, var(--cx-fc) 12%, var(--cx-panel2)), var(--cx-panel2)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--cx-fc) 45%, #2c2532); }
+#codex .cxu-step.ks .cxu-k { padding-right: 20px; }
+#codex .cxu-ico { position: absolute; right: 6px; top: 3px; font-size: 16px; line-height: 18px; color: var(--cx-fc); }
+/* Nur für Vorleseprogramme: volle Regel samt Zügel (sichtbar steht sie im Tooltip). */
+#codex .cxu-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+#codex .cxu-gate { font-family: var(--f-menu); font-size: 11px; line-height: 13px; color: var(--cx-dim); white-space: nowrap; }
+#codex .cxu-step.ks.got { box-shadow: inset 0 0 0 2px var(--cx-fc); }
+
+/* Werte rechts */
+#codex .cxu-stats { left: 646px; right: 12px; top: 62px; bottom: 12px; }
+#codex .cxu-stats .cxu-in { padding: 1px 4px; display: flex; flex-direction: column; gap: 8px; overflow: hidden; }
+#codex .cxu-bars { display: flex; flex-direction: column; gap: 5px; }
+#codex .cxu-bar { display: grid; grid-template-columns: 78px 1fr 62px; align-items: center; gap: 8px; }
+#codex .cxu-bar .n { font-family: var(--f-menu); font-size: 13px; line-height: 15px; color: #cbbfa8; }
+#codex .cxu-bar .v { font-family: var(--f-data); font-size: 12px; line-height: 15px; color: #f1e4c8; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+#codex .cxu-segs { display: flex; gap: 2px; height: 9px; }
+#codex .cxu-segs i { flex: 1; background: #241e28; box-shadow: inset 0 -2px 0 #19141c; }
+#codex .cxu-segs i.on { background: var(--cx-fc); box-shadow: inset 0 -2px 0 color-mix(in srgb, var(--cx-fc) 55%, #000); animation: cxu-pop .35s var(--cx-ease) both; animation-delay: calc(var(--i) * 22ms); }
+#codex .cxu-sep { flex: none; height: 2px; background: var(--cx-line); }
+#codex .cxu-vs { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
+#codex .cxu-vs + .cxu-vs { margin-top: 5px; }
+#codex .cxu-lb { min-width: 96px; flex: none; font-family: var(--f-menu); font-size: 12px; line-height: 15px; white-space: nowrap; }
+#codex .cxu-lb.g, #codex .cxu-clabel.g { color: var(--cx-good); }
+#codex .cxu-lb.b, #codex .cxu-clabel.b { color: var(--cx-bad); }
+#codex .cxu-chip { padding: 2px 7px; font-family: var(--f-menu); font-size: 12px; line-height: 15px; background: #120e15; color: #e2d6bf; box-shadow: inset 0 0 0 1px #3a3040; }
+#codex .cxu-chip.none { padding-left: 0; color: var(--cx-dim); box-shadow: none; background: none; }
+#codex .cxu-proto { margin-top: 6px; font-family: var(--f-menu); font-size: 12px; line-height: 15px; color: #cbbfa8; }
+#codex .cxu-proto b { font-weight: 400; color: var(--cx-fc); }
+/* Konter: je Zeile vorn die harten (38 px), dahinter gedimmt die schnellen (28 px). */
+#codex .cxu-ctr { display: flex; flex-direction: column; gap: 6px; }
+#codex .cxu-ctr .cxu-ph { margin: 0; }
+#codex .cxu-crow { display: flex; flex-direction: column; gap: 3px; }
+#codex .cxu-clabel { font-family: var(--f-menu); font-size: 12px; line-height: 14px; white-space: nowrap; }
+#codex .cxu-minis { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+#codex .cxu-minis + .cxu-minis { margin-top: 1px; }
+#codex .cxu-stage .cxu-mini {
+  position: relative; display: block; flex: none; width: 38px; height: 38px; overflow: hidden;
+  background: linear-gradient(180deg, #0e0b11 0 10px, color-mix(in srgb, var(--mc) 12%, #17121b) 10px 100%);
+  box-shadow: inset 0 0 0 2px #070508;
+}
+#codex .cxu-mini canvas { position: absolute; left: 2px; top: 2px; }
+#codex .cxu-mini::after { content: ""; position: absolute; left: 2px; right: 2px; bottom: 2px; height: 2px; background: var(--mc); }
+#codex .cxu-stage .cxu-mini.fast { width: 28px; height: 28px; opacity: .7; }
+#codex .cxu-mini:hover, #codex .cxu-stage .cxu-mini.fast:hover, #codex .cxu-stage .cxu-mini.fast:focus-visible { opacity: 1; box-shadow: inset 0 0 0 2px var(--mc); }
+#codex .cxu-more { font-family: var(--f-data); font-size: 11px; line-height: 13px; color: var(--cx-dim); cursor: default; }
+#codex .cxu-hint { font-size: 12px; line-height: 1.3; color: var(--cx-dim); }
+
+#codex .cxu-tip { position: absolute; z-index: 20; left: 0; top: 0; max-width: 360px; padding: 5px 8px; pointer-events: none; background: #0d0a10; box-shadow: 0 0 0 2px #3a3040; font-family: var(--f-menu); font-size: 12px; line-height: 15px; color: #f1e4c8; white-space: pre-line; opacity: 0; transition: opacity .12s; }
+#codex .cxu-tip.on { opacity: 1; }
+
+/* Einblenden beim Einheitenwechsel */
+#codex .run .cxu-uname .w > span { animation: cxu-letter .45s var(--cx-ease) both; animation-delay: calc(var(--i) * 22ms); }
+#codex .run .cxu-usrc, #codex .run .cxu-tags { animation: cxu-rise .45s var(--cx-ease) .15s both; }
+#codex .run .cxu-role { animation: cxu-rise .45s var(--cx-ease) .25s both; }
+#codex .run .cxu-step { animation: cxu-rise .45s var(--cx-ease) both; animation-delay: calc(.1s + var(--i) * 80ms); }
+@keyframes cxu-letter { from { opacity: 0; transform: translateY(12px) skewX(-12deg); } to { opacity: 1; transform: none; } }
+@keyframes cxu-rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@keyframes cxu-pop { from { transform: scaleY(.2); opacity: .2; } to { transform: none; opacity: 1; } }
+
+/* Fokus: heller Rahmen, anders als Überfahren (Farbe) und Auswahl (Fraktionsrand). Auch für das Gamepad (.gp-nav). */
+#codex.codex .cxu-stage :focus-visible, .gp-nav #codex.codex .cxu-stage :focus { outline: 2px solid #fff3cf; outline-offset: 1px; }
+#codex.codex .cxu-stage .cxu-step:focus-visible { outline-offset: -2px; }
+
+/* ---------------------------------------------------------------- Übrige Reiter (Konter, Grundlagen, Ausbau, Gelände, Eigenheiten)
+   Der bisherige Inhalt, im selben Rahmen wie die Felder. Er liegt neben der Bühne (nicht skaliert) und wird ab
+   doppelter Bühnengröße über --cx-z vergrößert, damit die Schrift mit der Einheiten-Ansicht mithält. */
+#codex #codex-old {
+  position: absolute; left: calc(var(--cx-x) + 12px * var(--cx-s)); top: calc(var(--cx-y) + 62px * var(--cx-s));
+  width: calc(936px * var(--cx-s)); height: calc(466px * var(--cx-s)); max-height: none; display: block; box-sizing: border-box;
+  border: calc(12px * var(--cx-s)) solid transparent; border-radius: 0; border-image: var(--cx-frame) 6 / calc(12px * var(--cx-s)) stretch; image-rendering: pixelated;
+  background: var(--cx-bg); background-clip: padding-box; box-shadow: none;
+  overflow-x: hidden; overflow-y: auto; scrollbar-gutter: stable; scrollbar-width: thin; scrollbar-color: #5b6b8c transparent;
+}
+#codex #codex-body { width: calc(100% / var(--cx-z)); box-sizing: border-box; transform: scale(var(--cx-z)); transform-origin: 0 0; overflow: visible; padding: 10px 14px 14px; image-rendering: auto; }
+
+@media (prefers-reduced-motion: reduce) {
+  #codex *, #codex *::before, #codex *::after { animation: none !important; transition: none !important; }
+}

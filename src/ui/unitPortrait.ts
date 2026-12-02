@@ -71,3 +71,119 @@ export function portraitStyle(unit: UnitId, size: number): string {
 export function portrait(unit: UnitId, size: number, cls = 'cx-port'): string {
   return `<span class="${cls}" style="width:${size}px;height:${size}px;${portraitStyle(unit, size)}"></span>`;
 }
+
+// ------------------------------------------------------------------ Porträt-Kacheln der Übersicht (02.12.)
+
+/**
+ * Gemalte Porträts (64×64) je Einheit. EINZIGE Stelle zum Einhängen: Datei unter `assets/ui/portraits/<unitId>.png`
+ * ablegen, hier importieren und eintragen – alle Kacheln (Liste, Konter) nehmen sie dann statt des Sprite-Brustbilds.
+ *
+ *   import p_sniper from '../../assets/ui/portraits/sniper.png';
+ *   export const PORTRAIT_FILES = { sniper: p_sniper };
+ *
+ * (Der Build bettet Bilder nur über Importe ein; ein Ordner lässt sich zur Laufzeit nicht durchsuchen.)
+ */
+export const PORTRAIT_FILES: Readonly<Partial<Record<UnitId, string>>> = {};
+
+const images = new Map<string, HTMLImageElement>();
+/** Bild zu einer Daten-URL, einmal geladen und geteilt. */
+function image(src: string): HTMLImageElement {
+  let im = images.get(src);
+  if (!im) {
+    im = new Image();
+    im.src = src;
+    images.set(src, im);
+  }
+  return im;
+}
+/** Sprite-Blatt einer Einheit als Bild (für Canvas-Zeichnungen); `undefined` ohne Sprite. */
+export function sheetImage(unit: UnitId): HTMLImageElement | undefined {
+  const src = UNIT_SHEETS[UNIT_SPRITES[unit]?.sheet ?? ''];
+  return src ? image(src) : undefined;
+}
+/** Ruft `fn`, sobald das Bild da ist (sofort, wenn schon geladen). */
+export function whenLoaded(im: HTMLImageElement, fn: () => void): void {
+  if (im.complete && im.naturalWidth > 0) fn();
+  else im.addEventListener('load', fn, { once: true });
+}
+
+export interface SpriteBounds { x0: number; y0: number; w: number; h: number }
+const bounds = new Map<UnitId, SpriteBounds>();
+/** Sichtbare Pixel des ersten Stand-Bilds (einmal ausgemessen). Erst aufrufen, wenn das Blatt geladen ist. */
+export function spriteBounds(unit: UnitId): SpriteBounds | undefined {
+  const hit = bounds.get(unit);
+  if (hit) return hit;
+  const spr = UNIT_SPRITES[unit];
+  const im = sheetImage(unit);
+  if (!spr || !im || !im.complete || im.naturalWidth === 0) return undefined;
+  const c = document.createElement('canvas');
+  c.width = c.height = spr.cell;
+  const g = c.getContext('2d', { willReadFrequently: true })!;
+  g.drawImage(im, 0, 0, spr.cell, spr.cell, 0, 0, spr.cell, spr.cell);
+  const d = g.getImageData(0, 0, spr.cell, spr.cell).data;
+  let x0 = spr.cell, y0 = spr.cell, x1 = -1, y1 = -1;
+  for (let y = 0; y < spr.cell; y++) {
+    for (let x = 0; x < spr.cell; x++) {
+      if (d[(y * spr.cell + x) * 4 + 3]! <= 40) continue;
+      if (x < x0) x0 = x;
+      if (x > x1) x1 = x;
+      if (y < y0) y0 = y;
+      if (y > y1) y1 = y;
+    }
+  }
+  const b = x1 < 0 ? { x0: 0, y0: 0, w: spr.cell, h: spr.cell } : { x0, y0, w: x1 - x0 + 1, h: y1 - y0 + 1 };
+  bounds.set(unit, b);
+  return b;
+}
+
+/**
+ * Sprite-Brustbild: Stand-Bild 0, auf die sichtbaren Pixel beschnitten und nur ganzzahlig vergrößert. Kleine Figuren
+ * passen ganz in die Kachel (mindestens 2×), große zeigen Kopf und Brust (Kopf oben).
+ */
+function drawSprite(g: CanvasRenderingContext2D, unit: UnitId, box: number): void {
+  const spr = UNIT_SPRITES[unit]!;
+  const im = sheetImage(unit)!;
+  const b = spriteBounds(unit)!;
+  const whole = Math.floor((box - 4) / Math.max(b.w, b.h));
+  const k = Math.max(1, whole >= 2 ? whole : Math.round((box * 1.25) / Math.max(b.w, b.h * 0.8)));
+  const view = box / k; // Ausschnitt in Sprite-Pixeln
+  const top = b.h * k > box ? b.y0 - Math.max(1, Math.round(b.h * 0.04)) : b.y0 + b.h / 2 - view / 2;
+  const dx = Math.round(box / 2 - (b.x0 + b.w / 2) * k);
+  const dy = Math.round(-top * k);
+  g.save();
+  if (spr.flip) {
+    g.translate(box, 0);
+    g.scale(-1, 1);
+  }
+  g.drawImage(im, 0, 0, spr.cell, spr.cell, dx, dy, spr.cell * k, spr.cell * k);
+  g.restore();
+}
+
+/** Gemaltes Porträt (64×64): ab 44 px Kachel 1:1 (oben-mittig beschnitten), darunter halbiert – nie krumm vergrößert. */
+function drawFile(g: CanvasRenderingContext2D, im: HTMLImageElement, box: number): void {
+  const k = box >= 44 ? 1 : 0.5;
+  g.imageSmoothingEnabled = k < 1;
+  const w = im.naturalWidth * k;
+  g.drawImage(im, Math.round((box - w) / 2), k < 1 ? Math.round((box - im.naturalHeight * k) / 2) : 0, w, im.naturalHeight * k);
+}
+
+/**
+ * Porträt-Kachel einer Einheit als Canvas (`box` × `box` Logikpixel) – die EINE Funktion für alle Porträts der
+ * Einheiten-Ansicht. Nimmt das gemalte Porträt aus PORTRAIT_FILES, sonst das Sprite-Brustbild. Braucht ein DOM.
+ */
+export function portraitCanvas(unit: UnitId, box: number): HTMLCanvasElement {
+  const c = document.createElement('canvas');
+  c.width = c.height = box;
+  c.className = 'cxu-port';
+  const g = c.getContext('2d')!;
+  g.imageSmoothingEnabled = false;
+  const file = PORTRAIT_FILES[unit];
+  if (file) {
+    const im = image(file);
+    whenLoaded(im, () => drawFile(g, im, box));
+  } else {
+    const im = sheetImage(unit);
+    if (im) whenLoaded(im, () => drawSprite(g, unit, box));
+  }
+  return c;
+}
