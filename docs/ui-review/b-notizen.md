@@ -1,7 +1,8 @@
 # Phase B: Titelbild mit neuer Menütafel (Übergabe)
 
 Stand 02.12.2026, Branch `feat/menue-fraktionswahl`. Vorlage: `docs/ui-mockups/terrain-conquester-menue.html`.
-Plan für Phase C: `c-plan.md`.
+**Nachtrag:** Skalierung (kein Rand mehr, die Bühne wächst), Tafel-Seite „Einzelspieler“ und die Platzhalter-Grafiken
+sind überholt – siehe `c-notizen.md` (Fraktionswahl, Mehrspieler, Skalierung) und `e-notizen.md` (Pausemenü).
 
 ## Was gebaut ist
 

@@ -1,4 +1,6 @@
 @import "./codex.css";
+@import "./faction.css";
+@import "./pause.css";
 /*
  * Lageraum: Die Karte füllt den Bildschirm, darunter die Befehlskonsole
  * (Auswahl · Hinweis · Befehlsraster, wie bei klassischen Echtzeit-Strategiespielen),
@@ -11,6 +13,9 @@
 /* Fetter Silkscreen-Schnitt unter eigenem Namen: nur für den Schriftzug. Als Gewicht 700 von "Silkscreen" würde er
    überall greifen, wo das HUD bisher den vom Browser verdickten Normalschnitt zeigt. */
 @font-face { font-family: "Silkscreen Bold"; font-weight: 400; font-style: normal; font-display: swap; src: url(../assets/fonts/silkscreen-latin-700-normal.woff2) format("woff2"); }
+@font-face { font-family: "Pixelify Sans"; font-weight: 400; font-style: normal; font-display: swap; src: url(../assets/fonts/pixelify-sans-latin-400-normal.woff2) format("woff2"); }
+@font-face { font-family: "Pixelify Sans"; font-weight: 700; font-style: normal; font-display: swap; src: url(../assets/fonts/pixelify-sans-latin-700-normal.woff2) format("woff2"); }
+@font-face { font-family: "Sofia Sans Semi Condensed"; font-weight: 500; font-style: italic; font-display: swap; src: url(../assets/fonts/sofia-sans-semi-condensed-latin-500-italic.woff2) format("woff2"); }
 @font-face { font-family: "Pixelify Sans"; font-weight: 600; font-style: normal; font-display: swap; src: url(../assets/fonts/pixelify-sans-latin-600-normal.woff2) format("woff2"); }
 @font-face { font-family: "Sofia Sans Semi Condensed"; font-weight: 400; font-style: normal; font-display: swap; src: url(../assets/fonts/sofia-sans-semi-condensed-latin-400-normal.woff2) format("woff2"); }
 @font-face { font-family: "Sofia Sans Semi Condensed"; font-weight: 600; font-style: normal; font-display: swap; src: url(../assets/fonts/sofia-sans-semi-condensed-latin-600-normal.woff2) format("woff2"); }
@@ -118,8 +123,6 @@ kbd {
 }
 .menu-btn:hover { color: var(--text, #e8e2d4); border-color: var(--brass); }
 .menu-btn kbd { font-size: max(0.7em, var(--step--3)); opacity: 0.7; }
-.field-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 12px; }
-.field-pair .field-note { grid-column: 1 / -1; margin: 0; }
 
 .timeline { display: grid; gap: 6px; min-width: 0; }
 .timeline-track-wrap { position: relative; }
@@ -523,8 +526,6 @@ select {
 .fine { margin: 0; font-size: 0.78rem; color: var(--muted); }
 .field { display: grid; gap: 6px; margin: 0; padding: 0; border: 0; min-width: 0; }
 .field label, .field legend { font-size: var(--step--1); color: var(--muted); padding: 0; }
-.field-note { margin: 0; font-size: 0.8rem; color: var(--muted); min-height: 2.4em; }
-.start-card .btn-primary { justify-self: start; padding: 9px 20px; font-size: var(--step-1); }
 
 .table-wrap { overflow-x: auto; }
 .stats { width: 100%; border-collapse: collapse; font-size: var(--step--1); }
@@ -661,16 +662,8 @@ body.start-mode .overlay {
   background: linear-gradient(90deg, rgba(9, 13, 11, 0.82) 0, rgba(9, 13, 11, 0.45) 38%, rgba(9, 13, 11, 0.08) 70%);
 }
 body.start-mode .card { width: min(440px, 100%); max-height: 100%; overflow-y: auto; box-sizing: border-box; box-shadow: 0 18px 48px rgba(0, 0, 0, 0.45); }
-body.start-mode .start-card, body.start-mode .mp-card { gap: 9px; padding: 16px 18px; }
-body.start-mode .start-card .lede { font-size: var(--step--1); color: var(--muted); }
-body.start-mode .start-card .field { gap: 4px; }
-body.start-mode .start-card .field-note { min-height: 0; font-size: 0.75rem; }
-body.start-mode .start-card .card-title { font-size: var(--step-1); }
 body.start-mode .mode-banner { left: auto; right: 10px; }
-.sp-fields { display: grid; gap: 10px; }
-body.start-mode .sp-fields { gap: 7px; }
 @media (max-height: 760px) {
-  body.start-mode #start-lede, body.start-mode #map-desc, body.start-mode #faction-desc { display: none; }
 }
 @media (max-width: 600px) {
   body.start-mode .overlay { place-items: end center; background: linear-gradient(0deg, rgba(9, 13, 11, 0.9) 0, rgba(9, 13, 11, 0.5) 55%, transparent); padding: 8px; }
@@ -678,8 +671,6 @@ body.start-mode .sp-fields { gap: 7px; }
 }
 
 /* Lautstärke */
-.vol { display: inline-flex; align-items: center; gap: 8px; font-size: var(--step--1); color: var(--muted); }
-.vol input[type="range"] { width: 110px; accent-color: var(--brass); }
 
 /* ---------------------------------------------------------------- Titelbild: Pixel-Gefecht */
 .title-fx { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; image-rendering: pixelated; }
@@ -689,35 +680,7 @@ body.start-mode .sp-fields { gap: 7px; }
 .title-mp:hover { background: rgba(232, 176, 74, 0.12); }
 
 /* ---------------------------------------------------------------- Multiplayer-Lobby */
-.mp-card .small-lede { font-size: var(--step--1); color: var(--muted); }
-.mp-join { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 8px; align-items: center; }
-.mp-label { font-size: var(--step--1); color: var(--muted); }
-.mp-input {
-  min-width: 0; padding: 7px 10px; border-radius: 4px; border: 1px solid var(--line); background: var(--raise);
-  font-family: var(--font-data); letter-spacing: 0.18em; text-transform: uppercase;
-}
-.mp-input:focus { border-color: var(--brass); outline: none; }
-.mp-check { display: flex; gap: 8px; align-items: center; font-size: 0.8rem; color: var(--muted); }
-.mp-error { margin: 0; color: var(--bad); font-size: var(--step--1); }
-.mp-code-row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
-.mp-code { font-family: var(--font-display); font-size: 2rem; letter-spacing: 0.12em; color: var(--brass); }
-.mp-link { word-break: break-all; font-family: var(--font-data); }
-.mp-status { margin: 0; display: flex; align-items: center; gap: 8px; font-size: var(--step--1); }
-.mp-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--warn); animation: mp-blink 1.2s infinite; }
-.mp-dot[data-s="ok"] { background: var(--good); animation: none; }
 @keyframes mp-blink { 50% { opacity: 0.3; } }
-.mp-players { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
-.mp-player { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 8px 10px; border: 1px solid var(--line); border-radius: 4px; background: var(--raise); }
-.mp-player.me { border-color: var(--brass); }
-.mp-who small { color: var(--muted); font-size: 0.75rem; margin-left: 4px; }
-.mp-faction { font-weight: 600; }
-.mp-faction[data-f="technoclan"] { color: #5cc8ff; }
-.mp-faction[data-f="myriaden"] { color: #ff8fc2; }
-.mp-faction[data-f="terraformer"] { color: #9be37b; }
-.mp-faction[data-f=""] { color: var(--muted); font-weight: 400; }
-.mp-settings { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-.mp-summary { margin: 0; font-size: var(--step--1); color: var(--muted); }
-.mp-summary b { color: var(--text); }
 
 /* Pause (Host) und Netz-Hinweise auf dem Spielfeld */
 .pause-banner {
@@ -965,8 +928,9 @@ body.start-mode .sp-fields { gap: 7px; }
 @keyframes tut-flicker { 0%, 100% { opacity: 0.9; } 47% { opacity: 0.55; } 48% { opacity: 0.92; } 82% { opacity: 0.7; } 83% { opacity: 0.9; } }
 
 /* ------------------------------------------------------------------ Startbild (Menü-Umbau Phase B, 02.12.)
-   Bühne: 960×540 Logikpixel, von src/ui/stage.ts auf ganze Gerätepixel eingerastet und mittig gesetzt; der Rest
-   des Fensters bleibt dunkel. Alles in der Bühne ist in Logikpixeln bemaßt und an ihren Rändern verankert.
+   Bühne: mindestens 960×540 Logikpixel, von src/ui/stage.ts auf ganze Gerätepixel eingerastet; sie wächst bis an die
+   Fensterränder. Alles in der Bühne ist in Logikpixeln bemaßt und an ihren Rändern verankert. Der zweite Zustand der
+   Bühne, die Fraktionswahl, steht in faction.css.
    Die Kacheln aus assets/ui werden nur ganzzahlig vergrößert (Rahmen, Tafelgrund, Knopf, Klammer 2×, Kette 3×). */
 .title-screen { display: block; padding: 0; overflow: hidden; background: #07060a; }
 .title-stage { position: absolute; left: 0; top: 0; width: 960px; height: 540px; transform-origin: 0 0; overflow: hidden; }
@@ -1124,9 +1088,9 @@ body.start-mode .sp-fields { gap: 7px; }
 .ts-switch { position: absolute; left: 14px; bottom: 12px; z-index: 4; display: flex; gap: 4px; align-items: center; font-family: var(--font-data); font-size: 0.72rem; color: var(--muted); background: rgba(0, 0, 0, 0.45); padding: 4px 6px; border-radius: 4px; }
 .ts-switch button { font: inherit; color: var(--text); background: var(--raise); border: 1px solid var(--line); border-radius: 3px; padding: 1px 8px; cursor: pointer; }
 .ts-switch button[aria-pressed="true"] { background: var(--brass); color: #120d05; border-color: var(--brass); }
-.ts-b .title-stage { background: radial-gradient(ellipse at 70% 30%, #23305a 0%, #0c1328 45%, #05070f 100%); }
+.ts-b .title-bg { background: radial-gradient(ellipse at 70% 30%, #23305a 0%, #0c1328 45%, #05070f 100%); }
 .ts-b .title-fx { display: none; }
-.ts-d .title-stage {
+.ts-d .title-bg {
   background:
     radial-gradient(ellipse 18% 6% at 20% 22%, rgba(255, 255, 255, 0.85), transparent 70%),
     radial-gradient(ellipse 24% 7% at 55% 14%, rgba(255, 255, 255, 0.75), transparent 70%),
@@ -1134,15 +1098,15 @@ body.start-mode .sp-fields { gap: 7px; }
     linear-gradient(180deg, #5d9fe0 0%, #9cc8f0 50%, #d8ecff 75%, #6f8f5a 75.5%, #4c6b3c 100%);
 }
 .ts-d .title-fx { opacity: 0.8; }
-.ts-g .title-stage { background: radial-gradient(ellipse at 66% 40%, #2a2f66 0%, #0c1328 45%, #05070f 100%); }
+.ts-g .title-bg { background: radial-gradient(ellipse at 66% 40%, #2a2f66 0%, #0c1328 45%, #05070f 100%); }
 .ts-g .title-fx { display: none; }
-.ts-e .title-stage {
+.ts-e .title-bg {
   background:
     radial-gradient(ellipse at 30% 40%, rgba(200, 230, 255, 0.35), transparent 45%),
     linear-gradient(180deg, #1f3550 0%, #3d6080 40%, #7a9bb6 70%, #2a4560 100%);
 }
 .ts-e .title-fx { display: none; }
-.ts-f .title-stage {
+.ts-f .title-bg {
   background:
     linear-gradient(180deg, rgba(0, 0, 0, 0.0) 40%, rgba(10, 6, 8, 0.75) 100%),
     radial-gradient(ellipse at 60% 70%, rgba(255, 110, 50, 0.35), transparent 50%),
@@ -1894,44 +1858,12 @@ body.fc-on .console-info, body.fc-on .console-grid-wrap { display: none !importa
 .cx-legend small { color: #9aa8c8; margin-left: 4px; font-size: var(--step--2); }
 
 /* ---------------------------------------------------------------- Rundenmenü im Pixel-Look (16.11.) */
-body :is(.start-card, .mp-card) { background: #1b2233; border: 0; border-radius: 0; color: #e8e4d6;
-  box-shadow: 0 0 0 3px #0a0d14, 0 0 0 6px #5b6b8c, 0 0 0 9px #0a0d14, 8px 12px 0 8px rgba(0, 0, 0, 0.4); }
-body :is(.start-card, .mp-card) .eyebrow { color: #ffd23f; font-family: var(--font-display); letter-spacing: 0.12em; }
-body :is(.start-card, .mp-card) .card-title { font-family: var(--font-display); font-weight: 400; letter-spacing: 0.06em; text-transform: uppercase; color: #fff; }
-body :is(.start-card, .mp-card) :is(.lede, .small-lede) { color: #b8c2d8; }
-body .start-card .field label, body .start-card .field legend { font-family: var(--font-display); font-size: var(--step--2); letter-spacing: 0.12em; text-transform: uppercase; color: #9aa8c8; }
-body .start-card select { background: #2b3550; color: #e8e4d6; border: 0; border-radius: 0; box-shadow: inset -3px -3px 0 #161c2b, inset 3px 3px 0 #4a5a80; padding: 7px 8px; }
-body .start-card .field-note { color: #9aa8c8; }
-body .start-card .seg-radio span { border: 0; border-radius: 0; background: #2b3550; color: #e8e4d6; box-shadow: inset -3px -3px 0 #161c2b, inset 3px 3px 0 #4a5a80; }
-body .start-card .seg-radio input:checked + span { background: #ffd23f; color: #1a1408; box-shadow: inset -3px -3px 0 #a07c00, inset 3px 3px 0 #fff2a8; }
-body :is(.start-card, .mp-card) .btn, body :is(.start-card, .mp-card) .btn-primary { border: 0; border-radius: 0; box-shadow: inset -3px -3px 0 #161c2b, inset 3px 3px 0 #4a5a80; background: #2b3550; color: #e8e4d6; }
-body :is(.start-card, .mp-card) .btn-primary { background: #ffd23f; color: #1a1408; box-shadow: inset -3px -3px 0 #a07c00, inset 3px 3px 0 #fff2a8; font-family: var(--font-display); letter-spacing: 0.06em; text-transform: uppercase; }
-.fpick-src { position: absolute !important; width: 1px !important; height: 1px !important; opacity: 0; pointer-events: none; }
-.fpick { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
-.fpick-b { display: grid; justify-items: center; gap: 3px; padding: 6px 2px 5px; border: 0; border-radius: 0; cursor: pointer; background: #2b3550; color: #e8e4d6;
-  box-shadow: inset -3px -3px 0 #161c2b, inset 3px 3px 0 #4a5a80; font: inherit; }
-.fpick-b:hover { background: #34406a; }
-.fpick-b[aria-checked="true"] { background: #ffd23f; color: #1a1408; box-shadow: inset -3px -3px 0 #a07c00, inset 3px 3px 0 #fff2a8; }
-.fpick-face { width: 52px; height: 52px; image-rendering: pixelated; background-repeat: no-repeat; }
-.fpick-n { font-size: var(--step--2); font-weight: 700; }
 .field[hidden] { display: none !important; }
 
 .cx-bad { margin-left: 0; }
 .cx-vs > span:first-child { min-width: 92px; }
 .cx-mover .cx-move { justify-self: start; }
-body .start-card .seg-row { flex-wrap: nowrap; }
-body .start-card .seg-radio span { padding: 5px 9px; font-size: 0.72rem; }
-body .start-card .field-pair:has(> fieldset) { grid-template-columns: 1fr; }
 /* Lobby im selben Pixel-Look wie die Startkarte (vorher noch das grüne Ur-Thema) */
-body .mp-card .mp-label, body .mp-card .mp-check { color: #9aa8c8; }
-body .mp-card .mp-label { font-family: var(--font-display); font-size: var(--step--2); letter-spacing: 0.12em; text-transform: uppercase; }
-body .mp-card .mp-input { background: #121827; color: #e8e4d6; border: 0; border-radius: 0; box-shadow: inset 3px 3px 0 #0a0d14, inset -3px -3px 0 #2b3550; padding: 8px 10px; }
-body .mp-card .mp-input:focus { box-shadow: inset 3px 3px 0 #0a0d14, inset -3px -3px 0 #2b3550, 0 0 0 2px #ffd23f; }
-body .mp-card .mp-input::placeholder { color: #6f7c98; }
-body .mp-card .mp-player { border: 0; border-radius: 0; background: #2b3550; box-shadow: inset -3px -3px 0 #161c2b, inset 3px 3px 0 #4a5a80; }
-body .mp-card .mp-player.me { box-shadow: inset -3px -3px 0 #161c2b, inset 3px 3px 0 #4a5a80, 0 0 0 2px #ffd23f; }
-body .mp-card .mp-code { color: #ffd23f; text-shadow: 2px 2px 0 #7a5a00; }
-body .mp-card .mp-who small { color: #9aa8c8; }
 .cx-mini .cx-headport .cx-port, .cx-mini .cx-rowlabel .cx-port { background-color: transparent; }
 /* Konter-Tafel (H) unter der HQ-Anzeige, im Pixel-Look (16.11.) */
 body.ui-c .counter-board { top: 112px; right: 21px; z-index: 25; background: #1b2233; border: 0; border-radius: 0;

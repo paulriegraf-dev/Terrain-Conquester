@@ -9,25 +9,20 @@
 </head>
 <body>
 <div class="title-screen ts-f" id="title-screen">
-  <div class="title-stage" id="title-stage" data-page="main">
-    <canvas class="title-fx" id="title-fx" aria-hidden="true"></canvas>
-    <canvas class="title-hero" id="title-hero" aria-hidden="true"></canvas>
+  <div class="title-stage" id="title-stage" data-page="main" data-screen="start">
+    <div class="title-bg">
+      <canvas class="title-fx" id="title-fx" aria-hidden="true"></canvas>
+      <canvas class="title-hero" id="title-hero" aria-hidden="true"></canvas>
+    </div>
     <h1 class="title-mark" id="title-mark" aria-label="Terrain-Conquester"><span class="title-l title-l1" aria-hidden="true">TERRAIN</span><span class="title-l" aria-hidden="true">CONQUESTER</span></h1>
     <nav class="tp" aria-label="Hauptmenü">
       <div class="tp-chains" aria-hidden="true"><i></i><i></i></div>
       <div class="tp-board">
         <div class="tp-page" data-page="main">
           <div class="tp-plaque">Kommando</div>
-          <div class="tp-slot"><i class="tp-brk"></i><button type="button" class="tp-btn tp-primary" data-action="tp-page" data-page="single" data-icon="sword">Einzelspieler</button></div>
+          <div class="tp-slot"><i class="tp-brk"></i><button type="button" class="tp-btn tp-primary" data-action="faction-open" data-icon="sword">Einzelspieler</button></div>
           <div class="tp-slot"><i class="tp-brk"></i><button type="button" class="tp-btn" data-action="mp-open" data-icon="players">Mehrspieler</button></div>
           <div class="tp-slot"><i class="tp-brk"></i><button type="button" class="tp-btn" data-action="codex" title="Grundlagen, Einheiten, Konter und Gelände (F1)" data-icon="book">Übersicht</button></div>
-        </div>
-        <div class="tp-page" data-page="single" hidden>
-          <div class="tp-plaque">Einzelspieler</div>
-          <div class="tp-slot"><i class="tp-brk"></i><button type="button" class="tp-btn tp-primary" id="btn-title-play" data-action="title-play">Gegen die KI</button></div>
-          <div class="tp-slot"><i class="tp-brk"></i><button type="button" class="tp-btn" data-action="tutorial" title="Eine geführte Runde: Gelände, Fabriken, Lanes, Haltungen und Stationen – ein Handgriff nach dem anderen">Tutorial</button></div>
-          <div class="tp-slot"><i class="tp-brk"></i><button type="button" class="tp-btn" data-action="sandbox" title="Alle Einheiten direkt auf die Karte setzen und ansehen – ohne Partie, ohne Wartezeit, ohne Bauzonen und Bauplatz-Limit">Test-Box</button></div>
-          <div class="tp-slot"><i class="tp-brk"></i><button type="button" class="tp-btn" data-action="basics" title="Alle Mechaniken zum Nachlesen: Wirtschaft, Markt, Gebiet, Fronten, Gelände">Grundlagen</button></div>
         </div>
         <div class="tp-page" data-page="options" hidden>
           <div class="tp-plaque">Optionen</div>
@@ -42,9 +37,6 @@
         <div class="tp-page" data-page="main">
           <div class="tp-slot"><i class="tp-brk"></i><button type="button" class="tp-btn" data-action="tp-page" data-page="options" data-icon="gear">Optionen</button></div>
         </div>
-        <div class="tp-page" data-page="single" hidden>
-          <div class="tp-slot"><i class="tp-brk"></i><button type="button" class="tp-btn" data-action="tp-page" data-page="main">Zurück</button></div>
-        </div>
         <div class="tp-page" data-page="options" hidden>
           <div class="tp-slot"><i class="tp-brk"></i><button type="button" class="tp-btn" data-action="tp-page" data-page="main">Zurück</button></div>
         </div>
@@ -56,6 +48,9 @@
     </div>
     <p class="title-foot"><span id="title-version"></span><span class="title-record" id="tp-record" hidden></span></p>
   </div>
+</div>
+<div class="pm" id="pause-menu" role="dialog" aria-modal="true" aria-labelledby="pm-title" hidden>
+  <div class="pm-panel" id="pm-panel"></div>
 </div>
 <div class="codex" id="codex" role="dialog" aria-modal="true" aria-labelledby="codex-title" hidden>
   <!-- Übersicht (02.12.): Bühne mit 960×540 Logikpixeln, ganzzahlig skaliert (src/ui/codexUnits.ts, src/codex.css).
@@ -83,7 +78,7 @@
     <div class="brand">
       <span class="brand-name">Terrain-Conquester</span>
       <span class="brand-tag">Prototyp · M2</span>
-      <button type="button" class="menu-btn" id="btn-menu" data-action="game-menu" title="Menü: Neustart, Karte, Fraktionen (F10)">☰ Menü <kbd>F10</kbd></button>
+      <button type="button" class="menu-btn" id="btn-menu" data-action="game-menu" title="Pausemenü: Weiter, Partie sichern, Optionen, Aufgeben (Esc oder F10)">☰ Menü <kbd>F10</kbd></button>
     </div>
 
     <div class="timeline" aria-label="Rundenphasen">
@@ -118,74 +113,6 @@
         <div class="board-scroll" id="board-scroll"><canvas id="board"></canvas></div>
         <span class="mode-banner" id="mode-banner" hidden></span>
         <p class="flash" id="flash" role="status" hidden></p>
-
-        <div class="overlay" id="start-overlay">
-          <div class="card start-card" id="start-card">
-            <p class="eyebrow" id="start-eyebrow">Neue Runde · gegen die KI</p>
-            <h1 class="card-title" id="start-title">Erobere das Gelände</h1>
-            <p class="lede" id="start-lede">Fabriken schicken ihre Truppen von selbst. Du lenkst, konterst und formst das Gelände – zerstöre das gegnerische HQ.</p>
-            <div class="sp-fields" id="sp-fields">
-            <div class="field">
-              <label for="opt-map">Karte</label>
-              <select id="opt-map"></select>
-              <p class="field-note" id="map-desc"></p>
-            </div>
-            <div class="field-pair">
-              <div class="field">
-                <label for="opt-faction">Deine Fraktion</label>
-                <select id="opt-faction"></select>
-              </div>
-              <div class="field">
-                <label for="opt-enemy-faction">Fraktion der KI</label>
-                <select id="opt-enemy-faction"></select>
-              </div>
-              <p class="field-note" id="faction-desc"></p>
-            </div>
-            <div class="field">
-              <label for="opt-stations">Stationen</label>
-              <select id="opt-stations"></select>
-              <p class="field-note" id="stations-desc"></p>
-            </div>
-            <div class="field" hidden>
-              <label for="opt-overtime">Verlängerung (Patt-Auflöser, zum Ausprobieren)</label>
-              <select id="opt-overtime"></select>
-              <p class="field-note" id="overtime-desc"></p>
-            </div>
-            <div class="field-pair">
-              <fieldset class="field">
-                <legend>Gegner</legend>
-                <div class="seg-row">
-                  <!-- 18.11.: Die bisherige Stufe „Leicht“ (intern easy) heißt jetzt „Normal“; das alte Normal ist aus der Auswahl genommen. -->
-                  <label class="seg-radio"><input type="radio" name="opt-level" id="opt-level-easy" value="easy" checked><span>Normal</span></label>
-                  <label class="seg-radio"><input type="radio" name="opt-level" id="opt-level-paulslike" value="paulslike"><span>Paulslike</span></label>
-                </div>
-              </fieldset>
-              <fieldset class="field">
-                <legend>Deine Seite</legend>
-                <div class="seg-row">
-                  <label class="seg-radio"><input type="radio" name="opt-side" id="opt-side-left" value="0" checked><span>Links</span></label>
-                  <label class="seg-radio"><input type="radio" name="opt-side" id="opt-side-right" value="1"><span>Rechts</span></label>
-                </div>
-              </fieldset>
-            </div>
-            </div>
-            <div class="btn-row">
-              <button type="button" class="btn-primary" id="btn-start" data-action="start">Runde starten</button>
-              <button type="button" class="btn" id="btn-resume" data-action="resume" hidden>Weiterspielen <kbd>Esc</kbd></button>
-              <button type="button" class="btn" id="btn-mainmenu" data-action="new-round" hidden>Runde aufgeben</button>
-              <button type="button" class="btn" id="btn-resign" data-action="mp-resign" hidden>Aufgeben</button>
-              <button type="button" class="btn" id="btn-to-title" data-action="to-title" hidden>Zurück zum Startbildschirm</button>
-              <button type="button" class="btn" data-action="codex" title="Einheiten, Konter und Gelände auf einen Blick (F1)">Übersicht <kbd>F1</kbd></button>
-              <button type="button" class="btn" data-action="music-toggle" aria-pressed="true">♪ Musik an</button>
-              <label class="vol" title="Lautstärke der Musik (nur bei dir)">Lautstärke <input type="range" min="0" max="100" step="5" data-volume aria-label="Lautstärke der Musik"></label>
-            </div>
-            <p class="fine" id="start-fine">Dahinter läuft eine Vorschau: die KI gegen sich selbst.</p>
-          </div>
-        </div>
-
-        <div class="overlay" id="mp-overlay" hidden>
-          <div class="card mp-card" id="mp-card"></div>
-        </div>
 
         <div class="counter-board" id="counter-board" hidden>
           <div class="cb-head">

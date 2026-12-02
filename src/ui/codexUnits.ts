@@ -8,6 +8,7 @@ import type { CodexState } from './codex';
 import { BAR_SEGMENTS, CODEX_FACTION_COLOR, unitGroups, unitOrder, unitSheet } from './codexUnitData';
 import type { CounterList, UnitSheet } from './codexUnitData';
 import { escapeHtml } from './format';
+import { fitStage } from './stage';
 import { portraitCanvas, sheetImage, spriteBounds, whenLoaded } from './unitPortrait';
 
 /**
@@ -188,10 +189,9 @@ class CodexView {
   // ------------------------------------------------------------------ Skalierung
 
   /**
-   * Bühne einpassen (gleiche Regel und Stufen wie die Titel-Bühne, `fitStage` in stage.ts des Menü-Umbaus; nach dem
-   * Zusammenführen lassen sich beide Stellen auf eine Funktion legen):
+   * Bühne einpassen, mit demselben Faktor wie die Titel-Bühne (`fitStage` in stage.ts):
    * - Fenster ab 960×540 CSS-Pixel: größte Skalierung k / dpr (k ganzzahlig), die hineinpasst – ein Logikpixel ist
-   *   eine ganze Zahl Gerätepixel, der Rest bleibt dunkler Rand. Nie stufenlos.
+   *   eine ganze Zahl Gerätepixel. Das feste 960×540-Raster steht mittig, der Hintergrund füllt das Fenster. Nie stufenlos.
    * - Gebrochene Systemskalierung (125 %, 150 %) in einem Fenster, in das nur eine Stufe unter 1 passt: Skalierung 1
    *   (leicht weiche Kacheln) statt zu verkleinern.
    * - Fenster kleiner als 960×540: Rückfall, die Bühne wird stufenlos verkleinert, damit alles sichtbar bleibt.
@@ -202,8 +202,8 @@ class CodexView {
     const h = this.root.clientHeight;
     if (w === 0 || h === 0) return;
     let s = Math.min(w / STAGE_W, h / STAGE_H);
-    // Kleiner Zuschlag wie in fitStage: Fenstermaße sind ganze CSS-Pixel (bei 175 % käme sonst 1,9995 statt 2 heraus).
-    if (s >= 1) s = Math.max(1, Math.floor(s * dpr + 0.01) / dpr);
+    // Derselbe Faktor wie die Titel-Bühne; das 960×540-Raster bleibt mittig, der Hintergrund füllt das Fenster.
+    if (s >= 1) s = fitStage(w, h, dpr).scale;
     const snap = (v: number): number => Math.round(v * dpr) / dpr;
     const st = this.root.style;
     st.setProperty('--cx-s', String(s));
