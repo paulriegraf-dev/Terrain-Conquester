@@ -63,6 +63,7 @@ import type { Room, RoomStatus } from '../net/room';
 import { gameVersion } from '../net/version';
 import { defaultLobbySettings, renderLobby } from './lobby';
 import type { LobbyView } from './lobby';
+import { mountStage } from './stage';
 import { TitleFx } from './titleFx';
 import { TitleHero } from './titleHero';
 import type { TitleVariant } from './titleHero';
@@ -854,7 +855,7 @@ export class Game {
     // Gamepad in Menüs: das jeweils oberste offene Menü ist der Fokusbereich.
     startMenuGamepad(this.doc, () => {
       if (this.codexOpen) return this.doc.getElementById('codex');
-      if (this.titleOpen) return this.doc.querySelector('.tp-page:not([hidden])');
+      if (this.titleOpen) return this.doc.querySelector('.tp');
       if (this.lobbyOpen) return this.doc.getElementById('mp-card');
       if (this.menuOpen || this.hud.startOpen) return this.doc.getElementById('start-card');
       return null;
@@ -935,7 +936,9 @@ export class Game {
 
   private onKey(ev: KeyboardEvent): void {
     const tag = (ev.target as HTMLElement | null)?.tagName;
-    if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA' || ev.ctrlKey || ev.metaKey || ev.altKey) return;
+    // Ausnahme: der Lautstärke-Regler im Titelmenü – dort gelten ↑/↓ (weiter zum nächsten Eintrag) und Esc wie auf den Knöpfen.
+    const titleSlider = this.titleOpen && tag === 'INPUT' && (ev.target as HTMLInputElement).type === 'range';
+    if ((tag === 'INPUT' && !titleSlider) || tag === 'SELECT' || tag === 'TEXTAREA' || ev.ctrlKey || ev.metaKey || ev.altKey) return;
     let key = ev.key.toLowerCase();
     // Variante C (HD-2D): Shift + Ziffer/Buchstabe = die Taste selbst (Shift+1 liefert sonst „!“).
     const shifted = !!this.hudC && ev.shiftKey && /^(Digit|Key)/.test(ev.code);
@@ -959,8 +962,8 @@ export class Game {
       if (key === 'arrowdown' || key === 'arrowup') {
         // Pfeiltasten wandern durch die Knöpfe der offenen Seite (mit Umlauf).
         ev.preventDefault();
-        const btns = [...this.doc.querySelectorAll<HTMLButtonElement>(`.tp-page[data-page="${this.titlePageId}"] .tp-btn:not(:disabled)`)];
-        const i = btns.indexOf(this.doc.activeElement as HTMLButtonElement);
+        const btns = [...this.doc.querySelectorAll<HTMLElement>('.tp .tp-btn:not(:disabled), .tp input')].filter((b) => b.getClientRects().length > 0);
+        const i = btns.indexOf(this.doc.activeElement as HTMLElement);
         const next = i < 0 ? 0 : (i + (key === 'arrowdown' ? 1 : -1) + btns.length) % btns.length;
         btns[next]?.focus();
       } else if ((key === 'enter' || key === ' ') && !onButton) {
@@ -1085,17 +1088,27 @@ export class Game {
   // ------------------------------------------------------------------ Titelbild und Musik
 
   private bindTitle(): void {
+    const screen = this.doc.getElementById('title-screen');
+    const stage = this.doc.getElementById('title-stage');
+    if (screen && stage) mountStage(screen, stage, this.doc.getElementById('title-mark'));
+    const version = this.doc.getElementById('title-version');
+    if (version) version.textContent = `Version ${gameVersion()}`;
     this.syncMusicButtons();
     this.syncSavedCount();
   }
 
   private titlePageId = 'main';
 
-  /** Startbildschirm: Seite im Menü-Rahmen (Hauptmenü, Einzelspieler, Optionen, Mitwirkende). */
+  /** Startbildschirm: Seite auf der Menütafel (Hauptmenü, Einzelspieler, Optionen). Jede Seite belegt beide Tafeln. */
   private titlePage(page: string): void {
+    const from = this.titlePageId;
     this.titlePageId = page;
     for (const el of this.doc.querySelectorAll<HTMLElement>('.tp-page')) el.hidden = el.dataset.page !== page;
-    this.doc.querySelector<HTMLElement>(`.tp-page[data-page="${page}"] .tp-btn`)?.focus({ preventScroll: true });
+    const stage = this.doc.getElementById('title-stage');
+    if (stage) stage.dataset.page = page;
+    // Zurück im Hauptmenü: Fokus auf den Knopf, von dem man kam. Sonst auf den ersten der Seite.
+    const origin = page === 'main' ? this.doc.querySelector<HTMLElement>(`.tp-page[data-page="main"] .tp-btn[data-page="${from}"]`) : null;
+    (origin ?? this.doc.querySelector<HTMLElement>(`.tp-page[data-page="${page}"] .tp-btn`))?.focus({ preventScroll: true });
   }
 
   /** Entwurf des Startbilds (A–D) – zum Vergleichen, merkt sich der Browser. */
@@ -2246,7 +2259,7 @@ export class Game {
     this.endOnline('Verbindung verloren', summary, null);
   }
 
-  /** Zahl der gespeicherten Partien auf dem Knopf im Titelbild. */
+  /** Bilanz in der Fußzeile des Titelbilds und Zahl der gespeicherten Partien auf dem Knopf unter Optionen. */
   private syncSavedCount(): void {
     void allMatches().then((all) => {
       const rec = this.doc.getElementById('tp-record');
@@ -2261,14 +2274,14 @@ export class Game {
         }
         const w = `${wins} ${wins === 1 ? 'Sieg' : 'Siege'}`;
         const l = `${losses} ${losses === 1 ? 'Niederlage' : 'Niederlagen'}`;
-        // Statuszeile: Siege grün mit ▲, Niederlagen rot mit ▼ (Form statt nur Farbe), darunter der Anteil als Balken.
-        rec.innerHTML = `<span class="tp-rec-l">Bilanz</span><span class="tp-rec-w">▲ ${w}</span><span class="tp-rec-x">▼ ${l}</span><i class="tp-rec-bar" style="--won:${wins + losses ? Math.round((wins / (wins + losses)) * 100) : 0}%"></i>`;
+        // Kleine Zeile neben der Version: Siege grün mit ▲, Niederlagen rot mit ▼ (Form statt nur Farbe).
+        rec.innerHTML = `<span class="title-rec-w">▲ ${w}</span><span class="title-rec-x">▼ ${l}</span>`;
         rec.setAttribute('aria-label', `Bilanz: ${w}, ${l}`);
         rec.hidden = wins + losses === 0;
       }
       const b = this.doc.getElementById('btn-export-matches');
       if (!b) return;
-      b.textContent = `Gespeicherte Partien (${all.length}) herunterladen`;
+      b.textContent = `Partien exportieren (${all.length})`;
       (b as HTMLButtonElement).disabled = all.length === 0;
     });
   }
