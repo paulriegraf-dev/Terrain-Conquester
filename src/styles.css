@@ -1021,10 +1021,13 @@ body.start-mode .sp-fields { gap: 7px; }
 .tp-board {
   position: relative; z-index: 1; margin-top: -10px; padding: 4px 2px 6px;
   border: 24px solid transparent; border-image: url(../assets/ui/frame_board.png) 12 / 24px stretch;
-  background: url(../assets/ui/plate_steel.png) 0 0 / 96px 36px repeat; background-clip: padding-box; image-rendering: pixelated;
+  image-rendering: pixelated;
+}
+.tp-board::before { /* Stahlplatte: reicht 8 px unter die Innenkante des Rahmens, sonst scheint dort das Titelbild durch */
+  content: ""; position: absolute; inset: -8px; z-index: -1; background: url(../assets/ui/plate_steel.png) 0 0 / 96px 36px repeat; image-rendering: pixelated;
 }
 .tp-board::after { /* Schatten des Rahmens auf dem Tafelgrund */
-  content: ""; position: absolute; inset: 0; pointer-events: none;
+  content: ""; position: absolute; inset: -8px; pointer-events: none;
   background:
     linear-gradient(180deg, rgba(0, 0, 0, 0.35) 0 6px, rgba(0, 0, 0, 0.18) 6px 12px, transparent 12px),
     linear-gradient(90deg, rgba(0, 0, 0, 0.25) 0 6px, transparent 6px calc(100% - 6px), rgba(0, 0, 0, 0.25) calc(100% - 6px));
@@ -1032,22 +1035,21 @@ body.start-mode .sp-fields { gap: 7px; }
 .tp-board.tp-small { margin-top: 0; padding: 2px 2px 4px; }
 .tp-page { display: flex; flex-direction: column; gap: 7px; }
 .tp-page[hidden] { display: none; }
-.tp-plaque {
-  align-self: center; margin-bottom: 3px; padding: 3px 14px 4px;
-  font-family: var(--font-menu); font-weight: 600; font-size: 13px; line-height: 1.2; letter-spacing: 0.04em; color: #8a7252;
-  background: #1a1311; text-shadow: 0 -2px 0 #050303, 0 2px 0 #4a3a2c;
-  box-shadow: 0 0 0 2px #0d0908, 0 0 0 4px #7d6a52, 0 0 0 6px #0d0908, inset 0 3px 0 #0b0707, inset 0 -2px 0 #3a2b22;
+.tp-plaque { /* Fassung plaque.png (48×14, Slice 4) zweifach, Schrift eingraviert */
+  align-self: center; margin-bottom: 4px; padding: 0 14px; height: 28px; line-height: 11px;
+  border: 8px solid transparent; border-image: url(../assets/ui/plaque.png) 4 fill / 8px stretch; image-rendering: pixelated;
+  font-family: var(--font-menu); font-weight: 600; font-size: 13px; letter-spacing: 0.04em; color: #10131f; text-shadow: 0 1px 0 #93a3b0;
 }
-.tp-slot { position: relative; z-index: 2; padding: 3px; background: #0c0809; box-shadow: inset 0 4px 0 #040203, inset 4px 0 0 #070405, inset 0 -3px 0 #4b392c, inset -3px 0 0 #3a2c23; }
+.tp-slot { position: relative; z-index: 2; padding: 3px; background: #0a0b14; box-shadow: inset 0 4px 0 #04040a, inset 4px 0 0 #06070e, inset 0 -3px 0 #4a5a70, inset -3px 0 0 #35435a; }
 .tp-brk { position: absolute; left: -50px; top: 50%; width: 32px; height: 44px; margin-top: -22px; background: url(../assets/ui/bracket.png) 0 0 / 32px 44px no-repeat; image-rendering: pixelated; }
 .tp-brk::after { /* Bolzen von der Klammer in die Fassung */
-  content: ""; position: absolute; left: 28px; top: 16px; width: 22px; height: 10px; background: #5c4a36;
-  box-shadow: inset 0 2px 0 #a88c64, inset 0 -2px 0 #2c2118, 0 0 0 2px #100b09;
+  content: ""; position: absolute; left: 28px; top: 16px; width: 22px; height: 10px; background: #58646c;
+  box-shadow: inset 0 2px 0 #b3c0c8, inset 0 -2px 0 #2a3348, 0 0 0 2px #05060c;
 }
 .tp-btn {
   appearance: none; position: relative; z-index: 0; display: flex; align-items: center; justify-content: center; width: 100%; min-height: 40px;
   margin: 0; padding: 4px 10px; border: 0; background: none; cursor: pointer; text-align: center;
-  font-family: var(--font-menu); font-weight: 600; font-size: 17px; line-height: 1; letter-spacing: 0; color: #f4e6c2; text-shadow: 0 2px 0 #0a1230, 0 0 1px #0a1230;
+  font-family: var(--font-menu); font-weight: 600; font-size: 17px; line-height: 1; letter-spacing: 0; color: #f8e9c8; text-shadow: 0 2px 0 #2a0a10, 0 0 1px #2a0a10;
   transition: transform 0.06s;
 }
 .tp-btn::before { /* Knopfplatte als 9-Teile-Grafik; Zustände tauschen nur die Datei */
@@ -1060,13 +1062,18 @@ body.start-mode .sp-fields { gap: 7px; }
 .tp-btn:active:not(:disabled)::before { border-image-source: url(../assets/ui/btn_copper_down.png); }
 .tp-btn:disabled { cursor: default; color: #a9b0c4; text-shadow: none; }
 .tp-btn:disabled::before { filter: saturate(0.35) brightness(0.7); }
-/* Primärknopf (Einzelspieler, Gegen die KI): Messingplatte. Helle Schrift mit dunkler Kontur, damit sie auf der
-   blauen Platzhalter-Platte und auf der späteren Messingplatte lesbar ist (der Tausch bleibt ein Dateiwechsel). */
-.tp-btn.tp-primary { color: #ffe9b0; text-shadow: 0 2px 0 #2a1408, 1px 0 0 #2a1408, -1px 0 0 #2a1408, 0 -1px 0 #2a1408; }
+/* Primärknopf (Einzelspieler, Gegen die KI): Messingplatte. Dunkle, eingravierte Schrift. */
+.tp-btn.tp-primary { color: #2a1408; text-shadow: 0 1px 0 #ffe9a8; }
 .tp-btn.tp-primary::before { border-image-source: url(../assets/ui/btn_brass.png); }
-.tp-btn.tp-primary:hover:not(:disabled) { color: #fff6dc; }
+.tp-btn.tp-primary:hover:not(:disabled) { color: #1a0c04; }
 .tp-btn.tp-primary:hover:not(:disabled)::before { border-image-source: url(../assets/ui/btn_brass.png); filter: brightness(1.14); }
 .tp-btn.tp-primary:active:not(:disabled)::before { border-image-source: url(../assets/ui/btn_brass.png); filter: brightness(0.86); }
+/* Symbole der Menüpunkte (12×12, zweifach) */
+.tp-btn[data-icon]::after { content: ""; position: absolute; left: 15px; top: 50%; width: 24px; height: 24px; margin-top: -12px; background: var(--ic) 0 0 / 24px 24px no-repeat; image-rendering: pixelated; }
+.tp-btn[data-icon="sword"] { --ic: url(../assets/ui/icon_sword.png); }
+.tp-btn[data-icon="players"] { --ic: url(../assets/ui/icon_players.png); }
+.tp-btn[data-icon="book"] { --ic: url(../assets/ui/icon_book.png); }
+.tp-btn[data-icon="gear"] { --ic: url(../assets/ui/icon_gear.png); }
 /* Fokus (Tastatur, Pfeiltasten, Gamepad) sieht anders aus als Hover: heller Pixelrahmen um die Fassung und der
    Bolzen der Halteklammer leuchtet. Die Platte selbst hellt nur bei Hover auf. */
 :is(.tp-btn, .tp-vol input):is(:focus-visible, .gp-nav :focus) { outline: 3px solid #ffe7ac; outline-offset: 3px; }
@@ -1074,9 +1081,9 @@ body.start-mode .sp-fields { gap: 7px; }
 /* Lautstärke: Regler in derselben Fassung, ohne Knopfplatte */
 .tp-vol { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 0 10px; font-family: var(--font-menu); font-weight: 600; font-size: 15px; color: #d8ccb4; }
 .tp-vol input { appearance: none; flex: 1; min-width: 0; height: 22px; margin: 0; background: none; cursor: pointer; }
-.tp-vol input::-webkit-slider-runnable-track { height: 6px; background: #2b3f78; box-shadow: 0 0 0 2px #05060c; }
+.tp-vol input::-webkit-slider-runnable-track { height: 6px; background: #7d2a2a; box-shadow: 0 0 0 2px #05060c; }
 .tp-vol input::-webkit-slider-thumb { appearance: none; width: 10px; height: 20px; margin-top: -7px; background: #e3a84a; box-shadow: inset 0 2px 0 #ffe3a1, inset 0 -2px 0 #a8641c, 0 0 0 2px #05060c; }
-.tp-vol input::-moz-range-track { height: 6px; background: #2b3f78; box-shadow: 0 0 0 2px #05060c; }
+.tp-vol input::-moz-range-track { height: 6px; background: #7d2a2a; box-shadow: 0 0 0 2px #05060c; }
 .tp-vol input::-moz-range-thumb { width: 10px; height: 20px; border: 0; border-radius: 0; background: #e3a84a; box-shadow: inset 0 2px 0 #ffe3a1, inset 0 -2px 0 #a8641c, 0 0 0 2px #05060c; }
 /* Musik-Hinweis und Mitwirkende: freier Text links neben der Tafel, nur auf der Optionen-Seite */
 .tp-info {

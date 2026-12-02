@@ -208,3 +208,12 @@
 @media (prefers-reduced-motion: reduce) {
   #codex *, #codex *::before, #codex *::after { animation: none !important; transition: none !important; }
 }
+
+/* Fraktions-Embleme in den Reitern (16×16, einfach) und Pixel-Pfeile der Bühne (12×12, einfach) */
+#codex .cxu-ftab::before { content: ""; display: inline-block; width: 16px; height: 16px; margin-right: 7px; vertical-align: -3px; image-rendering: pixelated; }
+#codex .cxu-ftab[data-faction="technoclan"]::before { background: url(../assets/ui/emblem_technoclan_16.png); }
+#codex .cxu-ftab[data-faction="myriaden"]::before { background: url(../assets/ui/emblem_myriaden_16.png); }
+#codex .cxu-ftab[data-faction="terraformer"]::before { background: url(../assets/ui/emblem_terraformer_16.png); }
+#codex .cxu-stage .cxu-arrow { font-size: 0; image-rendering: pixelated; }
+#codex .cxu-stage .cxu-arrow.l { background: url(../assets/ui/icon_arrow_left.png) center / 12px 12px no-repeat; }
+#codex .cxu-stage .cxu-arrow.r { background: url(../assets/ui/icon_arrow_right.png) center / 12px 12px no-repeat; }

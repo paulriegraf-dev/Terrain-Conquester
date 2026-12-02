@@ -1,6 +1,35 @@
 import type { UnitId } from '../data/units';
 import { UNIT_SHEETS } from '../render/hd2d/assets';
 import { UNIT_SPRITES } from '../render/hd2d/sprites';
+import p_battery from '../../assets/ui/portraits/battery.png';
+import p_bomber from '../../assets/ui/portraits/bomber.png';
+import p_catapult from '../../assets/ui/portraits/catapult.png';
+import p_colossus from '../../assets/ui/portraits/colossus.png';
+import p_commander from '../../assets/ui/portraits/commander.png';
+import p_drone from '../../assets/ui/portraits/drone.png';
+import p_gunner from '../../assets/ui/portraits/gunner.png';
+import p_hound from '../../assets/ui/portraits/hound.png';
+import p_hoverscout from '../../assets/ui/portraits/hoverscout.png';
+import p_landformer from '../../assets/ui/portraits/landformer.png';
+import p_mudling from '../../assets/ui/portraits/mudling.png';
+import p_myrcannon from '../../assets/ui/portraits/myrcannon.png';
+import p_nanomedic from '../../assets/ui/portraits/nanomedic.png';
+import p_plasma from '../../assets/ui/portraits/plasma.png';
+import p_sniper from '../../assets/ui/portraits/sniper.png';
+import p_specialForest from '../../assets/ui/portraits/specialForest.png';
+import p_specialMeadow from '../../assets/ui/portraits/specialMeadow.png';
+import p_specialMud from '../../assets/ui/portraits/specialMud.png';
+import p_specialRubble from '../../assets/ui/portraits/specialRubble.png';
+import p_specialSnow from '../../assets/ui/portraits/specialSnow.png';
+import p_sphere from '../../assets/ui/portraits/sphere.png';
+import p_swarmmind from '../../assets/ui/portraits/swarmmind.png';
+import p_taunter from '../../assets/ui/portraits/taunter.png';
+import p_terraformer from '../../assets/ui/portraits/terraformer.png';
+import p_wardForest from '../../assets/ui/portraits/wardForest.png';
+import p_wardMeadow from '../../assets/ui/portraits/wardMeadow.png';
+import p_wardMud from '../../assets/ui/portraits/wardMud.png';
+import p_wardRubble from '../../assets/ui/portraits/wardRubble.png';
+import p_wardSnow from '../../assets/ui/portraits/wardSnow.png';
 
 /**
  * Porträt einer Einheit (16.11.): erstes Bild ihres HD-2D-Sprites als CSS-Hintergrund, pixelig skaliert. Gemeinsam für
@@ -83,7 +112,37 @@ export function portrait(unit: UnitId, size: number, cls = 'cx-port'): string {
  *
  * (Der Build bettet Bilder nur über Importe ein; ein Ordner lässt sich zur Laufzeit nicht durchsuchen.)
  */
-export const PORTRAIT_FILES: Readonly<Partial<Record<UnitId, string>>> = {};
+export const PORTRAIT_FILES: Readonly<Partial<Record<UnitId, string>>> = {
+  battery: p_battery,
+  bomber: p_bomber,
+  catapult: p_catapult,
+  colossus: p_colossus,
+  commander: p_commander,
+  drone: p_drone,
+  gunner: p_gunner,
+  hound: p_hound,
+  hoverscout: p_hoverscout,
+  landformer: p_landformer,
+  mudling: p_mudling,
+  myrcannon: p_myrcannon,
+  nanomedic: p_nanomedic,
+  plasma: p_plasma,
+  sniper: p_sniper,
+  specialForest: p_specialForest,
+  specialMeadow: p_specialMeadow,
+  specialMud: p_specialMud,
+  specialRubble: p_specialRubble,
+  specialSnow: p_specialSnow,
+  sphere: p_sphere,
+  swarmmind: p_swarmmind,
+  taunter: p_taunter,
+  terraformer: p_terraformer,
+  wardForest: p_wardForest,
+  wardMeadow: p_wardMeadow,
+  wardMud: p_wardMud,
+  wardRubble: p_wardRubble,
+  wardSnow: p_wardSnow,
+};
 
 const images = new Map<string, HTMLImageElement>();
 /** Bild zu einer Daten-URL, einmal geladen und geteilt. */
