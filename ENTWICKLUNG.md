@@ -56,7 +56,7 @@ Unten am Spielfeld sitzt die **Befehlskonsole**: links die Auswahl, in der Mitte
 
 | Eingabe | Wirkung |
 |---|---|
-| Titelbild | `Enter` oder „Spielen“; „Musik an/aus“; „Startmusik wählen…“ nimmt eine Musikdatei von deinem Rechner (bleibt nur in deinem Browser) |
+| Titelbild | Felsenpass mit Gefechten; `↑`/`↓` und `Enter` (oder Maus): **Einzelspieler** (Fraktionswahl mit Bannern: erst die eigene, dann den Gegner oder „Zufälliger Gegner“, dann am Konsolen-Banner Karte `‹ ›`, Schwierigkeit, „Optionen“ mit Seite und Stationen, Wappen = Partie starten; unten links Truppenübersicht, unten rechts Tutorial und Test-Box; `←`/`→` wählt ein Banner, `Esc` geht einen Schritt zurück), **Mehrspieler**, **Übersicht**, **Einstellungen** (Musik an/aus, Lautstärke `←`/`→`, Startmusik, Partien exportieren) |
 | Startkarte | Karte (auch asymmetrische), beide Fraktionen, Gegner-Stufe, **deine Seite** (links oder rechts – auf den asymmetrischen Karten ein echter Unterschied) und – zum Ausprobieren – eine **Verlängerung** (Patt-Auflöser ab 20:00, Standard aus) |
 | Vorbereitung | Vor dem Start formst du kostenlos Gelände in deiner Kartenhälfte (sie ist dafür aufgedeckt): `1`–`4` Wiese, Wald, Matsch, Schnee, Klick = 3×3-Fläche (9×, Terra-Former 11×). Der Gegner sieht es erst, wenn er hinschaut. `Enter` = Bereit, dann läuft die Runde |
 | `1` `2` `3` | Gebäude der eigenen Fraktion wählen (Technoclan: Kaserne, Hangar, Schwerwerk · Myriaden: Myr-Brut, Werkstatt, Schmelze); die Vorschau (2×2) hängt am Mauszeiger – grün mit Kosten, rot mit Grund. Gebaut wird in Bauzonen (hell = Basis, messing gestrichelt = Vorfeld). Klick setzt das Gebäude |
@@ -98,7 +98,7 @@ src/
     commands.ts    die Befehle, über die alles gesteuert wird
   ai/        Gegner-KI – nutzt dieselben Befehle und denselben Nebel wie du
   render/    Debug-Darstellung auf Canvas (wird später durch Pixel-Art ersetzt)
-  ui/        HUD, Befehlsraster (commands.ts), Eingabe, Spielschleife, Replay, Lobby, Titelbild (titleFx.ts)
+  ui/        HUD, Befehlsraster (commands.ts), Eingabe, Spielschleife, Replay, Lobby; Hauptmenü als Pixel-Leinwand (ui/menu), Übersicht (ui/lexikon), Pixelschrift (ui/pixel)
   net/       Multiplayer: Lockstep, Raum (PeerJS / zwei Tabs), Nachrichten, Spielversion
   match.ts   Partien ohne Bildschirm (Tests, Balance, Replays)
 tests/       automatische Tests

@@ -1,6 +1,7 @@
 @import "./codex.css";
 @import "./faction.css";
 @import "./pause.css";
+@import "./menu.css";
 /*
  * Lageraum: Die Karte füllt den Bildschirm, darunter die Befehlskonsole
  * (Auswahl · Hinweis · Befehlsraster, wie bei klassischen Echtzeit-Strategiespielen),
