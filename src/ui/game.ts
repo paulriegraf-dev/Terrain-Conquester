@@ -158,6 +158,8 @@ export class Game {
   /** Hauptmenü als Pixel-Leinwand (10.12.): Titelbild, Einstellungen, Fraktionswahl gegen die KI. */
   private menu: MenuApi | null = null;
   private menuLayer: HTMLElement | null = null;
+  /** Mehrspieler-Gast hat in dieser Lobby selbst gewählt oder gelöst – dann gilt seine Wahl, nicht die Rückmeldung des Hosts. */
+  private lobbyPickedSelf = false;
   /** Letzte Partie gegen die KI – „Neue Runde“ beginnt wieder an der Konsole. */
   private lastStart: MenuStart | null = null;
   private titleFxTimer = 0;
@@ -1158,7 +1160,36 @@ export class Game {
         this.closeTitle();
         this.startMatch(s.mapId, s.level, s.factions, 'off', s.side, s.stations);
       },
-      multi: () => this.openLobby(),
+      mpHost: () => {
+        this.openLobby();
+        this.hostRoom();
+      },
+      mpJoin: (code) => {
+        this.lobby.joinCode = normalizeCode(code);
+        this.openLobby();
+        this.joinRoom(this.lobby.joinCode);
+      },
+      mpLocal: (on) => {
+        this.lobby.local = on;
+        this.menu?.sync({ local: on });
+      },
+      mpPick: (f) => this.lobbyPick(f),
+      mpSetting: (key, value) => {
+        const st = this.lobby.settings;
+        if (this.room?.role !== 'host') return;
+        if (key === 'map') st.mapId = value;
+        else if (key === 'side') st.hostSide = value === '1' ? 1 : 0;
+        else st.overtime = value as typeof st.overtime;
+        this.sendLobby();
+        this.renderLobbyCard();
+      },
+      mpStart: () => this.startOnline(),
+      mpCopy: () => this.onAction('mp-copy', {}),
+      mpLeave: () => {
+        this.leaveRoom();
+        this.lobbyOpen = false;
+        this.lobbyPickedSelf = false;
+      },
       codex: (f) => this.openCodex(f ?? undefined),
       music: () => {
         this.music.setEnabled(!this.music.enabled);
@@ -1228,6 +1259,12 @@ export class Game {
       // Gegen die KI: Fraktionswahl auf der Leinwand (Banner und Konsole); mit Vorbelegung direkt an der Konsole.
       this.showMenuLayer(true);
       this.menu.openSelect(preset ?? undefined);
+      return;
+    }
+    if (mode === 'mp' && this.menu) {
+      // Mehrspieler (11.12.): Lobby auf der Leinwand – Bannerwahl mit Raumzeile, Konsole beim Host.
+      this.showMenuLayer(true);
+      this.menu.openLobby(this.lobby, preset?.factions?.[0] ?? null);
       return;
     }
     this.showMenuLayer(false);
@@ -1306,7 +1343,7 @@ export class Game {
     }
     const mt = this.doc.getElementById('btn-menu-track');
     if (mt) mt.textContent = `Startmusik: ${this.music.menuTrackName}`;
-    this.menu?.sync({ enabled: this.music.enabled, volume: this.music.volume, track: this.music.menuTrackName });
+    this.menu?.sync({ enabled: this.music.enabled, volume: this.music.volume, track: this.music.menuTrackName, local: this.lobby.local });
   }
 
   /** Übersicht öffnen: eigene Fraktion vorgewählt, als Gegner die Fraktion der KI. */
@@ -2090,7 +2127,7 @@ export class Game {
     if (!wasOpen) this.showTitle();
     // Nach einer Runde bleibt die eigene Fraktion gewählt – beide können gleich wieder starten.
     const st = this.lobby.settings;
-    const mine = this.room?.status === 'connected' ? (this.room.role === 'host' ? st.hostFaction : st.guestFaction) : null;
+    const mine = this.room?.status === 'connected' ? (this.room.role === 'host' ? (st.hostReady ? st.hostFaction : null) : st.guestFaction) : null;
     this.openFaction('mp', mine ? { factions: [mine, mine] } : undefined, instant || !wasOpen);
     this.renderLobbyCard();
   }
@@ -2098,7 +2135,22 @@ export class Game {
   /** Stand des Raums in die Fraktionswahl schreiben (der Name stammt von der früheren Lobby-Karte). */
   private renderLobbyCard(): void {
     if (!this.lobbyOpen) return;
-    this.faction?.setLobby(this.lobby);
+    this.menu?.setLobby(this.lobby);
+  }
+
+  /** Eigene Fraktion in der Lobby fest wählen (null = Wahl lösen). Host: in den Einstellungen; Gast: an den Host melden. */
+  private lobbyPick(f: FactionId | null): void {
+    const st = this.lobby.settings;
+    if (this.room?.role === 'host') {
+      if (f) st.hostFaction = f;
+      st.hostReady = !!f;
+      this.sendLobby();
+    } else {
+      st.guestFaction = f;
+      this.lobbyPickedSelf = true;
+      if (this.room?.status === 'connected') this.room.send({ k: 'pick', faction: f });
+    }
+    this.renderLobbyCard();
   }
 
   private bindLobbyInputs(): void {
@@ -2174,7 +2226,8 @@ export class Game {
     this.leaveRoom();
     const code = fixedCode ?? newRoomCode();
     this.setUrl(`?raum=${code}&h=1${this.lobby.local ? '&lokal=1' : ''}`);
-    this.lobby = { ...this.lobby, role: 'host', status: 'connecting', detail: '', code, copied: false, ping: 0, settings: { ...this.lobby.settings, guestFaction: null } };
+    this.lobby = { ...this.lobby, role: 'host', status: 'connecting', detail: '', code, copied: false, ping: 0, settings: { ...this.lobby.settings, hostReady: false, guestFaction: null } };
+    this.lobbyPickedSelf = false;
     this.lobby.link = `${location.origin}${location.pathname}?raum=${code}${this.lobby.local ? '&lokal=1' : ''}`;
     this.room = this.makeRoom('host', code);
     this.renderLobbyCard();
@@ -2192,6 +2245,7 @@ export class Game {
     this.lobby = { ...this.lobby, role: 'guest', status: 'connecting', detail: '', code, link: '', copied: false, ping: 0 };
     // Ohne Vorgabe: Der Gast meldet seine Fraktion erst, wenn er ein Plakat gewählt hat.
     this.lobby.settings = { ...defaultLobbySettings(), guestFaction: null };
+    this.lobbyPickedSelf = false;
     this.room = this.makeRoom('guest', code);
     this.renderLobbyCard();
   }
@@ -2298,12 +2352,12 @@ export class Game {
       case 'lobby':
         if (this.room?.role === 'guest') {
           const mine = this.lobby.settings.guestFaction;
-          this.lobby.settings = { ...m.lobby, guestFaction: mine ?? m.lobby.guestFaction };
+          this.lobby.settings = { ...m.lobby, guestFaction: this.lobbyPickedSelf ? mine : (mine ?? m.lobby.guestFaction) };
           this.renderLobbyCard();
         }
         break;
       case 'pick':
-        if (this.room?.role === 'host' && FACTIONS[m.faction]) {
+        if (this.room?.role === 'host' && (m.faction === null || FACTIONS[m.faction])) {
           this.lobby.settings.guestFaction = m.faction;
           this.sendLobby();
           this.renderLobbyCard();
@@ -2572,7 +2626,7 @@ export class Game {
   /** Host: Runde starten – beide bekommen dieselben Daten. */
   private startOnline(): void {
     const st = this.lobby.settings;
-    if (this.room?.role !== 'host' || this.room.status !== 'connected' || !st.guestFaction) return;
+    if (this.room?.role !== 'host' || this.room.status !== 'connected' || !st.guestFaction || !st.hostReady) return;
     const worst = Math.max(this.netRtt, this.netRemoteRtt);
     const match: OnlineMatch = {
       mapId: st.mapId === 'random' ? pick(MAPS).id : st.mapId,

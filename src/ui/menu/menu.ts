@@ -1,6 +1,7 @@
 import type { AiLevel } from '../../ai/simpleAi';
 import type { FactionId } from '../../data/factions';
 import type { StationMode } from '../../data/stations';
+import type { LobbyView } from '../lobby';
 import type { PlayerId } from '../../sim/types';
 import { createMenu } from './menuView';
 
@@ -20,8 +21,19 @@ export interface MenuStart {
 export interface MenuHooks {
   /** Partie gegen die KI starten. */
   single(start: MenuStart): void;
-  /** Mehrspieler-Lobby öffnen. */
-  multi(): void;
+  /** Mehrspieler: Raum erstellen (Host) bzw. mit Code beitreten; danach zeigt das Spiel die Lobby (`openLobby`). */
+  mpHost(): void;
+  mpJoin(code: string): void;
+  /** Test: zwei Tabs im selben Browser statt Internet. */
+  mpLocal(on: boolean): void;
+  /** Eigene Fraktion fest (null = wieder lösen). */
+  mpPick(faction: FactionId | null): void;
+  /** Nur der Host: Karte, Seite, Beschleuniger. */
+  mpSetting(key: 'map' | 'side' | 'overtime', value: string): void;
+  mpStart(): void;
+  mpCopy(): void;
+  /** Raum verlassen (die Leinwand kehrt selbst zur Mehrspieler-Seite zurück). */
+  mpLeave(): void;
   /** Übersicht (F1) öffnen, optional mit dieser Fraktion. */
   codex(faction: FactionId | null): void;
   music(): void;
@@ -34,12 +46,14 @@ export interface MenuHooks {
 }
 
 export interface MenuApi {
-  showTitle(page?: 'main' | 'settings'): void;
+  showTitle(page?: 'main' | 'settings' | 'mp' | 'join'): void;
   openSelect(preset?: Partial<MenuStart> & { enemy?: FactionId | 'random' }): void;
+  openLobby(lobby: LobbyView, mine?: FactionId | null): void;
+  setLobby(lobby: LobbyView): void;
   hide(): void;
-  sync(state: Partial<{ enabled: boolean; volume: number; track: string; saved: number }>): void;
+  sync(state: Partial<{ enabled: boolean; volume: number; track: string; saved: number; local: boolean }>): void;
   key(key: string, onButton: boolean): boolean;
-  state(): { screen: 'title' | 'sel'; page: string; step: string; busy: boolean };
+  state(): { screen: 'title' | 'sel'; page: string; step: string; mode: 'ki' | 'mp'; busy: boolean };
 }
 
 export function mountMenu(root: HTMLElement, hooks: MenuHooks): MenuApi {

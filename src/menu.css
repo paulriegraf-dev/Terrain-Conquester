@@ -22,3 +22,7 @@
 .menu-canvas .tp-info { position: absolute; left: 12px; right: auto; top: auto; bottom: 28px; width: auto; max-width: min(46ch, 40vw); margin: 0; padding: 8px 10px; background: rgba(11, 10, 14, 0.86); box-shadow: 0 0 0 1px #3a3040; text-align: left; display: grid; gap: 4px; font: 12px/1.4 var(--font-body, system-ui, sans-serif); color: #d8cdb4; }
 .menu-canvas .tp-info p { margin: 0; }
 .menu-canvas:not([data-page="settings"]) .tp-info, .menu-canvas[data-screen="sel"] .tp-info, .menu-canvas[data-screen="sel"] .title-foot { display: none; }
+/* Raum-Code: echtes Eingabefeld über der Zeile „Code“ (unsichtbar, die Leinwand zeichnet den Text) */
+.menu-canvas .mn-code { position: absolute; margin: 0; padding: 0; border: 0; background: transparent; color: transparent; caret-color: transparent; font-size: 16px; opacity: 0.01; }
+.menu-canvas .mn-code[hidden] { display: none; }
+.menu-canvas .mn-code:focus-visible { outline: 2px solid #ffe08a; outline-offset: 1px; opacity: 1; background: transparent; }

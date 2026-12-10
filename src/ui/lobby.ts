@@ -20,5 +20,5 @@ export interface LobbyView {
 }
 
 export function defaultLobbySettings(): LobbySettings {
-  return { mapId: 'random', overtime: 'off', hostSide: 0, hostFaction: 'technoclan', guestFaction: null };
+  return { mapId: 'random', overtime: 'off', hostSide: 0, hostFaction: 'technoclan', hostReady: false, guestFaction: null };
 }

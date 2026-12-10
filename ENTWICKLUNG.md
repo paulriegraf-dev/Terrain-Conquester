@@ -36,8 +36,8 @@ Echtzeit-Strategie-Runden (Ziel 13–20 Minuten) mit kostenloser automatischer T
 
 Im Startbildschirm **Multiplayer** wählen:
 
-1. **Raum erstellen** – du bekommst einen Raum-Code und einen Link. Schick den Link deinem Mitspieler (oder er gibt den Code bei „Beitreten“ ein).
-2. In der **Lobby** wählt jeder seine Fraktion (der andere sieht sie). Der Host wählt Karte, Spielbeschleuniger (Patt-Auflöser) und seine Seite und startet.
+1. **Raum erstellen** – oben in der Mitte stehen Raum-Code und Einladungslink („Link kopieren“ oder Klick auf den Link). Schick den Link deinem Mitspieler (oder er gibt den Code bei **Raum beitreten** ein). „Test im selben Browser“ verbindet zwei Tabs ohne Internet.
+2. In der **Lobby** wählt jeder seine Fraktion per Banner – es hängt danach auf seiner Seite, gegenüber erscheint die des Mitspielers (`Esc` löst die Wahl wieder). Sind beide fest, senkt sich die Konsole: Der Host stellt Karte, Seite (Schilde) und unter „Optionen“ den Spielbeschleuniger (Patt-Auflöser) ein und startet über das Wappen; der Gast sieht alles mit.
 3. **Vorbereitung:** Jeder formt verdeckt sein Gelände; die Runde beginnt, wenn beide „Bereit“ drücken.
 4. **Im Spiel:** kein Tempo (immer 1×), der Nebel bleibt an. Pausieren kann nur der Host (Leertaste) – in der Pause lassen sich Einheiten, Fabriken und die Übersicht (F1) ansehen. Das Menü (F10) hält das Spiel nicht an: Aufgeben, Übersicht, Musik, Lautstärke, zurück zum Startbildschirm. Nach der Runde geht es zurück in die Lobby.
 5. **Verbindungsabbruch:** Die Runde endet nicht. Der andere wartet (mit Uhr, nach 20 s auch „Runde beenden“). Kommt das Netz zurück, geht es nahtlos weiter. Hat jemand die Seite geschlossen oder neu geladen: einfach dieselbe Adresse wieder öffnen (sie enthält den Raum, beim Host auch, dass er Host war) – der Rechner holt sich den Stand vom anderen, rechnet die Runde nach und spielt an derselben Stelle weiter.

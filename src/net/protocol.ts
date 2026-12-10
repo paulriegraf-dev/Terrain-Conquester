@@ -12,8 +12,8 @@ export type NetMsg =
   | { k: 'hello'; v: string; match?: string | null }
   /** Host → Gast: Stand der Lobby (Karte, Beschleuniger, Seiten, Fraktionen beider). */
   | { k: 'lobby'; lobby: LobbySettings }
-  /** Gast → Host: gewählte Fraktion. */
-  | { k: 'pick'; faction: FactionId }
+  /** Gast → Host: gewählte Fraktion (null = Wahl wieder gelöst). */
+  | { k: 'pick'; faction: FactionId | null }
   /** Host → Gast: Die Runde beginnt (Vorbereitung). */
   | { k: 'start'; match: OnlineMatch }
   /** Fertig mit der Vorbereitung: die eigenen Gelände-Platzierungen. */
@@ -74,6 +74,8 @@ export interface LobbySettings {
   /** Seite des Hosts (0 = links, 1 = rechts); der Gast spielt die andere. */
   hostSide: PlayerId;
   hostFaction: FactionId;
+  /** Host hat seine Fraktion fest gewählt (11.12., Lobby auf der Leinwand); vorher zeigt der Gast ein „?“-Banner. */
+  hostReady?: boolean;
   guestFaction: FactionId | null;
 }
 
