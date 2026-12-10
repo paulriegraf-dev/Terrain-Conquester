@@ -52,26 +52,9 @@
 <div class="pm" id="pause-menu" role="dialog" aria-modal="true" aria-labelledby="pm-title" hidden>
   <div class="pm-panel" id="pm-panel"></div>
 </div>
-<div class="codex" id="codex" role="dialog" aria-modal="true" aria-labelledby="codex-title" hidden>
-  <!-- Übersicht (02.12.): Bühne mit 960×540 Logikpixeln, ganzzahlig skaliert (src/ui/codexUnits.ts, src/codex.css).
-       Fraktionsreiter und die Felder der Einheiten-Ansicht füllt das Skript aus den Spieldaten. -->
-  <div class="cxu-stage" id="codex-stage">
-    <div class="cxu-top">
-      <h2 class="cxu-title" id="codex-title">Übersicht<small>F1</small></h2>
-      <div class="cxu-ftabs" id="codex-factions" role="tablist" aria-label="Fraktion"></div>
-      <button type="button" class="cxu-close" data-action="codex-close">Schließen<kbd>F1</kbd></button>
-    </div>
-    <div class="cxu-tabs" role="tablist" aria-label="Thema">
-      <button type="button" class="cxu-tab" role="tab" data-action="codex-tab" data-tab="units" aria-selected="true">Einheiten</button>
-      <button type="button" class="cxu-tab" role="tab" data-action="codex-tab" data-tab="counters" aria-selected="false">Konter</button>
-      <button type="button" class="cxu-tab" role="tab" data-action="codex-tab" data-tab="basics" aria-selected="false">Grundlagen</button>
-      <button type="button" class="cxu-tab" role="tab" data-action="codex-tab" data-tab="tree" aria-selected="false">Ausbau</button>
-      <button type="button" class="cxu-tab" role="tab" data-action="codex-tab" data-tab="terrain" aria-selected="false">Gelände</button>
-      <button type="button" class="cxu-tab" role="tab" data-action="codex-tab" data-tab="traits" aria-selected="false">Eigenheiten</button>
-    </div>
-    <div class="cxu-units" id="codex-units"></div>
-  </div>
-  <div class="cxu-old codex-card" id="codex-old" hidden><div class="codex-body" id="codex-body"></div></div>
+<div class="codex" id="codex" role="dialog" aria-modal="true" aria-label="Übersicht" hidden>
+  <!-- Übersicht (10.12.): Pixel-Leinwand mit 960×540 Logikpixeln, ganzzahlig skaliert; Leinwand und Knöpfe legt
+       src/ui/lexikon/lexikonView.ts beim ersten Öffnen an (Stil: src/codex.css). -->
 </div>
 <div class="app">
   <header class="topbar">

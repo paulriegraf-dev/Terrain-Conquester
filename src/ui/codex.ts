@@ -261,8 +261,23 @@ export function counterLevel(raw: UnitDef, target: UnitDef): 0 | 1 | 2 | 3 {
     const share = (woundsPerShot(w, d) * Math.min(w.damage, wounds)) / target.hp;
     return share >= 0.5 ? 3 : share >= 0.25 ? 2 : share >= 0.1 ? 1 : 0;
   }
-  const s = target.hp / Math.max(0.01, dps(a, w, d, wounds));
+  const s = target.hp / Math.max(0.01, dps(a, w, d, wounds) * weakenedBy(target) + mudDps(raw));
   return s <= COUNTER_HARD_SECONDS ? 3 : s <= COUNTER_FAST_SECONDS ? 2 : s <= COUNTER_SLOW_SECONDS ? 1 : 0;
+}
+
+/**
+ * Verschlammung in der Konter-Rechnung (Nutzer 10.12.): Schlammwerfer und Schlammschleuder legen Schlamm-Stufen auf ihr
+ * Ziel – im Dauerfeuer liegt bald das Maximum, und jede Stufe tickt `dps` Schaden je Sekunde (Rüstung zählt nicht).
+ */
+function mudDps(attacker: UnitDef): number {
+  const r = RULES.mudStacks;
+  if (!r.enabled || (attacker.id !== 'wardMud' && attacker.id !== 'specialMud')) return 0;
+  return r.max * r.dps;
+}
+
+/** Wer die Schlammschleuder trifft, ist kurz geschwächt (`hitWeaken`): Im Schlagabtausch macht er weniger Schaden. */
+function weakenedBy(target: UnitDef): number {
+  return target.hitWeaken?.damage ?? 1;
 }
 
 /**

@@ -52,7 +52,7 @@ import { commandsFor } from './commands';
 import { Session } from './session';
 import { createView } from './view';
 import { counterMatrix } from './codex';
-import { codexKey, hideCodex, showCodex } from './codexUnits';
+import { codexKey, hideCodex, showCodex } from './lexikon/lexikon';
 import { weaponRoleOf } from './weaponRole';
 const ARMOR_LABEL: Partial<Record<string, string>> = { infantry: 'Infanterie', light: 'Leicht', heavy: 'Schwer' };
 import type { CodexState } from './codex';
@@ -1277,7 +1277,7 @@ export class Game {
     const w = this.session?.world;
     const me = w ? (this.session.human ?? 0) : 0;
     const bought = w ? { [w.players[me].faction.id]: w.players[me].gate.byKeystone } : undefined;
-    showCodex(this.doc, { ...this.codex, bought });
+    showCodex(this.doc, { ...this.codex, bought }, () => this.closeCodex());
   }
 
   /**
