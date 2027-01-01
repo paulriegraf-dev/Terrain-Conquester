@@ -10,7 +10,7 @@ import { BURST_N, BURST_W, DUST, EARTH, FIRE, MAG, burstFrames, clamp, disc, dot
 
 /**
  * Kniff-Effekte der Myriaden (Regeln: trMyriaden.ts). Ein Zeichen je Verband, alles ruhig genug für 50 Verbände.
- * Farben: Bernstein = überdreht (Übertakten, Nahabwehr), Blau = Ruhe, Gelbgrün = Säure, Magenta = Myriaden-Technik.
+ * Farben: Gelb = Strom (Übertakten), Glutrot = heiße Rohre (Nahabwehr), Blau = Ruhe, Gelbgrün = Säure, Magenta = Myriaden-Technik.
  */
 const TAU = Math.PI * 2;
 const AMBER = ['#ffffff', '#fff3a8', '#ffc23c', '#ff7a1e'];
@@ -51,6 +51,40 @@ const crackleFrames = (): HTMLCanvasElement[] => pixelFrames(25, 25, 12, (px, i)
     const d = Math.abs(x) + Math.abs(y);
     if (d <= core) px(12 + x, 12 + y, AMBER[d]!);
   }
+});
+
+/** Übertakten: gezackte Blitze schlagen aus dem Körper nach außen, dazwischen Pausen. */
+const surgeFrames = (): HTMLCanvasElement[] => pixelFrames(52, 40, 12, (px, i) => {
+  const beat = [0, 0, 1, -1, 2, 2, 3, -1, 4, 4, 5, -1][i]!;
+  if (beat < 0) return;
+  const bolts = [0, 1, 2].map((m) => {
+    const a = beat * 1.9 + m * 2.2;
+    return [0, 1, 2, 3, 4].map((k) => {
+      const side = k === 0 ? 0 : (k % 2 ? 1 : -1) * (k === 4 ? 1 : 3.6);
+      return [26 + Math.cos(a) * (4 + k * 5.2) - Math.sin(a) * side, 21 + (Math.sin(a) * (4 + k * 5.2) + Math.cos(a) * side) * 0.75] as const;
+    });
+  });
+  for (const r of [1.7, 0.6]) for (const points of bolts) for (let k = 0; k < 4; k++) for (let t = 0; t < 1; t += 0.1) {
+    const x = points[k]![0] + (points[k + 1]![0] - points[k]![0]) * t, y = points[k]![1] + (points[k + 1]![1] - points[k]![1]) * t;
+    for (let v = -2; v <= 2; v++) for (let u = -2; u <= 2; u++) if (Math.hypot(u, v) <= r) px(x + u, y + v, r > 1 ? '#a84a00' : k < 2 ? '#ffffff' : AMBER[1]!);
+  }
+});
+
+/** Nahabwehr: glutroter Warnring am Rand des Umkreises, Keile zeigen nach innen und rücken vor. */
+const zoneFrames = (): HTMLCanvasElement[] => disc(100, 8, (d, a, i) => {
+  if (d > 99.5) return null;
+  if (d > 94) return [d > 98 || d < 95.3 ? '#4a1206' : '#ff7a3a', 1];
+  const at = Math.abs(((a * 16) % 1) - 0.5) * 39; // Abstand zur Keilmitte in Pixeln
+  const tip = 91 - (i / 8) * 7;
+  const rise = d - (tip - 9);
+  if (rise > 0 && rise < 9 && at < rise * 0.75) return [at > rise * 0.75 - 1.3 ? '#4a1206' : '#ffb35a', 1 - (i / 8) * 0.55];
+  return d > 78 ? ['#ff5a26', ((d - 78) / 16) * 0.28] : null;
+});
+
+/** Glühende Mündung, flackert leicht. */
+const hotFrames = (): HTMLCanvasElement[] => disc(13, 4, (d, a, i) => {
+  const e = d + Math.sin(a * 25 + i * 1.6) * 0.9;
+  return e > 12.5 ? null : e < 4 ? ['#fff3c0', 1] : e < 6.5 ? ['#ffb04a', 0.95] : e < 9.5 ? ['#ff5a26', 0.6] : ['#c8321e', 0.3];
 });
 
 /** Uhr, deren Zeiger rückwärts läuft. */
@@ -99,7 +133,7 @@ const acidFrames = (): HTMLCanvasElement[] => pixelFrames(60, 60, 16, (px, i) =>
     const d = Math.hypot(dx, dy) / (26.5 + 2 * Math.sin(3 * a + 1) + 1.6 * Math.sin(7 * a + 4));
     if (d > 1) continue;
     const swirl = Math.sin(dx * 0.33 + Math.sin(dy * 0.28 + (i / 16) * TAU) * 1.8);
-    px(x, y, ACID[d > 0.93 ? 4 : d > 0.84 ? 1 : swirl > 0.72 ? 1 : swirl < -0.6 ? 3 : 2]!, d > 0.84 ? 0.95 : 0.78);
+    px(x, y, ACID[d > 0.95 ? 4 : d > 0.84 ? 0 : swirl > 0.72 ? 1 : swirl < -0.6 ? 3 : 2]!, d > 0.84 ? 0.95 : 0.78);
   }
   for (let m = 0; m < 9; m++) {
     const q = (i / 16 + m * 0.37) % 1;
@@ -109,6 +143,28 @@ const acidFrames = (): HTMLCanvasElement[] => pixelFrames(60, 60, 16, (px, i) =>
     for (let y = -5; y <= 5; y++) for (let x = -5; x <= 5; x++) {
       const d = Math.hypot(x, y);
       if (q < 0.75 ? d <= size : Math.abs(d - size) < 0.6 && (x + y + m) % 2 === 0) px(cx + x, cy + y, d > size - 1 ? ACID[4]! : x < 0 && y < 0 ? ACID[0]! : ACID[1]!);
+    }
+  }
+});
+
+/** In der Säure: Tropfen rinnen an den Figuren herunter, an den Füßen schäumt es. */
+const drenchFrames = (): HTMLCanvasElement[] => pixelFrames(56, 48, 12, (px, i) => {
+  for (let m = 0; m < 7; m++) {
+    const q = (i / 12 + m * 0.37) % 1;
+    const x = 7 + m * 6.8 + ((m * 5) % 3);
+    const y = 16 + ((m * 7) % 9) + q * q * 18;
+    for (let v = -6; v <= 3; v++) for (let u = -3; u <= 3; u++) {
+      const w = v < 0 ? 0.3 + (v + 6) * 0.3 : 2.1 - v * 0.55;
+      if (Math.abs(u) <= w + 1) px(x + u, y + v, Math.abs(u) > w || v === 3 ? ACID[4]! : u < 0 ? ACID[0]! : ACID[1]!, Math.min(1, (1 - q) * 3));
+    }
+  }
+  for (let m = 0; m < 11; m++) {
+    const q = (i / 12 + m * 0.29) % 1;
+    const r = 1.5 + q * 3;
+    const cx = 4 + m * 4.8, cy = 43 - ((m * 3) % 4) - q * 3;
+    for (let y = -5; y <= 5; y++) for (let x = -5; x <= 5; x++) {
+      const d = Math.hypot(x, y);
+      if (d <= r) px(cx + x, cy + y, d > r - 1.1 ? ACID[3]! : x < 0 && y < 0 ? ACID[0]! : ACID[1]!, q > 0.8 ? (1 - q) * 5 : 1);
     }
   }
 });
@@ -135,14 +191,30 @@ const scentFrames = (): HTMLCanvasElement[] => disc(24, TRICK.scent.seconds * SC
 /** Weiter Kreis: dünner Strichring im Umkreis der Heilung, dreht sich langsam. */
 const circleFrames = (): HTMLCanvasElement[] => disc(118, 4, (d, a, i) => (d > 114.5 && d < 117.8 && (a * 32 + i / 4) % 1 < 0.6 ? [MAG[1]!, 1] : null));
 
-/** Rollschild: Lichtbogen auf der getroffenen Seite (rechts). */
-const arcFrames = (): HTMLCanvasElement[] => pixelFrames(20, 40, 6, (px, i) => {
-  const k = i / 5;
-  for (let y = 0; y < 40; y++) for (let x = 0; x < 20; x++) {
-    const d = Math.hypot(x, y - 19.5);
-    const edge = Math.abs(y - 19.5) / 19.5;
-    const w = (1 - edge) * (5 - 3 * k);
-    if (d < 18.5 && d > 18.5 - w) px(x, y, d > 17.3 ? '#ffffff' : MAG[1 + Math.floor(k * 2)]!, 1 - k * 0.8);
+/** Rollschild: Lichtbogen über die ganze getroffene Seite (rechts). */
+const arcFrames = (): HTMLCanvasElement[] => pixelFrames(30, 60, 7, (px, i) => {
+  const k = i / 6;
+  for (let y = 0; y < 60; y++) for (let x = 0; x < 30; x++) {
+    const d = Math.hypot(x + 1, y - 29.5);
+    const edge = Math.abs(y - 29.5) / 29.5;
+    const w = (1 - edge * edge) * (10 - 5 * k);
+    if (d < 29.5 && d > 29.5 - w) px(x, y, d > 27.5 ? '#ffffff' : d > 29.5 - w * 0.6 ? MAG[1]! : MAG[2]!, 1 - k * k * 0.9);
+  }
+});
+
+/** Rollschild: Panzerband aus Schildplatten, das vorn um die rollende Sphäre läuft. */
+const beltFrames = (): HTMLCanvasElement[] => pixelFrames(72, 64, 8, (px, i) => {
+  for (let x = 0; x < 72; x++) {
+    const u = (x - 35.5) / 35;
+    if (Math.abs(u) >= 1) continue;
+    const a = Math.acos(u) / Math.PI; // 0 … 1 über die Vorderseite
+    const mid = 30 + Math.sqrt(1 - u * u) * 11;
+    const half = 2.5 + Math.sqrt(1 - u * u) * 2.6;
+    const seam = (a * 6 + i / 8) % 1;
+    for (let v = -Math.ceil(half); v <= half; v++) {
+      const rim = v < -half + 1.4 || v > half - 1.4;
+      px(x, mid + v, seam < 0.13 || v > half - 0.9 ? MAG[4]! : rim ? '#ffffff' : seam < 0.35 ? MAG[1]! : MAG[3]!, Math.min(1, (1 - Math.abs(u)) * 7));
+    }
   }
 });
 
@@ -151,6 +223,7 @@ const arcFrames = (): HTMLCanvasElement[] => pixelFrames(20, 40, 6, (px, i) => {
 export function myriadenTrickEffects(stage: KsStage): KsEffects {
   const stamps = new Stamps(stage.scene);
   const crackle = lazy(crackleFrames);
+  const hot = lazy(hotFrames);
   const clock = lazy(clockFrames);
   const chunk = lazy(chunkFrames);
   const acid = lazy(acidFrames);
@@ -163,7 +236,7 @@ export function myriadenTrickEffects(stage: KsStage): KsEffects {
   const wave = lazy(waveFrames(DUST));
   const pop = lazy(() => burstFrames(36, FIRE, { n: 22, rise: 0.3 }));
   const earth = lazy(() => burstFrames(50, EARTH, { n: 28, rise: 0.12, shards: ['#8a6541', '#c79a5b'] }));
-  const warm = [crackle, clock, chunk, acid, steam, dust, circle, bomb, shield, wave, pop, earth];
+  const warm = [crackle, hot, clock, chunk, acid, steam, dust, circle, bomb, shield, wave, pop, earth];
 
   let acts: { start: number; life: number; paint(k: number, s: number): void }[] = [];
   const act = (start: number, seconds: number, paint: (k: number, s: number) => void): void => void acts.push({ start, life: seconds * stage.tps(), paint });
@@ -178,6 +251,11 @@ export function myriadenTrickEffects(stage: KsStage): KsEffects {
   let hits: { at: number; id: number; from: Vec2 }[] = [];
   /** Säurelache → Bildzeit, in der sie zuerst zu sehen war. */
   const pools = new WeakMap<object, number>();
+  /** Kanonen mit Warnring und Drohnen mit Blitzen: wer dicht neben einem anderen steht, zeigt kein zweites Bild. */
+  let zones: Entity[] = [];
+  let surges: Entity[] = [];
+  const apart = (list: Entity[], e: Entity, r: number): boolean => !list.some((o) => o.owner === e.owner && Math.hypot(o.pos.x - e.pos.x, o.pos.y - e.pos.y) < r);
+  let tick = -1;
 
   /** Bild an einem Punkt der ersten Figur (Anteil ihrer Größe: in Blickrichtung, über dem Fußpunkt). */
   const pin = (v: SquadView, t: ReturnType<typeof crackle>[number] | undefined, fx: number, fy: number, w: number, add = false): void =>
@@ -204,6 +282,8 @@ export function myriadenTrickEffects(stage: KsStage): KsEffects {
   };
 
   const viewer = (e: Entity): 0 | 1 => (e.owner === 0 ? 1 : 0);
+  const soaked = (w: World, e: Entity): boolean => e.kind === 'unit' && w.groundFields.some((f) => f.owner !== e.owner && w.tick < f.until && Math.hypot(e.pos.x - f.pos.x, e.pos.y - f.pos.y) <= f.radius);
+  const rolling = (w: World, e: Entity): boolean => e.defId === 'sphere' && Math.hypot(e.pos.x - e.prev.x, e.pos.y - e.prev.y) > 1e-3 && hasTrick(w, e.owner, 'rollShield');
 
   return {
     looks: [
@@ -218,8 +298,13 @@ export function myriadenTrickEffects(stage: KsStage): KsEffects {
         frames: scentFrames, fps: SCENT_FPS, where: 'ground', width: (v) => v.size * 1.3 + v.spread, inS: 0.3, outS: 0.5, body: { tint: '#f4b0f0' },
       },
       {
-        id: 'myrGuard', active: closeGuard, frames: () => [], fps: 1, where: 'body', width: (v) => v.size, inS: 0.3, outS: 0.5, body: { tint: '#ffd2a0' },
+        id: 'myrGuard', active: closeGuard, frames: () => [], fps: 1, where: 'body', width: (v) => v.size, inS: 0.3, outS: 0.5, body: { tint: '#ffb48a' },
       },
+      { id: 'myrZone', active: (_w, e) => zones.includes(e), frames: zoneFrames, fps: 10, where: 'ground', width: () => TRICK.closeGuard.radius * 2, inS: 0.25, outS: 0.4, alpha: 0.9 },
+      { id: 'myrOver', active: overclocking, frames: () => [], fps: 1, where: 'body', width: (v) => v.size, inS: 0.1, outS: 0.3, body: { tint: '#ffc850' } },
+      { id: 'myrSurge', active: (_w, e) => surges.includes(e), frames: surgeFrames, fps: 12, where: 'body', width: (v) => v.size * 1.2 + v.spread, inS: 0.1, outS: 0.3 },
+      { id: 'myrSoaked', active: soaked, frames: drenchFrames, fps: 12, where: 'body', width: (v) => v.size * 0.9 + v.spread, foot: 0.08, inS: 0.15, outS: 0.5, body: { tint: '#b4f04a' } },
+      { id: 'myrBelt', active: rolling, frames: beltFrames, fps: 14, where: 'body', width: (v) => v.size * 1.02, inS: 0.15, outS: 0.35 },
     ],
 
     event(ev, world) {
@@ -266,6 +351,17 @@ export function myriadenTrickEffects(stage: KsStage): KsEffects {
 
     update(world, now, shown) {
       const tps = stage.tps();
+      if (world.tick !== tick) {
+        tick = world.tick;
+        // wer schon eins zeigt, behält es: sonst spränge das Bild im Schwarm hin und her
+        zones = zones.filter((e) => e.alive && closeGuard(world, e));
+        surges = surges.filter((e) => e.alive && overclocking(world, e));
+        for (const e of world.entities) {
+          if (!e.alive) continue;
+          if (closeGuard(world, e) && !zones.includes(e) && apart(zones, e, 1.6)) zones.push(e);
+          else if (overclocking(world, e) && !surges.includes(e) && apart(surges, e, 1.3)) surges.push(e);
+        }
+      }
       if (warm.length > 0 && world.players.some((p) => p.faction.id === 'myriaden')) warm.pop()!();
       stamps.begin();
       acts = acts.filter((a) => now < a.start + a.life);
@@ -276,11 +372,11 @@ export function myriadenTrickEffects(stage: KsStage): KsEffects {
           const e = world.get(h.id);
           if (!e?.alive || Math.hypot(e.pos.x - e.prev.x, e.pos.y - e.prev.y) < 1e-3 || !ready(`roll${h.id}`, now, 0.3)) continue;
           const dir = h.from.x < e.pos.x ? -1 : 1;
-          act(now, 0.35, (k) => {
+          act(now, 0.5, (k) => {
             const v = stage.squad(h.id);
-            if (v) stamps.up(shield()[Math.min(5, Math.floor(k * 6))], v.x + dir * v.size * (0.3 + 0.08 * k), v.ground + v.size * 0.42, v.y + 0.3, v.size * 0.42, { rot: dir < 0 ? Math.PI : 0 });
+            if (v) stamps.up(shield()[Math.min(6, Math.floor(k * 7))], v.x + dir * v.size * (0.34 + 0.1 * k), v.ground + v.size * 0.46, v.y + 0.3, v.size * 0.56, { rot: dir < 0 ? Math.PI : 0 });
           });
-          stage.pfx({ name: 'spark_mag', lift: 0, scale: 0.5 }, world, e.pos.x + dir * 0.6, e.pos.y + 0.3, now, 0.7, dir < 0);
+          stage.pfx({ name: 'spark_mag', lift: 0, scale: 0.8 }, world, e.pos.x + dir * 0.6, e.pos.y + 0.3, now, 0.7, dir < 0);
         }
         for (const a of acts) if (now >= a.start) a.paint(clamp((now - a.start) / a.life), (now - a.start) / tps);
         for (const f of world.groundFields) {
@@ -295,7 +391,7 @@ export function myriadenTrickEffects(stage: KsStage): KsEffects {
           for (let m = 0; m < (fading ? 5 : 3); m++) {
             const q = (now / tps / 0.8 + m * (fading ? 0.2 : 0.33)) % 1;
             const a = m * 2.1 + Math.floor(now / tps / 0.8 + m * (fading ? 0.2 : 0.33)) * 1.7;
-            stamps.up(steam()[Math.floor(q * 6)], f.pos.x + Math.cos(a) * 0.6, h + 0.1 + q * (fading ? 0.9 : 0.45), f.pos.y + Math.sin(a) * 0.5 + 0.1, fading ? 0.5 : 0.3, { alpha: 0.85 * (1 - q * 0.6) * clamp(1 + left * 2) });
+            stamps.up(steam()[Math.floor(q * 6)], f.pos.x + Math.cos(a) * 0.6, h + 0.1 + q * (fading ? 0.9 : 0.8), f.pos.y + Math.sin(a) * 0.5 + 0.1, fading ? 0.5 : 0.42, { alpha: 0.85 * (1 - q * 0.6) * clamp(1 + left * 2) });
           }
         }
         for (const f of world.flights) {
@@ -310,10 +406,9 @@ export function myriadenTrickEffects(stage: KsStage): KsEffects {
         }
         for (const e of world.entities) {
           if (!e.alive || e.kind !== 'unit') continue;
-          if (e.defId === 'drone' ? overclocking(world, e) : e.defId === 'myrcannon' && closeGuard(world, e)) {
+          if (e.defId === 'myrcannon' && closeGuard(world, e)) {
             const v = stage.squad(e.id);
-            const t = crackle()[Math.floor((now / tps) * 12 + e.id * 5) % 12];
-            if (v) pin(v, t, e.defId === 'drone' ? 0.42 : 0.45, e.defId === 'drone' ? 0.36 : 0.62, e.defId === 'drone' ? 0.75 : 1.2, true);
+            if (v) pin(v, hot()[Math.floor((now / tps) * 12 + e.id) % 4], 0.45, 0.62, 0.62 + 0.06 * Math.sin(now * 0.7), true);
           } else if (e.defId === 'hound' && e.support && hasTrick(world, e.owner, 'wideCircle')) {
             const v = stage.squad(e.id);
             if (v) stamps.flat(circle()[Math.floor((now / tps) * 3) % 4], v.x, v.ground, v.y, e.support.radius * 2, { alpha: 0.5 });
@@ -333,6 +428,9 @@ export function myriadenTrickEffects(stage: KsStage): KsEffects {
       acts = [];
       hits = [];
       last.clear();
+      zones = [];
+      surges = [];
+      tick = -1;
       stamps.begin();
       stamps.end();
     },

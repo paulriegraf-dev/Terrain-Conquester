@@ -2340,6 +2340,7 @@ Ersetzt die 18 kleinen Kniffe vom 16.11. Je Einheit wählt der Spieler **einen v
 - **Oberfläche:** In der Fabrik-Karte klappt „Kniff wählen“ zu zwei oder drei Karten auf. K öffnet die nächste offene Wahl (eine offene Schlussstein-Wahl geht vor), 1–3 wählen, Esc schließt.
 - **Code:** Karten `tricks(...)` in `data/factions.ts`, Werte `TRICK` in `systems/tricks.ts`, Regeln `trTechnoclan`, `trMyriaden`, `trTerraformer`, Effekte `render/hd2d/trFx*.ts` (nur HD-2D), KI-Wahl `ai/trickPick.ts`.
 - **Schutzhülle** (`systems/hull.ts`): Notschild, Bollwerk und Schlammkruste teilen sich eine Hülle, je Verband höchstens eine.
+- **Lesbar in der mittleren Ansicht:** Zeichen am Boden sind größer als die Figuren. Wo Figuren sie verdecken, steht ein zweites über dem Kopf (Visier = Ruhige Hand, roter Pfeil = Zielfunk, Krallen = Beute der Meute). Rollschild zeigt sein Band nur, solange die Sphäre rollt, Nahabwehr einen Warnring im echten Umkreis. Im Schwarm zeigt nur ein Verband je Grüppchen Blitze (Übertakten) oder den Ring.
 - **Nicht umgesetzt, weil Grundwerte:** kürzere Lebensuhr (C1) und Heiler schon ab Kaserne II (C2).
 - **Werte sind Startwerte.** Das Balancing macht der Nutzer.
 - Tests: `kniffe` (Auswahl, Hülle, KI), `kniffeTechnoclan`, `kniffeMyriaden`, `kniffeTerraformer`, `kniffeZusammen` (alle mit allen Schlusssteinen).

@@ -23,6 +23,8 @@ const PLASMA = ['#ffffff', '#e6b8ff', '#b46bff', '#7d3be0'];
 const HEAT = ['#c8321e', '#ff7a2a', '#ffd06a'];
 /** Rohrmündungen des Kolosses in Ruhe und beim Laufen (die Angriffsbilder heben die Rohre an). */
 const COLOSSUS_REST: [number, number][] = [[0.88, 1.45], [0.25, 1.3]];
+/** Zeichen über dem Kopf, knapp über dem Lebensbalken (Anteil der Figurengröße). */
+const HEAD = 1.06;
 
 /** Etwas, das nur kurz lebt: `step` bekommt den Anteil 0 … 1 seiner Zeit. */
 interface Timed {
@@ -283,6 +285,7 @@ export function technoclanTricks(stage: KsStage): KsEffects {
   const calm = (world: World, e: Entity): boolean => e.defId === 'sniper' && hasTrick(world, e.owner, 'calmHand') && stillSeconds(world, e) >= TRICK.calmHand.still && calmSince(world, e) <= world.tick;
   /** Die Reichweite steigt im Sekundentakt (refreshTech). */
   const calmSince = (world: World, e: Entity): number => Math.ceil((e.trk!.still + TRICK.calmHand.still * world.tps) / world.tps) * world.tps;
+  const marked = (world: World, e: Entity): boolean => !!e.mark && world.tick < e.mark.until;
   const recent = (map: Map<number, number>, e: Entity, world: World, s: number): boolean => {
     const t = map.get(e.id);
     return t !== undefined && world.tick >= t && world.tick - t < s * world.tps;
@@ -290,10 +293,12 @@ export function technoclanTricks(stage: KsStage): KsEffects {
 
   return {
     looks: [
-      // Zielfunk (und Elite mit Zielmarkierung): Fadenkreuz dreht sich um das Ziel
-      { id: 'tc-mark', active: (w, e) => !!e.mark && w.tick < e.mark.until, frames: paintMark, fps: 10, where: 'ground', width: (v) => v.size * 1.15 + v.spread, inS: 0.2, outS: 0.3 },
-      // Ruhige Hand: Winkel rasten um den Schützen ein und bleiben, ein Lichtpunkt sinkt ins Visier
-      { id: 'tc-calm', active: calm, frames: paintBrackets, fps: 14, from: calmSince, where: 'ground', width: (v) => v.size * 0.95 + v.spread, inS: 0.1, outS: 0.25 },
+      // Zielfunk (und Elite mit Zielmarkierung): Fadenkreuz dreht sich um das Ziel, über ihm wippt ein Pfeil
+      { id: 'tc-mark', active: marked, frames: paintMark, fps: 10, where: 'ground', width: (v) => v.size * 1.5 + v.spread, inS: 0.2, outS: 0.3 },
+      { id: 'tc-mark-head', active: marked, frames: paintArrow, fps: 10, where: 'body', width: () => 0.66, lift: HEAD, inS: 0.15, outS: 0.2 },
+      // Ruhige Hand: Winkel rasten um den Schützen ein und bleiben, über ihm steht ein Visier; ein Lichtpunkt sinkt hinein
+      { id: 'tc-calm', active: calm, frames: paintBrackets, fps: 14, from: calmSince, where: 'ground', width: (v) => v.size * 1.5 + v.spread, inS: 0.1, outS: 0.25 },
+      { id: 'tc-calm-head', active: calm, frames: paintScope, fps: 14, from: calmSince, where: 'body', width: () => 0.66, lift: HEAD, inS: 0.1, outS: 0.2 },
       { id: 'tc-calm-light', active: (w, e) => calm(w, e) && w.tick - calmSince(w, e) < 0.8 * w.tps, frames: paintSettle, fps: 15, from: (w, e) => (e.trk ? calmSince(w, e) : 0), where: 'body', width: (v) => v.size * 0.7, additive: true, inS: 0.02, outS: 0.1 },
       { id: 'tc-haze', active: (w, e) => e.haze !== undefined && w.tick < e.haze, frames: paintHaze, fps: 9, where: 'body', width: (v) => Math.max(1.9, v.size * 1.35) + v.spread, foot: 0.1, alpha: 0.95, inS: 0.3, outS: 0.6, body: { tint: '#b3adbd' } },
       { id: 'tc-healed', active: (w, e) => recent(healed, e, w, 0.8), frames: paintHealed, fps: 14, from: (_, e) => healed.get(e.id), where: 'body', width: (v) => v.size * 0.8 + v.spread * 0.5, foot: -0.1, inS: 0.02, outS: 0.1, body: { tint: '#c9ffe9' } },
@@ -402,29 +407,57 @@ export function technoclanTricks(stage: KsStage): KsEffects {
 // ------------------------------------------------------------------ Bilder
 
 /** Fadenkreuz: Ring mit vier Lücken, in denen Keile nach innen zeigen; dreht sich in 12 Bildern um 90°. */
-const paintMark = (): HTMLCanvasElement[] => pixelFrames(48, 48, 12, (px, i) => {
+const paintMark = (): HTMLCanvasElement[] => pixelFrames(64, 64, 12, (px, i) => {
   const red = PROTOCOL_COLOR.mark;
   const turn = (i / 12) * (Math.PI / 2);
-  for (let y = 0; y < 48; y++) for (let x = 0; x < 48; x++) {
-    const dx = x - 23.5;
-    const dy = y - 23.5;
+  for (let y = 0; y < 64; y++) for (let x = 0; x < 64; x++) {
+    const dx = x - 31.5;
+    const dy = y - 31.5;
     const d = Math.hypot(dx, dy);
     const a = (((Math.atan2(dy, dx) - turn) % (Math.PI / 2)) + Math.PI / 2) % (Math.PI / 2);
     const gap = Math.min(a, Math.PI / 2 - a) * d; // Abstand zur Lückenmitte in Pixeln
-    if (gap > 4.5 && d >= 19 && d < 23) px(x, y, d < 20 || d >= 22 ? '#5c0f1c' : red, 0.95);
-    else if (gap < (d - 11) * 0.5 && d > 11 && d < 23.5) px(x, y, gap > (d - 11) * 0.5 - 1.2 ? '#5c0f1c' : d < 17 ? '#ffe1e5' : red, 1);
+    if (gap > 6.5 && d >= 24.5 && d < 31.5) px(x, y, d < 26 || d >= 30 ? '#5c0f1c' : d < 27.2 ? '#ffb3bd' : red);
+    else if (gap < (d - 15) * 0.5 && d > 15 && d < 31.5) px(x, y, gap > (d - 15) * 0.5 - 1.5 ? '#5c0f1c' : d < 23 ? '#ffe1e5' : red);
   }
 });
 
-/** Vier Winkel, die zusammenrücken und einrasten. */
-const paintBrackets = (): HTMLCanvasElement[] => pixelFrames(48, 48, 8, (px, i) => {
+/** Pfeil über dem markierten Ziel, wippt zwei Pixel auf und ab. */
+const paintArrow = (): HTMLCanvasElement[] => pixelFrames(25, 21, 10, (px, i) => {
+  const red = PROTOCOL_COLOR.mark;
+  const up = Math.round(1.5 - 1.5 * Math.cos((i / 10) * Math.PI * 2));
+  const inside = (x: number, y: number): boolean => Math.abs(x - 12) <= 10 - y * 0.72 && y >= 0 && y < 15 && !(y < 5 && Math.abs(x - 12) <= 5 - y);
+  for (let y = -2; y < 17; y++) for (let x = 0; x < 25; x++) {
+    if (inside(x, y)) px(x, y + 5 - up, inside(x, y - 2) ? red : '#ffd3d9');
+    else if ([[1, 0], [-1, 0], [0, 1], [0, -1], [2, 0], [-2, 0]].some(([u, v]) => inside(x + u!, y + v!))) px(x, y + 5 - up, '#3d0912');
+  }
+});
+
+/** Vier kräftige Winkel, die zusammenrücken und einrasten. */
+const paintBrackets = (): HTMLCanvasElement[] => pixelFrames(64, 64, 8, (px, i) => {
   const off = Math.round(6 * (1 - Math.min(1, i / 5)) ** 2);
   const lit = i === 5 || i === 6;
-  for (const [sx, sy] of [[1, 1], [-1, 1], [1, -1], [-1, -1]] as const) for (let k = 0; k < 9; k++) for (let t = 0; t < 3; t++) {
-    const c = t === 1 ? (lit ? '#ffffff' : CYAN) : '#0d3b4a';
-    const u = 17 - t + off;
-    px(23.5 + sx * u, 23.5 + sy * (17 + off - k), c, 0.9);
-    px(23.5 + sx * (17 + off - k), 23.5 + sy * u, c, 0.9);
+  for (const [sx, sy] of [[1, 1], [-1, 1], [1, -1], [-1, -1]] as const) for (let k = 0; k < 15; k++) for (let t = 0; t < 5; t++) {
+    const c = t === 0 || t === 4 || k === 14 ? '#0d3b4a' : lit || t === 1 ? '#ffffff' : CYAN;
+    const u = 25 - t + off;
+    if (k < t) continue;
+    px(31.5 + sx * u, 31.5 + sy * (25 + off - k), c);
+    px(31.5 + sx * (25 + off - k), 31.5 + sy * u, c);
+  }
+});
+
+/** Visier über dem Kopf: öffnet sich beim Einrasten und steht dann still. */
+const paintScope = (): HTMLCanvasElement[] => pixelFrames(27, 27, 8, (px, i) => {
+  const r = 11 + Math.round(2 * (1 - Math.min(1, i / 5)));
+  const lit = i === 5 || i === 6;
+  for (let y = 0; y < 27; y++) for (let x = 0; x < 27; x++) {
+    const dx = Math.abs(x - 13);
+    const dy = Math.abs(y - 13);
+    const d = Math.hypot(dx, dy);
+    const ring = Math.abs(d - r + 1.5);
+    const bar = Math.min(dx, dy) < 1 && Math.max(dx, dy) > 3 && d < r + 1;
+    if (ring < 1.1 || bar || d < 1.2) px(x, y, lit || d < 1.2 ? '#ffffff' : CYAN);
+    else if (ring < 2.3 || (Math.min(dx, dy) < 2 && Math.max(dx, dy) > 2 && d < r + 1) || d < 2.4) px(x, y, '#08303d');
+    else if (d < r - 1) px(x, y, '#0d4a5c', 0.45);
   }
 });
 

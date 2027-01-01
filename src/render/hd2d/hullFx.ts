@@ -4,15 +4,15 @@ import { pixelFrames } from './ksFx';
 import type { KsEffects, KsStage, StateLook } from './ksFx';
 
 /**
- * Schutzhülle der Kniffe: Kuppel aus blauen Energiewaben (Notschild) oder Platten (Bollwerk), Schollen aus getrocknetem Schlamm
- * (Schlammkruste). Beim Aufspannen hebt sie sich, beim Zerspringen fliegen ihre Stücke davon.
+ * Schutzhülle der Kniffe: Kuppel aus blauen Energiewaben (Notschild) oder Platten (Bollwerk), rissige Schale aus
+ * getrocknetem Schlamm (Schlammkruste). Beim Aufspannen hebt sie sich, beim Zerspringen fliegen ihre Stücke davon.
  */
 const W = 64;
 const H = 52;
 const SKIN: Record<HullKind, { rim: string; lit: string; fill: string; line: string; fillA: number }> = {
   rescue: { rim: '#eafcff', lit: '#9fe8ff', fill: '#3aa7e0', line: '#8fe0ff', fillA: 0.22 },
   bulwark: { rim: '#fff0c8', lit: '#ffc46b', fill: '#a8672a', line: '#ffb04a', fillA: 0.34 },
-  crust: { rim: '#d9b487', lit: '#b98d5c', fill: '#7a5531', line: '#3d2714', fillA: 0.62 },
+  crust: { rim: '#e3c08c', lit: '#c09460', fill: '#96693e', line: '#3d2714', fillA: 0.62 },
 };
 
 const inside = (x: number, y: number): number => Math.hypot((x - 31.5) / 31, (y - 51) / 50);
@@ -32,18 +32,19 @@ function seam(kind: HullKind, x: number, y: number): boolean {
   return false;
 }
 
-/** Schlammkruste: getrocknete Schollen stehen rund um die Figuren, in der Mitte niedriger, damit man sie noch sieht. */
-const crustFrames = (): HTMLCanvasElement[] => pixelFrames(W, 30, 1, (px) => {
+/** Schlammkruste: niedrige Schale aus getrocknetem Schlamm mit tiefen Rissen, in der Mitte dünn, damit man die Figuren noch sieht. */
+const CLODS = [[9, 34], [21, 39], [33, 37], [45, 39], [56, 34], [6, 22], [17, 26], [30, 24], [43, 26], [57, 22], [13, 13], [25, 12], [38, 13], [50, 12], [32, 3]] as const;
+const crustFrames = (): HTMLCanvasElement[] => pixelFrames(W, 44, 1, (px) => {
   const c = SKIN.crust;
-  const slabs = [[1, 11, 20, -2], [9, 12, 26, -1], [19, 11, 17, 0], [28, 10, 12, 0], [36, 11, 16, 0], [45, 12, 25, 1], [54, 10, 19, 2]];
-  for (const [x0, w, h, lean] of slabs as [number, number, number, number][]) for (let y = 0; y < h; y++) {
-    const narrow = Math.floor((y / h) ** 2 * w * 0.35);
-    const shift = Math.round((lean * y) / 7);
-    for (let u = narrow; u < w - narrow; u++) {
-      const edge = u === narrow || u === w - narrow - 1;
-      const crack = (u * 3 + y * 2 + x0) % 13 === 0 || (y % 9 === 4 && u > w / 2);
-      px(x0 + u + shift, 29 - y, y >= h - 2 ? c.rim : edge ? c.line : crack ? c.line : (u + y) % 5 === 0 ? c.lit : u < w / 2 ? '#9a7148' : c.fill);
-    }
+  for (let y = 0; y < 44; y++) for (let x = 0; x < W; x++) {
+    const u = (x - 31.5) / 31;
+    const d = (y > 30 ? Math.hypot(u, (y - 30) / 13) : Math.hypot(u, (y - 30) / 29)) + 0.02 * Math.sin(x * 0.9 + 1) + 0.02 * Math.sin(y * 1.1); // krumpelige Kante
+    if (d > 1) continue;
+    const near = CLODS.map(([a, b]) => Math.hypot(x - a, y - b)).sort((m, n) => m - n);
+    const gap = near[1]! - near[0]!;
+    const lit = CLODS.some(([a, b]) => Math.hypot(x - a, y - b) === near[0] && y < b - 1);
+    const thick = 0.22 + Math.max(0, d - 0.5) * 1.5;
+    px(x, y, d > 0.95 || gap < 1.6 ? c.line : d > 0.88 || (gap < 3 && lit) ? c.rim : lit ? c.lit : c.fill, d > 0.88 ? 1 : gap < 1.6 ? Math.min(1, thick + 0.4) : Math.min(1, thick));
   }
 });
 
@@ -82,8 +83,8 @@ export function hullEffects(stage: KsStage): KsEffects {
     frames: () => frames(kind),
     fps: kind === 'crust' ? 1 : 8,
     where: 'body',
-    width: (v) => (v.size * 1.15 + v.spread) * (kind === 'crust' ? 0.72 : 1),
-    foot: kind === 'crust' ? 0.12 : 0.04,
+    width: (v) => (v.size * 1.15 + v.spread) * (kind === 'crust' ? 0.9 : 1),
+    foot: kind === 'crust' ? 0.14 : 0.04,
     inS: 0.25,
     outS: 0.12,
     ...(kind === 'crust' ? { body: { tint: '#e2c9a4' } } : {}),

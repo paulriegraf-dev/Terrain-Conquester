@@ -37,31 +37,36 @@ const bladeFrames = (): HTMLCanvasElement[] => pixelFrames(30, 30, 8, (px, i) =>
   }
 });
 
-/** Beute der Meute: drei Reißzähne kreisen sie ein. */
-const preyFrames = (): HTMLCanvasElement[] => pixelFrames(84, 62, 12, (px, i) => {
+/** Beute der Meute: Ring mit drei großen Reißzähnen, die zuschnappen. */
+const preyFrames = (): HTMLCanvasElement[] => pixelFrames(108, 80, 12, (px, i) => {
   const near = 0.5 + 0.5 * Math.cos((i / 12) * TAU);
-  for (let a = 0; a < 120; a++) if (a % 6 < 3) px(41.5 + Math.cos((a / 120) * TAU) * 37, 30.5 + Math.sin((a / 120) * TAU) * 27, '#a8ec58', 0.8);
+  for (let a = 0; a < 480; a++) if (a % 24 < 17) for (let w = 0; w < 7; w++) px(53.5 + Math.cos((a / 480) * TAU) * (51 - w), 39.5 + Math.sin((a / 480) * TAU) * (37.5 - w * 0.8), w === 0 || w === 6 ? '#173a10' : w < 3 ? '#eaffb8' : '#8be04a');
   for (let f = 0; f < 3; f++) {
     const a = ((f + i / 12) / 3) * TAU;
-    for (let k = 0; k <= 17; k++) {
-      const r = 41 - near * 4 - k;
-      const half = (1 - k / 17) * 5.5;
-      for (let q = -half - 1; q <= half + 1; q += 0.5) {
-        const x = 41.5 + Math.cos(a) * r - Math.sin(a) * q;
-        const y = 30.5 + (Math.sin(a) * r + Math.cos(a) * q) * 0.73;
-        px(x, y, Math.abs(q) > half || k === 17 ? '#173a10' : q < 0 ? '#eaffb8' : '#8be04a');
-      }
+    for (let k = 0; k <= 22; k += 0.6) {
+      const r = 53 - near * 6 - k;
+      const half = (1 - k / 22) * 8;
+      for (let q = -half - 1.5; q <= half + 1.5; q += 0.5) px(53.5 + Math.cos(a) * r - Math.sin(a) * q, 39.5 + (Math.sin(a) * r + Math.cos(a) * q) * 0.73, Math.abs(q) > half ? '#173a10' : q < 0 ? '#f6ffe0' : '#a8ec58');
     }
   }
 });
 
-/** Jäger der Meute: Wind wirbelt um die Füße. */
-const hunterFrames = (): HTMLCanvasElement[] => pixelFrames(72, 52, 10, (px, i) => {
-  for (let arm = 0; arm < 3; arm++) for (let k = 0; k < 26; k++) {
-    const a = ((arm + i / 10) / 3) * TAU + k * 0.055;
-    const r = 0.9 - k * 0.006;
-    const t = k / 26;
-    for (let w = 0; w < (t > 0.35 ? 3 : 2); w++) px(35.5 + Math.cos(a) * 34 * r, 25.5 + Math.sin(a) * 24 * r + w, t > 0.7 ? '#f2ffd0' : '#8be04a', 0.35 + t * 0.65);
+/** Über der Beute: drei Krallenhiebe, die nacheinander aufleuchten. */
+const clawFrames = (): HTMLCanvasElement[] => pixelFrames(29, 23, 9, (px, i) => {
+  for (const grow of [1.3, 0]) for (let m = 0; m < 3; m++) for (let k = 0; k <= 17; k += 0.5) {
+    const t = k / 17;
+    const half = Math.sin(Math.min(1, t * 1.15) * Math.PI * 0.92) * 2.1 + grow;
+    for (let q = -half; q <= half; q += 0.5) px(20 + m * 4.6 - t * 12 - (1 - m) + q - 2, 3 + k, grow ? '#12300c' : Math.floor(i / 3) === m ? '#ffffff' : q < 0 ? '#eaffb8' : '#8be04a');
+  }
+});
+
+/** Jäger der Meute: Wind wirbelt kräftig um die Füße. */
+const hunterFrames = (): HTMLCanvasElement[] => pixelFrames(84, 60, 10, (px, i) => {
+  for (let arm = 0; arm < 3; arm++) for (let k = 0; k < 48; k++) {
+    const a = ((arm + i / 10) / 3) * TAU + k * 0.033;
+    const t = k / 48;
+    const wide = 2 + Math.round(t * 4);
+    for (let w = -1; w <= wide; w++) px(41.5 + Math.cos(a) * (40 - w), 29.5 + Math.sin(a) * (28.5 - w * 0.75), w < 0 || w === wide ? '#173a10' : t > 0.7 ? '#f6ffe0' : '#8be04a', 0.3 + t * 0.7);
   }
 });
 
@@ -480,8 +485,9 @@ export function terraTrickEffects(stage: KsStage): KsEffects {
 
   return {
     looks: [
-      { id: 'pack-prey', active: (_w, e) => prey.has(e.id), frames: preyFrames, fps: 9, where: 'ground', width: (v) => across(v) * 1.35, inS: 0.2, outS: 0.25 },
-      { id: 'pack-hunter', active: (w, e) => w.tick - (hunters.get(e.id) ?? -1e9) < 3, frames: hunterFrames, fps: 12, where: 'ground', width: (v) => across(v) * 1.15, inS: 0.25, outS: 0.3, alpha: 0.85 },
+      { id: 'pack-prey', active: (_w, e) => prey.has(e.id), frames: preyFrames, fps: 9, where: 'ground', width: (v) => across(v) * 1.75, inS: 0.2, outS: 0.25 },
+      { id: 'pack-head', active: (_w, e) => prey.has(e.id), frames: clawFrames, fps: 9, where: 'body', width: () => 0.85, lift: 1.06, inS: 0.15, outS: 0.25 },
+      { id: 'pack-hunter', active: (w, e) => w.tick - (hunters.get(e.id) ?? -1e9) < 3, frames: hunterFrames, fps: 12, where: 'ground', width: (v) => across(v) * 1.45, inS: 0.25, outS: 0.3, body: { tint: '#dcffa8' } },
       { id: 'lurk', active: (w, e) => lurking(w, e) && dist(e.pos, e.prev) < 0.002, frames: lurkFrames, fps: 3, where: 'body', width: (v) => across(v) * 0.95, foot: 0.08, inS: 0.5, outS: 0.06, body: { tint: '#c3d8b4' } },
       { id: 'chill', active: (w, e) => !!e.chill && w.tick < e.chill.until && frailFactor(w, e) === 1, frames: chillFrames, fps: 5, where: 'body', width: (v) => across(v), foot: 0.1, inS: 0.12, outS: 0.25, body: { tint: '#c4e4ff' } },
       { id: 'screen', active: (_w, e) => rings.includes(e), frames: screenFrames, fps: 4, where: 'ground', width: () => (TRICK.wideScreen.radius * 2 * SCREEN_PX) / (SCREEN_PX - 12), inS: 0.6, outS: 0.4, alpha: 0.6 },
