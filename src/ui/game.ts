@@ -1207,6 +1207,8 @@ export class Game {
       tutorial: () => this.startTutorial(),
       sandbox: () => this.startSandbox(),
       interact: () => {},
+      click: () => this.music.click(),
+      version: () => `Version ${gameVersion()}`,
     });
     for (const sel of ['.title-foot', '.tp-info']) {
       const el = this.doc.querySelector(sel);

@@ -8,6 +8,9 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, extname, join } from 'node:path';
 import { simSourceHash } from './simSource.mjs';
 
+// Daten des Bauplan-Menüs aus den Spieldaten neu schreiben (Karten, Einheiten, Kniffe, Schlusssteine).
+await import('./menue-daten.mjs');
+
 const MIME = { '.png': 'image/png', '.webp': 'image/webp', '.woff2': 'font/woff2' };
 
 /** CSS in einem Stück: lokale `@import "./x.css";` einsetzen und `url(../assets/…)` als Daten-URL einbetten. */
@@ -33,7 +36,7 @@ const result = await build({
   minify: true,
   write: false,
   legalComments: 'none',
-  loader: { '.mp3': 'dataurl', '.png': 'dataurl', '.webp': 'dataurl' },
+  loader: { '.mp3': 'dataurl', '.png': 'dataurl', '.webp': 'dataurl', '.woff2': 'dataurl', '.html': 'text' },
   define: { __SIM_SOURCE__: JSON.stringify(simSourceHash()) },
 });
 const js = result.outputFiles[0].text.replace(/<\/script/gi, '<\\/script');
