@@ -37,15 +37,16 @@ const result = await build({
   define: { __SIM_SOURCE__: JSON.stringify(simSourceHash()) },
 });
 const js = result.outputFiles[0].text.replace(/<\/script/gi, '<\\/script');
-const css = await bundleCss('src/styles.css');
+const css = (await bundleCss('src/styles.css')) + '\n' + (await bundleCss('src/pult.css'));
 const template = await readFile('index.html', 'utf8');
 
 const styleTag = `<style>\n${css}</style>`;
 const scriptTag = `<script type="module">\n${js}</script>`;
 const full = template
   .replace('<link rel="stylesheet" href="src/styles.css">', () => styleTag)
+  .replace('<link rel="stylesheet" href="src/pult.css">\n', '')
   .replace('<script type="module" src="build/app.js"></script>', () => scriptTag);
-if (full.includes('src/styles.css') || full.includes('build/app.js')) {
+if (full.includes('src/styles.css') || full.includes('src/pult.css') || full.includes('build/app.js')) {
   throw new Error('index.html: Platzhalter für CSS/JS nicht gefunden');
 }
 

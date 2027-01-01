@@ -1,4 +1,3 @@
-import { cmdIcon } from './icons';
 import { OLD_TC_KEY, oldTechnoclan } from '../render/hd2d/sprites';
 import { Sfx } from './sfx';
 import { AI_STRATEGIES } from '../ai/simpleAi';
@@ -235,7 +234,7 @@ export class Game {
       });
       const hudC = this.hudC;
       this.hud.onLog = (time, text, tone) => (text ? hudC.log(time, text, tone) : hudC.clearLog());
-      this.hud.icon = cmdIcon;
+      this.hud.icon = (id) => hudC.cmdIcon(id);
       this.hud.shiftedKey = (key, root) => PAN_KEYS.has(key) || (root && VIEW_KEYS.has(key));
     }
     // Schlussstein-Fenster (28.10. abends): Soldat und Karten in der Hinweiszone.
@@ -312,7 +311,9 @@ export class Game {
     // Kleiner Diagnose-Zugang (Multiplayer-Tests, Fehlersuche): Tick und Fingerabdruck der Welt.
     (window as unknown as { __tc?: unknown }).__tc = { tick: () => this.session.world.tick, hash: () => hashWorld(this.session.world), mode: () => this.session.mode, online: () => !!this.session.lockstep, delay: () => this.session.lockstep?.delay ?? null,
       // Womit läuft die Partie? (Prüfung der Fraktionswahl)
-      setup: () => ({ map: this.session.mapId, level: this.session.level, factions: this.session.factions, human: this.session.human, stations: this.session.stations, overtime: this.session.overtime, paused: this.paused || this.menuOpen }) };
+      setup: () => ({ map: this.session.mapId, level: this.session.level, factions: this.session.factions, human: this.session.human, stations: this.session.stations, overtime: this.session.overtime, paused: this.paused || this.menuOpen }),
+      // Das Spiel selbst, für automatische Prüfungen im Browser.
+      game: this };
     requestAnimationFrame(this.frame);
   }
 

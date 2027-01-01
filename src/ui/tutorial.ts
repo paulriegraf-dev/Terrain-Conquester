@@ -147,7 +147,7 @@ function steps(doc: Document): Step[] {
     },
     {
       text: 'Vor der Schlacht darfst du deine Hälfte umformen. Wald gibt Fußtruppen Deckung (Rüstung +1) und bremst Fahrzeuge. Wald ist schon gewählt – setz eine Fläche vor deine Grenze an der mittleren Lane.',
-      hint: () => (isC(doc) ? 'Linksklick auf die Karte · Bodenart unten in der Leiste wählen' : 'Linksklick auf die Karte · 1–5 wechselt die Bodenart'),
+      hint: () => (isC(doc) ? 'Linksklick auf die Karte · Bodenart unten im Pult wählen' : 'Linksklick auf die Karte · 1–5 wechselt die Bodenart'),
       target: (c) => ({ tile: prepSpot(c), r: 2 }),
       onEnter: (c) => {
         c.memo.prep = c.world.players[0].prepLeft;
@@ -156,7 +156,7 @@ function steps(doc: Document): Step[] {
     },
     {
       text: 'Gut so. Der Gegner sieht deine Vorbereitung nicht. Weitere Flächen kannst du jederzeit setzen – jetzt drück „Bereit“, dann läuft die Zeit.',
-      hint: () => (isC(doc) ? 'Unten auf ▶ · Bereit' : 'Enter · Bereit'),
+      hint: () => (isC(doc) ? 'Unten auf den gelben Knopf „Bereit“' : 'Enter · Bereit'),
       target: () => ({ el: '[data-cmd="prep-ready"]' }),
       done: (c) => !c.session.prepActive,
     },
@@ -225,9 +225,9 @@ function steps(doc: Document): Step[] {
     },
     {
       text: 'Jede Fabrik schickt ihre Truppen über eine Lane: oben, Mitte oder unten. Ein Wechsel greift nach {route} s – bis dahin läuft der Nachschub über die alte Lane. Oben steht eine Station: Schick die Kaserne dorthin.',
-      hint: (c) => (isC(doc) ? (selectedFactory(c) ? 'Im Fabrikfenster rechts unten · Oben' : 'Erst die Kaserne anklicken') : `Taste ${key('route-top', 'O')} · Oben`),
+      hint: (c) => (isC(doc) ? (selectedFactory(c) ? 'Im Fabrikfenster rechts · Oben' : 'Erst die Kaserne anklicken') : `Taste ${key('route-top', 'O')} · Oben`),
       target: (c) => {
-        const t = vis(doc, '.cx-route[data-route="top"]', '[data-cmd="route-top"]');
+        const t = vis(doc, '.fc-route[data-route="top"]', '.cx-route[data-route="top"]', '[data-cmd="route-top"]');
         if (t) return t;
         const b = own(c, 'building')[0];
         return b ? { tile: { x: b.pos.x, y: b.pos.y }, r: 1.6 } : null;
@@ -236,19 +236,19 @@ function steps(doc: Document): Step[] {
     },
     {
       text: 'Was die Truppen auf einer Lane tun, bestimmst du über die Fronten. Öffne die Fronten.',
-      hint: () => (isC(doc) ? 'Klick oben auf die Lanes-Anzeige' : 'Esc, dann Taste A · Fronten'),
+      hint: () => (isC(doc) ? 'Klick unten im Pult auf die Lane „Oben“' : 'Esc, dann Taste A · Fronten'),
       target: (c) => (isC(doc) ? vis(doc, '[data-action="c-fronts"]') : c.view.selected ? null : { el: '[data-cmd="front"]' }),
       done: (c) => frontsOpen(c, doc),
     },
     {
       text: 'Vier Haltungen je Lane: Verteidigen bleibt an der Basis, Halten an der Grenze, Front greift an. Sichern schickt die Lane zur Station und hält sie. Ein Wechsel greift nach {stance} s. Stell die obere Lane auf Sichern.',
-      hint: () => (isC(doc) ? 'Obere Lane · Sichern' : 'Taste 3 · Sichern (obere Lane)'),
-      target: (c) => (frontsOpen(c, doc) ? stanceBtn(doc, 'top', 'secure') : vis(doc, '[data-action="c-fronts"]', '[data-cmd="front"]')),
+      hint: () => (isC(doc) ? 'Lane „Oben“ · Sichern' : 'Taste 3 · Sichern (obere Lane)'),
+      target: (c) => (frontsOpen(c, doc) ? stanceBtn(doc, 'top', 'secure') : null) ?? vis(doc, '[data-action="c-fronts"][data-route="top"]', '[data-action="c-fronts"]', '[data-cmd="front"]'),
       done: (c) => c.world.players[0].stance.top === 'secure' || c.world.players[0].pendingStance.top?.stance === 'secure',
     },
     {
       text: 'Die Station oben ist eine Werkhalle: Solange du sie hältst, bauen deine Fabriken dieser Lane schneller. Sie ruht, sobald Gegner näher als 6 Kacheln kommen. Deine Truppen sind unterwegs – mit 2× oder 4× geht es schneller.',
-      hint: () => (isC(doc) ? 'Einnehmen: allein im Kreis stehen · Tempo links unten' : 'Einnehmen: allein im Kreis stehen · Ansicht 2× / 4×'),
+      hint: () => (isC(doc) ? 'Einnehmen: allein im Kreis stehen · Tempo rechts im Pult' : 'Einnehmen: allein im Kreis stehen · Ansicht 2× / 4×'),
       target: (c) => {
         const s = siteTop(c);
         return s ? { tile: s, r: 3.2 } : null;
@@ -267,9 +267,9 @@ function steps(doc: Document): Step[] {
     },
     {
       text: 'Fabriken lassen sich aufstufen: Eine höhere Stufe schaltet stärkere Einheiten frei. Klick eine deiner Fabriken an und stufe sie auf Stufe 2, sobald die Energie reicht.',
-      hint: (c) => (selectedFactory(c) ? (isC(doc) ? 'Reiter „Stufe“ · Preis anklicken' : `Taste ${key('level', 'S')} · Stufe 2`) : 'Linksklick auf eine Fabrik'),
+      hint: (c) => (selectedFactory(c) ? (isC(doc) ? 'Im Fabrikfenster unten links · Fabrik-Stufe II' : `Taste ${key('level', 'S')} · Stufe 2`) : 'Linksklick auf eine Fabrik'),
       target: (c) => {
-        if (selectedFactory(c)) return vis(doc, '.cx-btn[data-action="upgrade"]', '[data-cmd="level"]');
+        if (selectedFactory(c)) return vis(doc, '.fc-up[data-action="upgrade"]', '.cx-btn[data-action="upgrade"]', '[data-cmd="level"]');
         const b = own(c, 'building')[0];
         return b ? { tile: { x: b.pos.x, y: b.pos.y }, r: 1.6 } : null;
       },
@@ -291,8 +291,8 @@ function steps(doc: Document): Step[] {
     },
     {
       text: 'Was der Gegner baut, verbirgt der Nebel. Ein Späher verrät es dir – Fabriken, Lanes, Truppen. Schick einen los.',
-      hint: () => (isC(doc) ? 'Unten auf „Späher“, dann „Späher losschicken“' : `${vis(doc, '[data-cmd="scout"]') ? '' : 'Esc, dann '}Taste ${key('scout', 'L')} · Späher`),
-      target: () => (isC(doc) ? (doc.body.dataset.pop === 'scout' ? vis(doc, '#scout-btn') : vis(doc, '.c-pop-btn[data-pop="scout"]')) : vis(doc, '[data-cmd="scout"]')),
+      hint: () => (isC(doc) ? 'Im Pult auf „Späher“, dann „Späher losschicken“' : `${vis(doc, '[data-cmd="scout"]') ? '' : 'Esc, dann '}Taste ${key('scout', 'L')} · Späher`),
+      target: () => (isC(doc) ? (doc.body.dataset.pop === 'scout' ? vis(doc, '#scout-btn') : vis(doc, '[data-action="c-pop"][data-pop="scout"]')) : vis(doc, '[data-cmd="scout"]')),
       onEnter: (c) => {
         c.memo.scouts = c.world.players[0].stats.scouts;
       },
@@ -307,8 +307,8 @@ function steps(doc: Document): Step[] {
     },
     {
       text: 'Wenn du dich stark genug fühlst: Front. Die Truppen der Lane ziehen bis zum gegnerischen HQ – wer die Mitte überquert, bleibt im Angriff. Öffne die Fronten und schick eine Lane nach vorn.',
-      hint: () => (isC(doc) ? 'Lanes-Anzeige oben · eine Lane auf Front' : 'Taste A · Fronten, dann 4 / R / F · Front'),
-      target: (c) => (frontsOpen(c, doc) ? stanceBtn(doc, 'mid', 'push') : vis(doc, '[data-action="c-fronts"]', '[data-cmd="front"]')),
+      hint: () => (isC(doc) ? 'Pult unten · Lane „Mitte“ · Front' : 'Taste A · Fronten, dann 4 / R / F · Front'),
+      target: (c) => (frontsOpen(c, doc) ? stanceBtn(doc, 'mid', 'push') : null) ?? vis(doc, '[data-action="c-fronts"][data-route="mid"]', '[data-action="c-fronts"]', '[data-cmd="front"]'),
       onEnter: () => {
         if (doc.body.dataset.pop === 'scout') delete doc.body.dataset.pop;
       },
