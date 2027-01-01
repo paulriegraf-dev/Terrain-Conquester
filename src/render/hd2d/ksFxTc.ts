@@ -3,8 +3,9 @@ import burnSheet from '../../../assets/hd2d/pfx/burn.webp';
 import { hasKeystone } from '../../sim/systems/keystone';
 import { shielded } from '../../sim/systems/ksTechnoclan';
 import type { RebuildSite } from '../../sim/systems/ksTechnoclan';
-import type { Vec2 } from '../../sim/types';
+import type { PlayerId, Vec2 } from '../../sim/types';
 import type { World } from '../../sim/world';
+import { awayCanvas } from './anim';
 import { pixelFrames, pixelTexture } from './ksFx';
 import type { KsEffects, KsStage } from './ksFx';
 import { PFX } from './pfx';
@@ -12,13 +13,18 @@ import { PFX } from './pfx';
 /**
  * Schlussstein-Effekte des Technoclans: Schienenschuss (Strahl), Schmelzbrand (Flamme), Orbitalschlag (Warnkreis, Säule),
  * Ferngeschütz (hoher Bogen, Rauchspur), Energieschild (Kuppel, Abpraller), Walze (Staub, Plattgedrückte), Wiederaufbau
- * (Hologramm und Nanostrahl). Farben: Cyan = Technik des Clans, Orange = Brand.
+ * (Hologramm und Nanostrahl). Farben: Cyan = Technik des Clans (im Spiegel-Duell rechts Rosa), Orange = Brand.
  */
 
 /** Kacheln je Effekt-Pixel. */
 const PX = 1 / 32;
 const CYAN = '#4fe8ff';
 const ICE = '#d6fbff';
+/** Dieselben Töne in Auswärtsfarben (s. anim.ts AWAY_HUE). */
+const AWAY_CYAN = '#ff4f8c';
+const AWAY_ICE = '#ffd6e6';
+/** Lichttöne einer Seite. */
+export const glowOf = (away: boolean): { cyan: string; ice: string } => (away ? { cyan: AWAY_CYAN, ice: AWAY_ICE } : { cyan: CYAN, ice: ICE });
 const EARTH = ['#8a7a66', '#b0a088', '#5a5048', '#d0bc98'];
 const SHIELD_R = 0.62;
 
@@ -62,13 +68,19 @@ export function technoclanEffects(stage: KsStage): KsEffects {
   let shown = true;
   let last = 0;
 
-  const tex = lazyTextures();
+  const tex = lazyTextures(false);
+  const awayTex = lazyTextures(true);
+  /** Bilder und Lichttöne des Spielers; `tex` direkt nur für Erde, Funken und Rauch. */
+  const side = (world: World, owner: PlayerId) => {
+    const away = stage.away(world, owner);
+    return { away, tex: away ? awayTex : tex, ...glowOf(away) };
+  };
   const secs = (s: number): number => s * stage.tps();
   const at = (world: World, p: Vec2, h: number): THREE.Vector3 => new THREE.Vector3(p.x, stage.height(world, p.x, p.y) + h, p.y);
   /** Bodennahe Wolken reichen unter ihren Fußpunkt: anheben und vorziehen, damit der Boden sie nicht abschneidet. */
-  const cloud = (name: 'dust' | 'smite_cyan', scale: number, world: World, x: number, y: number, now: number): void => {
+  const cloud = (name: 'dust' | 'smite_cyan', scale: number, world: World, x: number, y: number, now: number, away = false): void => {
     const h = ((PFX[name].fh - PFX[name].py) / 32) * scale;
-    stage.pfx({ name, lift: 0, scale }, world, x, y + h * 1.2, now, h);
+    stage.pfx({ name, lift: 0, scale, away }, world, x, y + h * 1.2, now, h);
   };
   const play = (obj: THREE.Object3D, start: number, life: number, step: Timed['step']): void => {
     obj.visible = false;
@@ -97,7 +109,8 @@ export function technoclanEffects(stage: KsStage): KsEffects {
       live.add(e.id);
       let s = shields.get(e.id);
       if (!s) {
-        const mesh = new THREE.Mesh(DOME, domeMaterial(tex.hex()));
+        const own = side(world, e.owner);
+        const mesh = new THREE.Mesh(DOME, domeMaterial(own.tex.hex(), own.away));
         mesh.renderOrder = 3;
         root.add(mesh);
         shields.set(e.id, (s = { mesh, k: 0, flash: 0, next: 0 }));
@@ -120,7 +133,7 @@ export function technoclanEffects(stage: KsStage): KsEffects {
     }
   };
 
-  const bounce = (world: World, id: number, from: Vec2, now: number): void => {
+  const bounce = (world: World, owner: PlayerId, id: number, from: Vec2, now: number): void => {
     const s = shields.get(id);
     const v = stage.squad(id);
     if (!s || !v || now < s.next) return;
@@ -138,7 +151,7 @@ export function technoclanEffects(stage: KsStage): KsEffects {
       stretch(m, p.clone().addScaledVector(fly, Math.max(0, k - 0.45)), head, 4 * PX);
       fade(m, 1 - k * k);
     });
-    spray(p, 7, 1.6, ['#ffffff', '#ffe9a0', CYAN], 0.35, now);
+    spray(p, 7, 1.6, ['#ffffff', '#ffe9a0', side(world, owner).cyan], 0.35, now);
     stage.sound('hit-clank', world, v.x, v.y);
   };
 
@@ -147,10 +160,11 @@ export function technoclanEffects(stage: KsStage): KsEffects {
   const makeSite = (world: World, s: RebuildSite): Site | null => {
     const figs = stage.figures(world, s.owner, s.unit, !!s.elite);
     if (!figs) return null;
+    const own = side(world, s.owner);
     const group = new THREE.Group();
-    const mark = ground(tex.pad());
-    const bm = beam(tex.nano(), true);
-    const bar = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex.bar(), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+    const mark = ground(own.tex.pad());
+    const bm = beam(own.tex.nano(), true);
+    const bar = new THREE.Sprite(new THREE.SpriteMaterial({ map: own.tex.bar(), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
     bar.renderOrder = 5;
     const figures = figs.map((f) => {
       const img = f.tex.image as HTMLCanvasElement;
@@ -163,7 +177,7 @@ export function technoclanEffects(stage: KsStage): KsEffects {
       };
       const part = f.tex.clone();
       part.needsUpdate = true;
-      const holo = pixelTexture(hologram(img));
+      const holo = pixelTexture(own.away ? awayCanvas(hologram(img)) : hologram(img));
       // Blickrichtung steckt in der Textur (gespiegelt über repeat/offset)
       holo.repeat.copy(part.repeat);
       holo.offset.copy(part.offset);
@@ -236,8 +250,9 @@ export function technoclanEffects(stage: KsStage): KsEffects {
       // Nano-Schwarm: Pixel strömen an der Baukante zusammen
       if (v.group.visible && Math.random() < 0.5) {
         const a = Math.random() * Math.PI * 2;
+        const own = side(world, s.owner);
         const off = new THREE.Vector3(Math.cos(a) * size * 0.6, (Math.random() - 0.3) * 0.5, Math.sin(a) * 0.2);
-        pixels.add(aim.clone().add(off), off.multiplyScalar(-2), 0, Math.random() < 0.5 ? ICE : CYAN, now, secs(0.45));
+        pixels.add(aim.clone().add(off), off.multiplyScalar(-2), 0, Math.random() < 0.5 ? own.ice : own.cyan, now, secs(0.45));
       }
     }
     for (const [s, v] of sites) {
@@ -307,7 +322,7 @@ export function technoclanEffects(stage: KsStage): KsEffects {
         // Statt des Geschosses wächst der Strahl aus dem Lauf
         ((shot.obj as THREE.Sprite).material as THREE.SpriteMaterial).opacity = 0;
         muzzles.push({ from: ev.from, at: shot.from, until: shot.land + 5 });
-        const m = beam(tex.rail(1), true);
+        const m = beam(side(world, ev.owner).tex.rail(1), true);
         play(m, shot.spawn, shot.land - shot.spawn, (k) => stretch(m, shot.from, shot.from.clone().lerp(shot.to, Math.max(0.05, k)), 6 * PX));
       }
       if (ev.unit === 'battery' && hasKeystone(world, ev.owner, 'battery')) {
@@ -326,26 +341,28 @@ export function technoclanEffects(stage: KsStage): KsEffects {
     event(ev, world, now) {
       if (!shown) return;
       if (ev.type === 'rail') {
+        const own = side(world, ev.owner);
         const from = muzzles.find((m) => m.from.x === ev.from.x && m.from.y === ev.from.y)?.at ?? at(world, ev.from, 0.5);
         const to = at(world, ev.to, 0.45);
-        const m = beam(tex.rail(0), true);
+        const m = beam(own.tex.rail(0), true);
         play(m, now, secs(0.3), (k) => {
-          setMap(m, tex.rail(k < 0.3 ? 0 : k < 0.65 ? 1 : 2));
+          setMap(m, own.tex.rail(k < 0.3 ? 0 : k < 0.65 ? 1 : 2));
           stretch(m, from, to, (k < 0.3 ? 9 : 6) * PX);
           fade(m, k < 0.65 ? 1 : 1 - (k - 0.65) / 0.35);
         });
         for (const h of ev.hits) {
           if (!stage.visible(world, h.x, h.y)) continue;
-          stage.pfx({ name: 'spark_cyan', lift: 20, scale: 0.6 }, world, h.x, h.y + 0.05, now, 0.5, ev.to.x < ev.from.x);
-          spray(at(world, h, 0.5), 5, 1.4, [ICE, CYAN], 0.35, now);
+          stage.pfx({ name: 'spark_cyan', lift: 20, scale: 0.6, away: own.away }, world, h.x, h.y + 0.05, now, 0.5, ev.to.x < ev.from.x);
+          spray(at(world, h, 0.5), 5, 1.4, [own.ice, own.cyan], 0.35, now);
         }
       } else if (ev.type === 'orbit' && stage.visible(world, ev.pos.x, ev.pos.y)) {
+        const own = side(world, ev.owner);
         const base = at(world, ev.pos, 0);
         base.y = low(base.y);
         const wait = Math.max(1, ev.land - now);
-        const zone = ground(tex.zone());
-        const ring = ground(tex.ring());
-        const line = beam(tex.rail(2), true);
+        const zone = ground(own.tex.zone());
+        const ring = ground(own.tex.ring());
+        const line = beam(own.tex.rail(2), true);
         const sky = base.clone().add(new THREE.Vector3(0, 11, 0));
         for (const g of [zone, ring]) g.position.copy(base);
         play(zone, now, wait, (k) => {
@@ -361,15 +378,15 @@ export function technoclanEffects(stage: KsStage): KsEffects {
           fade(line, 0.35 + 0.65 * k);
         });
         later.push({ at: ev.land, run: () => {
-          const col = beam(tex.column(), true);
+          const col = beam(own.tex.column(), true);
           (col.material as THREE.MeshBasicMaterial).blending = THREE.AdditiveBlending;
           play(col, ev.land, secs(0.35), (k) => {
             stretch(col, sky, base, 1.5 * (1 - k * k));
             fade(col, 1 - k * k);
           });
           // Druckwelle bis an den Rand der Fläche, darunter glüht der Boden nach
-          const wave = ground(tex.ring());
-          const glow = ground(tex.glow());
+          const wave = ground(own.tex.ring());
+          const glow = ground(own.tex.glow());
           for (const g of [wave, glow]) g.position.copy(base);
           play(wave, ev.land, secs(0.4), (k) => {
             const r = ev.radius * (0.25 + 0.75 * Math.sqrt(k));
@@ -380,13 +397,13 @@ export function technoclanEffects(stage: KsStage): KsEffects {
             glow.scale.set(ev.radius * 2, ev.radius * 2, 1);
             fade(glow, 1 - k);
           });
-          cloud('smite_cyan', ev.radius / 2.65, world, ev.pos.x, ev.pos.y, ev.land);
-          stage.pfx({ name: 'pboom_cyan', lift: 0, scale: 1.1 }, world, ev.pos.x, ev.pos.y + 0.05, ev.land);
-          spray(at(world, ev.pos, 0.1), 40, 4, [ICE, CYAN, '#8a7a66', '#ffffff'], 0.7, ev.land);
+          cloud('smite_cyan', ev.radius / 2.65, world, ev.pos.x, ev.pos.y, ev.land, own.away);
+          stage.pfx({ name: 'pboom_cyan', lift: 0, scale: 1.1, away: own.away }, world, ev.pos.x, ev.pos.y + 0.05, ev.land);
+          spray(at(world, ev.pos, 0.1), 40, 4, [own.ice, own.cyan, '#8a7a66', '#ffffff'], 0.7, ev.land);
           stage.sound('hit-pboom', world, ev.pos.x, ev.pos.y, true);
           stage.sound('hit-boom', world, ev.pos.x, ev.pos.y, true);
         } });
-      } else if (ev.type === 'deflect') bounce(world, ev.entity, ev.from, now);
+      } else if (ev.type === 'deflect') bounce(world, ev.owner, ev.entity, ev.from, now);
       else if (ev.type === 'rolled' && stage.visible(world, ev.pos.x, ev.pos.y)) {
         // vor dem Koloss, sonst verdeckt er es
         cloud('dust', 0.9, world, ev.pos.x, ev.pos.y + 0.4, now);
@@ -400,11 +417,12 @@ export function technoclanEffects(stage: KsStage): KsEffects {
           stage.sound('hit-thud', world, ev.pos.x, y, true);
         } });
       } else if (ev.type === 'rebuild' && ev.what !== 'start' && stage.visible(world, ev.pos.x, ev.pos.y)) {
+        const own = side(world, ev.owner);
         if (ev.what === 'done') {
-          stage.pfx({ name: 'heal_cyan', lift: 0, scale: 0.7 }, world, ev.pos.x, ev.pos.y + 0.06, now);
+          stage.pfx({ name: 'heal_cyan', lift: 0, scale: 0.7, away: own.away }, world, ev.pos.x, ev.pos.y + 0.06, now);
           stage.sound('hit-zap', world, ev.pos.x, ev.pos.y, true);
         }
-        spray(at(world, ev.pos, 0.5), 16, ev.what === 'done' ? 1.8 : 0.7, [ICE, CYAN], 0.6, now);
+        spray(at(world, ev.pos, 0.5), 16, ev.what === 'done' ? 1.8 : 0.7, [own.ice, own.cyan], 0.6, now);
       }
     },
 
@@ -506,7 +524,8 @@ export function stretchBeam(camera: THREE.Camera, m: THREE.Mesh, a: THREE.Vector
 const DOME = new THREE.SphereGeometry(1, 24, 10, 0, Math.PI, Math.PI * 0.08, Math.PI * 0.42);
 
 /** Energiekuppel: zum Rand hin hell, in der Mitte durchsichtig, darauf die Waben; `lit` = Aufblitzen beim Abpraller. */
-function domeMaterial(map: THREE.Texture): THREE.ShaderMaterial {
+function domeMaterial(map: THREE.Texture, away: boolean): THREE.ShaderMaterial {
+  const [rim, lit] = away ? ['1.0, 0.08, 0.24', '1.0, 0.6, 0.79'] : ['0.08, 0.72, 1.0', '0.6, 1.0, 1.0'];
   return new THREE.ShaderMaterial({
     uniforms: { map: { value: map }, power: { value: 0 }, lit: { value: 0 } },
     transparent: true, depthWrite: false, side: THREE.DoubleSide,
@@ -522,7 +541,7 @@ function domeMaterial(map: THREE.Texture): THREE.ShaderMaterial {
         vec4 t = texture2D(map, vUv);
         float rim = floor(vRim * vRim * 5.0 + 0.5) / 5.0;
         float a = min(1.0, t.a * (0.4 + 0.6 * rim) + 0.5 * rim + lit * (0.25 + 0.5 * t.a)) * power;
-        gl_FragColor = vec4(mix(mix(t.rgb, vec3(0.08, 0.72, 1.0), 0.6 * rim), vec3(0.6, 1.0, 1.0), 0.75 * lit), a);
+        gl_FragColor = vec4(mix(mix(t.rgb, vec3(${rim}), 0.6 * rim), vec3(${lit}), 0.75 * lit), a);
         #include <colorspace_fragment>
       }`,
   });
@@ -600,13 +619,13 @@ function hologram(img: HTMLCanvasElement): HTMLCanvasElement {
   return c;
 }
 
-/** Gemalte Texturen, jede erst beim ersten Gebrauch. */
-function lazyTextures() {
+/** Gemalte Texturen, jede erst beim ersten Gebrauch; `away` = in Auswärtsfarben. */
+function lazyTextures(away: boolean) {
   const cache = new Map<string, THREE.Texture[]>();
   const make = (id: string, w: number, h: number, n: number, paint: Parameters<typeof pixelFrames>[3], repeat = false): THREE.Texture[] => {
     let t = cache.get(id);
     if (!t) {
-      t = pixelFrames(w, h, n, paint).map((c) => pixelTexture(c));
+      t = pixelFrames(w, h, n, paint).map((c) => pixelTexture(away ? awayCanvas(c) : c));
       if (repeat) for (const x of t) x.wrapS = THREE.RepeatWrapping;
       cache.set(id, t);
     }

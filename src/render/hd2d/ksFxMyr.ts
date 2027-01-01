@@ -170,9 +170,9 @@ export function myriadenEffects(stage: KsStage): KsEffects {
         inS: 0.6, outS: 0.1, body: { tint: '#ff8cf4' },
       },
       {
-        // Todeswut: rötlich (das Auge zeichnet update).
+        // Todeswut: nur ein Hauch Rot, die Figuren behalten ihre Farben (das glühende Auge zeichnet update).
         id: 'myrRage', active: (w, e) => e.kind === 'unit' && !e.mine && laneRage(w, e), frames: () => [], fps: 1, where: 'body', width: (v) => v.size,
-        inS: 0.3, outS: 0.6, body: { tint: '#ffb4a4' },
+        inS: 0.3, outS: 0.6, body: { tint: '#ffdcd2' },
       },
       {
         // Sprengetopp rennt los: Lunte über dem Kopf.

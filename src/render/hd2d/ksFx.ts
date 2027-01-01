@@ -4,6 +4,7 @@ import type { SimEvent } from '../../sim/events';
 import type { UnitId } from '../../data/units';
 import type { PlayerId } from '../../sim/types';
 import type { World } from '../../sim/world';
+import { awayCanvas } from './anim';
 import type { PfxUse } from './pfx';
 
 /**
@@ -48,6 +49,8 @@ export interface StateLook {
   lift?: number;
   alpha?: number;
   additive?: boolean;
+  /** Dieser Verband zeigt das Bild in Auswärtsfarben (nur gemalte Bilder). */
+  away?(world: World, e: Entity): boolean;
   /** Ein- und Ausblenden (s). */
   inS: number;
   outS: number;
@@ -62,6 +65,8 @@ export interface KsStage {
   tps(): number;
   squad(id: number): SquadView | undefined;
   height(world: World, x: number, y: number): number;
+  /** Trägt dieser Spieler Auswärtsfarben (Spiegel-Duell, rechte Seite)? */
+  away(world: World, owner: PlayerId): boolean;
   /** Standbilder eines Verbands, der (noch) nicht auf dem Feld steht: Bild, Größe, Flughöhe, Versatz je Figur. Null, solange das Bild lädt. */
   figures(world: World, owner: PlayerId, unit: UnitId, elite: boolean): { tex: THREE.Texture; size: number; fly: number; dx: number; dy: number }[] | null;
   /** PixelFX-Effekt am Boden von (x, y), `h` Kacheln darüber. */
@@ -133,7 +138,7 @@ export class StateLayer {
       let s = this.shown.get(key);
       const on = look.active(world, e);
       if (!s && !on) continue;
-      const tex = this.texturesOf(look);
+      const tex = this.texturesOf(look, !!look.away?.(world, e));
       if (!s) {
         s = { obj: this.make(look), k: 0, seen: 0, phase: (e.id * 0.618) % 1 };
         this.shown.set(key, s);
@@ -205,11 +210,12 @@ export class StateLayer {
     this.shown.delete(key);
   }
 
-  private texturesOf(look: StateLook): THREE.Texture[] {
-    const hit = this.textures.get(look.id);
+  private texturesOf(look: StateLook, away: boolean): THREE.Texture[] {
+    const key = away ? `${look.id}:away` : look.id;
+    const hit = this.textures.get(key);
     if (hit) return hit;
-    const list = look.frames().map((c) => pixelTexture(c));
-    if (list.length > 0) this.textures.set(look.id, list);
+    const list = look.frames().map((c) => pixelTexture(away ? awayCanvas(c as HTMLCanvasElement) : c));
+    if (list.length > 0) this.textures.set(key, list);
     return list;
   }
 

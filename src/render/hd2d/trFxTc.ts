@@ -2,12 +2,13 @@ import * as THREE from 'three';
 import type { Entity } from '../../sim/entity';
 import { loaded, surging } from '../../sim/systems/trTechnoclan';
 import { TRICK, hasTrick, stillSeconds } from '../../sim/systems/tricks';
-import type { Vec2 } from '../../sim/types';
+import type { PlayerId, Vec2 } from '../../sim/types';
 import type { World } from '../../sim/world';
 import { PROTOCOL_COLOR } from '../palette';
 import { pixelFrames, pixelTexture } from './ksFx';
 import type { KsEffects, KsStage, SquadView } from './ksFx';
-import { PixelCloud, beam, drop, fade, ground, low, setMap, stretchBeam } from './ksFxTc';
+import { awayCanvas } from './anim';
+import { PixelCloud, beam, drop, fade, glowOf, ground, low, setMap, stretchBeam } from './ksFxTc';
 import { spriteFor } from './sprites';
 
 /**
@@ -38,7 +39,13 @@ export function technoclanTricks(stage: KsStage): KsEffects {
   const root = new THREE.Group();
   stage.scene.add(root);
   const pixels = new PixelCloud(root);
-  const tex = textures();
+  const tex = textures(false);
+  const awayTex = textures(true);
+  /** Bilder und Lichttöne des Spielers; `tex` direkt für alles ohne Seitenfarbe (Glut, Staub, Plasma, Heilung). */
+  const side = (world: World, owner: PlayerId) => {
+    const away = stage.away(world, owner);
+    return { away, tex: away ? awayTex : tex, ...glowOf(away) };
+  };
   let timed: Timed[] = [];
   let later: { at: number; run(): void }[] = [];
   /** Dauerhafte Bilder (Mündungsglut, Ladung, Sender): Schlüssel → Bild, zuletzt gebraucht. */
@@ -127,19 +134,20 @@ export function technoclanTricks(stage: KsStage): KsEffects {
   const charge = (world: World, e: Entity, v: SquadView, now: number): void => {
     if (!e.weapon?.targetId || !loaded(world, e)) return;
     const spots = muzzles(e, v);
+    const own = side(world, e.owner);
     for (const i of [0, 1]) {
       const p = spots[i];
       if (!p) continue;
-      const k = keep(`load${e.id}-${i}`, now, () => sprite(tex.orb(0), true));
+      const k = keep(`load${e.id}-${i}`, now, () => sprite(own.tex.orb(0), true));
       const grow = Math.min(1, (now - k.since) / secs(0.5));
-      setMap(k.obj, tex.orb(Math.floor(now / secs(0.08)) % 3));
+      setMap(k.obj, own.tex.orb(Math.floor(now / secs(0.08)) % 3));
       k.obj.position.copy(p);
       size(k.obj, 0.2 + 0.35 * grow);
       if (now < k.next) continue;
       k.next = now + secs(0.12);
       const a = Math.random() * Math.PI * 2;
       const off = new THREE.Vector3(Math.cos(a) * 0.4, Math.sin(a) * 0.4, 0);
-      pixels.add(p.clone().add(off), off.multiplyScalar(-3.2), 0, Math.random() < 0.5 ? ICE : CYAN, now, secs(0.3));
+      pixels.add(p.clone().add(off), off.multiplyScalar(-3.2), 0, Math.random() < 0.5 ? own.ice : own.cyan, now, secs(0.3));
     }
   };
 
@@ -176,28 +184,29 @@ export function technoclanTricks(stage: KsStage): KsEffects {
       fade(k.obj, Math.min(1, t * 5, (f.until - now) / world.tps));
       if (now < k.next) continue;
       k.next = now + secs(2.5);
-      ring(tex.sonar(), world, f.pos, f.radius, now, secs(1.6), 0.05);
+      ring(side(world, f.owner).tex.sonar(), world, f.pos, f.radius, now, secs(1.6), 0.05);
     }
   };
 
   // ---------------------------------------------------------------- Ereignisse
 
   /** Fangschuss: greller Strahl vom Schützen, am Ziel ein Blitzkreuz. */
-  const kill = (world: World, from: Vec2, p: Vec2, now: number): void => {
+  const kill = (world: World, owner: PlayerId, from: Vec2, p: Vec2, now: number): void => {
+    const own = side(world, owner);
     const a = at(world, from, 0.5);
     const b = at(world, p, 0.5);
-    const m = beam(tex.lance(), true);
+    const m = beam(own.tex.lance(), true);
     play(m, now, secs(0.3), (k) => {
       stretchBeam(stage.camera, m, a, b, (k < 0.35 ? 7 : 7 * (1 - k)) * PX);
       fade(m, 1 - k * k);
     });
-    const star = sprite(tex.star(), true);
+    const star = sprite(own.tex.star(), true);
     star.position.copy(b).add(new THREE.Vector3(0, 0.1, 0.35));
     play(star, now, secs(0.4), (k) => {
       size(star, k < 0.25 ? 0.8 + k * 2.4 : 1.4 * (1 - 0.5 * k));
       fade(star, 1 - k * k);
     });
-    spray(b, 12, 2.4, [ICE, '#ffffff', CYAN], 0.5, now);
+    spray(b, 12, 2.4, [own.ice, '#ffffff', own.cyan], 0.5, now);
     stage.sound('hit-zap', world, p.x, p.y, true);
   };
 
@@ -285,6 +294,7 @@ export function technoclanTricks(stage: KsStage): KsEffects {
   const calm = (world: World, e: Entity): boolean => e.defId === 'sniper' && hasTrick(world, e.owner, 'calmHand') && stillSeconds(world, e) >= TRICK.calmHand.still && calmSince(world, e) <= world.tick;
   /** Die Reichweite steigt im Sekundentakt (refreshTech). */
   const calmSince = (world: World, e: Entity): number => Math.ceil((e.trk!.still + TRICK.calmHand.still * world.tps) / world.tps) * world.tps;
+  const visitor = (world: World, e: Entity): boolean => stage.away(world, e.owner);
   const marked = (world: World, e: Entity): boolean => !!e.mark && world.tick < e.mark.until;
   const recent = (map: Map<number, number>, e: Entity, world: World, s: number): boolean => {
     const t = map.get(e.id);
@@ -297,9 +307,9 @@ export function technoclanTricks(stage: KsStage): KsEffects {
       { id: 'tc-mark', active: marked, frames: paintMark, fps: 10, where: 'ground', width: (v) => v.size * 1.5 + v.spread, inS: 0.2, outS: 0.3 },
       { id: 'tc-mark-head', active: marked, frames: paintArrow, fps: 10, where: 'body', width: () => 0.66, lift: HEAD, inS: 0.15, outS: 0.2 },
       // Ruhige Hand: Winkel rasten um den Schützen ein und bleiben, über ihm steht ein Visier; ein Lichtpunkt sinkt hinein
-      { id: 'tc-calm', active: calm, frames: paintBrackets, fps: 14, from: calmSince, where: 'ground', width: (v) => v.size * 1.5 + v.spread, inS: 0.1, outS: 0.25 },
-      { id: 'tc-calm-head', active: calm, frames: paintScope, fps: 14, from: calmSince, where: 'body', width: () => 0.66, lift: HEAD, inS: 0.1, outS: 0.2 },
-      { id: 'tc-calm-light', active: (w, e) => calm(w, e) && w.tick - calmSince(w, e) < 0.8 * w.tps, frames: paintSettle, fps: 15, from: (w, e) => (e.trk ? calmSince(w, e) : 0), where: 'body', width: (v) => v.size * 0.7, additive: true, inS: 0.02, outS: 0.1 },
+      { id: 'tc-calm', active: calm, away: visitor, frames: paintBrackets, fps: 14, from: calmSince, where: 'ground', width: (v) => v.size * 1.5 + v.spread, inS: 0.1, outS: 0.25 },
+      { id: 'tc-calm-head', active: calm, away: visitor, frames: paintScope, fps: 14, from: calmSince, where: 'body', width: () => 0.66, lift: HEAD, inS: 0.1, outS: 0.2 },
+      { id: 'tc-calm-light', active: (w, e) => calm(w, e) && w.tick - calmSince(w, e) < 0.8 * w.tps, away: visitor, frames: paintSettle, fps: 15, from: (w, e) => (e.trk ? calmSince(w, e) : 0), where: 'body', width: (v) => v.size * 0.7, additive: true, inS: 0.02, outS: 0.1 },
       { id: 'tc-haze', active: (w, e) => e.haze !== undefined && w.tick < e.haze, frames: paintHaze, fps: 9, where: 'body', width: (v) => Math.max(1.9, v.size * 1.35) + v.spread, foot: 0.1, alpha: 0.95, inS: 0.3, outS: 0.6, body: { tint: '#b3adbd' } },
       { id: 'tc-healed', active: (w, e) => recent(healed, e, w, 0.8), frames: paintHealed, fps: 14, from: (_, e) => healed.get(e.id), where: 'body', width: (v) => v.size * 0.8 + v.spread * 0.5, foot: -0.1, inS: 0.02, outS: 0.1, body: { tint: '#c9ffe9' } },
       { id: 'tc-stomp', active: (w, e) => recent(stomped, e, w, 0.15), frames: () => [], fps: 1, where: 'body', width: () => 1, inS: 0.04, outS: 0.3, body: { flat: 0.35 } },
@@ -311,15 +321,16 @@ export function technoclanTricks(stage: KsStage): KsEffects {
       shot.obj.scale.multiplyScalar(2.2);
       const a = shot.from.clone();
       const b = shot.to.clone();
-      const m = beam(tex.trail(), true);
+      const own = side(world, ev.owner);
+      const m = beam(own.tex.trail(), true);
       play(m, shot.spawn, shot.land - shot.spawn + 3, (k) => {
         stretchBeam(stage.camera, m, a, a.clone().lerp(b, Math.min(1, k * 1.5)), 12 * PX);
         fade(m, k < 0.6 ? 0.9 : (1 - k) * 2.2);
       });
       later.push({ at: shot.land, run: () => {
-        stage.pfx({ name: 'pboom_cyan', lift: 0, scale: 0.95 }, world, ev.to.x, ev.to.y + 0.1, shot.land);
-        ring(tex.ring(CYAN), world, ev.to, 1.1, shot.land, secs(0.35), 0.2);
-        spray(b, 22, 3.2, ['#ffffff', ICE, CYAN], 0.6, shot.land);
+        stage.pfx({ name: 'pboom_cyan', lift: 0, scale: 0.95, away: own.away }, world, ev.to.x, ev.to.y + 0.1, shot.land);
+        ring(tex.ring(own.cyan), world, ev.to, 1.1, shot.land, secs(0.35), 0.2);
+        spray(b, 22, 3.2, ['#ffffff', own.ice, own.cyan], 0.6, shot.land);
         stage.sound('hit-pboom', world, ev.to.x, ev.to.y, true);
       } });
     },
@@ -333,7 +344,7 @@ export function technoclanTricks(stage: KsStage): KsEffects {
       if (ev.what === 'kill') {
         // Nur wer wirklich gefallen ist (ein Schild kann den Fangschuss abfangen), je Verband einmal
         if (world.get(ev.entity!)?.alive || world.events.some((o) => o.type === 'tcTrick' && o.what === 'kill' && o.entity === ev.entity && o.seq < ev.seq)) return;
-        kill(world, ev.to!, ev.pos, now);
+        kill(world, ev.owner, ev.to!, ev.pos, now);
       } else if (ev.what === 'arc') {
         if (stage.visible(world, ev.to!.x, ev.to!.y)) arc(chest(world, ev.ids![0], ev.pos), chest(world, ev.ids![1], ev.to!), now);
       } else if (ev.what === 'echo') echo(world, ev.pos, ev.until!, now);
@@ -517,12 +528,12 @@ const paintHealed = (): HTMLCanvasElement[] => pixelFrames(40, 48, 11, (px, i) =
 });
 
 /** Gemalte Texturen, jede erst beim ersten Gebrauch. */
-function textures() {
+function textures(away: boolean) {
   const cache = new Map<string, THREE.Texture[]>();
   const make = (id: string, w: number, h: number, n: number, paint: Parameters<typeof pixelFrames>[3], repeat = false): THREE.Texture[] => {
     let t = cache.get(id);
     if (!t) {
-      t = pixelFrames(w, h, n, paint).map((c) => pixelTexture(c));
+      t = pixelFrames(w, h, n, paint).map((c) => pixelTexture(away ? awayCanvas(c) : c));
       if (repeat) for (const x of t) x.wrapS = THREE.RepeatWrapping;
       cache.set(id, t);
     }

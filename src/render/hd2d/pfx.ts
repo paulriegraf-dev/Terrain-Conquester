@@ -54,6 +54,8 @@ export interface PfxUse {
   name: PfxName;
   lift: number;
   scale?: number;
+  /** In Auswärtsfarben (Spiegel-Duell, rechte Seite). */
+  away?: boolean;
 }
 
 /**

@@ -27,7 +27,7 @@ import { gearLevel } from '../../sim/systems/factory';
 import { ELITE_FX, eliteFxCanvas } from './eliteFx';
 import { abseits, bayer, noise2, paintPatches, umlandHeight, type Field } from './umland';
 import { BUILDING_FX, FX_COLOR, FX_PARTS, fxCanvas, type BuildingFx } from './buildingFx';
-import { AWAY_HUE, MIRROR_COLORS, attackTime, facing, mirroredTexture, projectileShown, returnTimeline } from './anim';
+import { MIRROR_COLORS, attackTime, awayCanvas, awayColors, facing, mirroredTexture, projectileShown, returnTimeline } from './anim';
 import type { ZoomLevel } from './anim';
 import { PROJECTILES, UNIT_SPRITES, figureGlobal, spriteFor } from './sprites';
 import type { UnitSprite } from './sprites';
@@ -36,6 +36,7 @@ import { FACTION_SPARK, PFX, SHOT_PFX, type PfxName, type PfxUse } from './pfx';
 import { projectileTexture } from './textures';
 import { LaneWeather } from './weather';
 import { StateLayer } from './ksFx';
+import { pixelTexture } from './ksFx';
 import type { KsEffects, KsStage, SquadView } from './ksFx';
 import { technoclanEffects } from './ksFxTc';
 import { technoclanTricks } from './trFxTc';
@@ -145,7 +146,12 @@ interface Fx {
   /** PixelFX: Bilder des Sheets, Bilder je Tick. Ohne = aufblitzender Kreis. */
   frames?: THREE.Texture[];
   rate?: number;
+  /** In Auswärtsfarben zeigen. */
+  away?: boolean;
 }
+
+/** Unterkante der oberen Leiste (CSS-Pixel). */
+const TOP_BAR = 92;
 
 export class Hd2dRenderer {
   private readonly gl: THREE.WebGLRenderer;
@@ -229,6 +235,7 @@ export class Hd2dRenderer {
       tps: () => this.tps,
       squad: (id) => this.squads.get(id)?.view,
       height: (world, x, y) => this.heightAt(world, x, y),
+      away: (world, owner) => this.wearsAway(world, owner),
       figures: (world, owner, unit, elite) => this.stillFigures(world, owner, unit, elite),
       pfx: (use, world, x, y, now, h = 0, flip = false) => void this.playPfx(use, new THREE.Vector3(x, this.heightAt(world, x, y) + h, y), flip, now),
       sound: (kind, world, x, y, heavy = false) => this.emitSound(kind as SoundKind, new THREE.Vector3(x, this.heightAt(world, x, y), y), heavy),
@@ -670,7 +677,7 @@ export class Hd2dRenderer {
     g.imageSmoothingEnabled = false;
     g.drawImage(img, sx, sy, size, size, 0, 0, size, size);
     if (lift) liftContrast(g, size);
-    if (away) awayColors(g, size);
+    if (away) awayColors(g, size, size);
     const t = new THREE.CanvasTexture(c);
     t.magFilter = THREE.NearestFilter;
     t.minFilter = THREE.NearestFilter;
@@ -856,6 +863,7 @@ export class Hd2dRenderer {
   private umland: THREE.Group | null = null;
   private readonly wholeTexCache = new Map<string, THREE.Texture>();
   private readonly mirrorCache = new WeakMap<THREE.Texture, THREE.Texture>();
+  private readonly awayCache = new WeakMap<THREE.Texture, THREE.Texture>();
 
   /** Gespiegelte Textur (s. anim.ts mirroredTexture): Sprites spiegeln nur über die Textur, nie über negatives scale.x. */
   private mirrored(tex: THREE.Texture): THREE.Texture {
@@ -1392,7 +1400,7 @@ export class Hd2dRenderer {
     }
     const idx = BUILDING_INDEX[key];
     if (idx === undefined) return null;
-    const away = world.players[0].faction.id === world.players[1].faction.id && this.startsRight(world, e.owner);
+    const away = this.wearsAway(world, e.owner);
     // Zellen 96 px (16.11.: Hain, Steinbruch, Wiesenhof, Schwerwerk nach oben/seitlich ergänzt; Bild unten bündig, 8 px Rand je Seite).
     const tex = this.frame(BUILDINGS_SHEET, idx * 96, 0, 96, false, away);
     if (!tex) return null;
@@ -1541,6 +1549,11 @@ export class Hd2dRenderer {
   private startsRight(world: World, owner: number): boolean {
     const hq = world.hq(owner as 0 | 1);
     return hq ? hq.pos.x > world.map.width / 2 : owner === 1;
+  }
+
+  /** Spiegel-Duell: die rechte Seite trägt Auswärtsfarben (s. anim.ts AWAY_HUE). */
+  private wearsAway(world: World, owner: number): boolean {
+    return world.players[0].faction.id === world.players[1].faction.id && this.startsRight(world, owner);
   }
 
   private drawUnits(world: World, alpha: number, now: number, visibleTo: (e: Entity) => boolean, view: ViewState): void {
@@ -2323,7 +2336,9 @@ export class Hd2dRenderer {
     }
     obj.visible = false;
     this.scene.add(obj);
-    this.shots.push({ obj, from, to, spawn, land, arc: look.arc ? (0.5 + from.distanceTo(to) * 0.06) * look.arc : 0, beam: !!look.beam, heavy: !!look.heavy || ev.heavy, color, impact, flip, muzzle: fxDef?.muzzle ?? null, snd: unit ?? '', fac: faction });
+    // Technoclan-Funken tragen wie das Geschoss die Farbe der Seite, Feuer und Erde nicht.
+    const dress = (u: PfxUse | null | undefined): PfxUse | null => (u && mirror && right && faction === 'technoclan' && u.name.endsWith('_cyan') ? { ...u, away: true } : u ?? null);
+    this.shots.push({ obj, from, to, spawn, land, arc: look.arc ? (0.5 + from.distanceTo(to) * 0.06) * look.arc : 0, beam: !!look.beam, heavy: !!look.heavy || ev.heavy, color, impact: dress(impact), flip, muzzle: dress(fxDef?.muzzle), snd: unit ?? '', fac: faction });
     for (const k of this.ksEffects) k.shot?.(world, ev, this.shots[this.shots.length - 1]!);
   }
 
@@ -2415,6 +2430,18 @@ export class Hd2dRenderer {
     }
   }
 
+  /** Effektbild in Auswärtsfarben; je Bild erst beim ersten Zeigen umgefärbt, damit nichts ruckelt. */
+  private awayed(t: THREE.Texture): THREE.Texture {
+    let a = this.awayCache.get(t);
+    if (!a) {
+      a = pixelTexture(awayCanvas(t.image as HTMLCanvasElement));
+      a.repeat.copy(t.repeat);
+      a.offset.copy(t.offset);
+      this.awayCache.set(t, a);
+    }
+    return a;
+  }
+
   /** PixelFX-Effekt abspielen (wie `pfxPlay` im Mock-up): Bezugspunkt `pos`, `lift` Effekt-Pixel über dem Fußpunkt. */
   private playPfx(use: PfxUse, pos: THREE.Vector3, flip: boolean, now: number): boolean {
     const d = PFX[use.name];
@@ -2422,7 +2449,7 @@ export class Hd2dRenderer {
     if (!frames) return false;
     // Spiegeln über die Texturen (s. mirrored()); der Bezugspunkt wandert dabei mit auf die andere Seite.
     const shown = flip ? frames.map((f) => this.mirrored(f)) : frames;
-    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: shown[0], transparent: true, depthWrite: false }));
+    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: use.away ? this.awayed(shown[0]!) : shown[0], transparent: true, depthWrite: false }));
     const k = use.scale ?? 1;
     s.center.set(flip ? 1 - d.px / d.fw : d.px / d.fw, 1 - d.py / d.fh);
     s.scale.set((d.fw / 32) * k, (d.fh / 32) * k, 1);
@@ -2431,7 +2458,7 @@ export class Hd2dRenderer {
     s.renderOrder = 9;
     this.scene.add(s);
     const rate = d.fps / this.tps;
-    this.fx.push({ obj: s, start: now, life: d.n / rate, grow: 0, frames: shown, rate });
+    this.fx.push({ obj: s, start: now, life: d.n / rate, grow: 0, frames: shown, rate, away: use.away });
     return true;
   }
 
@@ -2457,8 +2484,9 @@ export class Hd2dRenderer {
       }
       if (f.frames) {
         const i = Math.min(f.frames.length - 1, Math.floor((now - f.start) * (f.rate ?? 1)));
-        if (f.obj.material.map !== f.frames[i]) {
-          f.obj.material.map = f.frames[i]!;
+        const t = f.away ? this.awayed(f.frames[i]!) : f.frames[i]!;
+        if (f.obj.material.map !== t) {
+          f.obj.material.map = t;
           f.obj.material.needsUpdate = true;
         }
         continue;
@@ -2467,6 +2495,25 @@ export class Hd2dRenderer {
       f.obj.scale.set(sc, sc, 1);
       f.obj.material.opacity = 1 - a;
     }
+  }
+
+  /** Flughöhe einer springenden Figur, gedeckelt: ihr Kopf bleibt unter der oberen Leiste, ihre Füße über dem Boden. */
+  private underBar(s: THREE.Sprite): number {
+    const top = 1 - (2 * TOP_BAR) / Math.max(1, this.height);
+    const hidden = (y: number): boolean => {
+      const head = new THREE.Vector3(s.position.x, y, s.position.z).applyMatrix4(this.camera.matrixWorldInverse);
+      head.y += (1 - s.center.y) * s.scale.y;
+      return head.applyMatrix4(this.camera.projectionMatrix).y > top;
+    };
+    let hi = s.position.y;
+    if (!hidden(hi)) return hi;
+    let lo = 0.1;
+    for (let i = 0; i < 10; i++) {
+      const mid = (lo + hi) / 2;
+      if (hidden(mid)) hi = mid;
+      else lo = mid;
+    }
+    return lo;
   }
 
   /** Würfe der Myriaden, Sprengladungen, Sprünge: Flugobjekt im Bogen von Start bis Landung. */
@@ -2491,6 +2538,7 @@ export class Hd2dRenderer {
       const k = Math.max(0, Math.min(1, (now - f.start) / Math.max(1, f.land - f.start)));
       const d = Math.hypot(f.to.x - f.from.x, f.to.y - f.from.y);
       s.position.set(f.from.x + (f.to.x - f.from.x) * k, 0.4 + 4 * (1 + d * 0.08) * k * (1 - k), f.from.y + (f.to.y - f.from.y) * k);
+      if (f.leap) s.position.y = this.underBar(s);
       if (f.leap && spr) s.material.map = this.frame(UNIT_SHEETS[spr.sheet]!, Math.min(spr.frames.attack - 1, Math.floor(k * spr.frames.attack)) * spr.cell, 2 * spr.cell, spr.cell) ?? s.material.map;
     }
     for (const [f, s] of this.flights) {
@@ -2747,29 +2795,6 @@ function liftContrast(g: CanvasRenderingContext2D, size: number): void {
       const s2 = l + (v - l) * sat;
       d[i + c] = Math.max(0, Math.min(255, s2 * k + 10));
     }
-  }
-  g.putImageData(im, 0, 0);
-}
-
-/** Auswärtsfarben (Spiegel-Duell): farbige Bildpunkte im Farbton drehen, Grau, Umriss und Helligkeit bleiben. */
-function awayColors(g: CanvasRenderingContext2D, size: number): void {
-  const im = g.getImageData(0, 0, size, size);
-  const d = im.data;
-  for (let i = 0; i < d.length; i += 4) {
-    if (d[i + 3]! === 0) continue;
-    const r = d[i]! / 255, gr = d[i + 1]! / 255, b = d[i + 2]! / 255;
-    const mx = Math.max(r, gr, b), mn = Math.min(r, gr, b);
-    if (mx === 0 || (mx - mn) / mx < 0.22) continue;
-    const c = mx - mn;
-    let h = mx === r ? ((gr - b) / c) % 6 : mx === gr ? (b - r) / c + 2 : (r - gr) / c + 4;
-    h = (((h / 6 + AWAY_HUE) % 1) + 1) % 1;
-    const k = (n: number): number => {
-      const x = (n + h * 6) % 6;
-      return mx - c * Math.max(0, Math.min(1, Math.min(x, 4 - x)));
-    };
-    d[i] = Math.round(k(5) * 255);
-    d[i + 1] = Math.round(k(3) * 255);
-    d[i + 2] = Math.round(k(1) * 255);
   }
   g.putImageData(im, 0, 0);
 }

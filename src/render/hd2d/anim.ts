@@ -130,3 +130,37 @@ export function facing(startsRight: boolean, opts: { targetDx?: number; moveDx?:
  */
 export const AWAY_HUE = 0.42;
 export const MIRROR_COLORS = { technoclan: '#ff7f9d', myriaden: '#87ff6a', terraformer: '#917ae3' } as const;
+
+/** Auswärtsfarben (Spiegel-Duell): farbige Bildpunkte im Farbton drehen, Grau, Umriss und Helligkeit bleiben; `from` = Sättigung, ab der ein Punkt farbig ist. */
+export function awayColors(g: CanvasRenderingContext2D, w: number, h: number, from = 0.22): void {
+  const im = g.getImageData(0, 0, w, h);
+  const d = im.data;
+  for (let i = 0; i < d.length; i += 4) {
+    if (d[i + 3]! === 0) continue;
+    const r = d[i]! / 255, gr = d[i + 1]! / 255, b = d[i + 2]! / 255;
+    const mx = Math.max(r, gr, b), mn = Math.min(r, gr, b);
+    if (mx === 0 || (mx - mn) / mx < from) continue;
+    const c = mx - mn;
+    let hue = mx === r ? ((gr - b) / c) % 6 : mx === gr ? (b - r) / c + 2 : (r - gr) / c + 4;
+    hue = (((hue / 6 + AWAY_HUE) % 1) + 1) % 1;
+    const k = (n: number): number => {
+      const x = (n + hue * 6) % 6;
+      return mx - c * Math.max(0, Math.min(1, Math.min(x, 4 - x)));
+    };
+    d[i] = Math.round(k(5) * 255);
+    d[i + 1] = Math.round(k(3) * 255);
+    d[i + 2] = Math.round(k(1) * 255);
+  }
+  g.putImageData(im, 0, 0);
+}
+
+/** Effektbild in Auswärtsfarben, auch die blassen Lichttöne. */
+export function awayCanvas(src: HTMLCanvasElement): HTMLCanvasElement {
+  const c = document.createElement('canvas');
+  c.width = src.width;
+  c.height = src.height;
+  const g = c.getContext('2d')!;
+  g.drawImage(src, 0, 0);
+  awayColors(g, c.width, c.height, 0.04);
+  return c;
+}
