@@ -444,3 +444,21 @@ body.ui-c.start-mode .pl { display: none; }
 .sb-col small { grid-column: 1 / -1; font-size: 13px; color: #b3aecb; }
 body.sandbox-mode #title-screen:not([hidden]) ~ * .sb { display: none; }
 body.sandbox-mode.ui-c .pl-top { display: none; }
+
+/* Schlusssteine: alle Steine der Fraktion als Kacheln; HQ: Bild und Leben */
+.pl-x:empty { display: none; }
+.pl-ks { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 8px; margin-bottom: 10px; }
+.pl-kd { display: grid; grid-template-columns: 44px 1fr; gap: 1px 9px; align-items: center; padding: 6px 9px; background: color-mix(in srgb, var(--pn) 70%, transparent); box-shadow: inset 0 -3px 0 var(--hi); }
+.pl-kd.on { box-shadow: inset 0 -3px 0 var(--gold); }
+.pl-kd i { grid-row: 1 / 3; width: 44px; height: 44px; background: center/cover no-repeat; image-rendering: pixelated; filter: grayscale(0.8) brightness(0.8); }
+.pl-kd.on i { filter: none; }
+.pl-kd b { font: 700 17px/1.1 var(--ui); }
+.pl-kd.on b { color: var(--gold); }
+.pl-kd small { font: 600 13px/1 var(--ui); color: var(--mut); }
+.pl-kd span { grid-column: 1 / -1; font: 600 14px/1.25 var(--ui); color: var(--mut); }
+.pl-hqc { display: grid; grid-template-columns: 200px 1fr; gap: 20px; align-items: center; height: 100%; }
+.pl-hqc i { width: 200px; height: 200px; background-repeat: no-repeat; background-size: 2800px 200px; image-rendering: pixelated; }
+.pl-hqc b { font: 700 30px/1 var(--ui); font-variant-numeric: tabular-nums; }
+.pl-hqc u { display: block; height: 18px; margin: 10px 0 14px; max-width: 520px; background: linear-gradient(90deg, var(--good) var(--w, 0%), var(--btn) 0); box-shadow: 0 0 0 3px var(--dark); text-decoration: none; }
+.pl-hqc p { margin: 0; font: 600 17px/1.35 var(--ui); color: var(--mut); max-width: 560px; }
+.pl-fw.fab .pl-x { display: none; }

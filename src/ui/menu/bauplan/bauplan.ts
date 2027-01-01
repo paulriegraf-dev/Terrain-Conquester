@@ -68,6 +68,7 @@ export function createBauplan(root: HTMLElement, hooks: MenuHooks): Bauplan {
         exportMatches: () => hooks.exportMatches(),
         tutorial: () => hooks.tutorial(),
         sandbox: () => hooks.sandbox(),
+        interact: () => hooks.interact(),
         click: () => {
           hooks.interact();
           hooks.click?.();

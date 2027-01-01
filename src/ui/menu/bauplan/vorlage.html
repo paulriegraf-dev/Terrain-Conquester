@@ -1982,7 +1982,8 @@ loadLineAtlas();
 loadBanners();
 (document.fonts ? Promise.all([document.fonts.load(`500 11px ${NOTE}`), document.fonts.load(`700 15px ${UIF}`), document.fonts.load(`600 15px ${UIF}`)]) : Promise.resolve()).then(() => { bufSheet = [-1, -1]; dirty = true; drawPlanMap(); drawCutCv(); LX.figT = 0; }, () => {});
 requestAnimationFrame(frame);
-document.addEventListener('pointerdown', (ev) => { const b = ev.target.closest?.('button'); if (b && !b.disabled) TC.hooks.click(); }, true);
+document.addEventListener('pointerdown', (ev) => { const b = ev.target.closest?.('button'); if (b && !b.disabled) TC.hooks.click(); else TC.hooks.interact(); }, true);
+document.addEventListener('keydown', () => TC.hooks.interact(), true);
 /* Was das Spiel steuert: Titelbild, Hauptmenü (mit Reiter), Fraktionswahl (mit Vorbelegung), Stand der Einstellungen. */
 TC.api = {
   title() { go('title'); },

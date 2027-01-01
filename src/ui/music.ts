@@ -84,13 +84,16 @@ export class Music {
     } catch {
       /* ohne Speicher: Musik an */
     }
-    const unlock = (): void => {
-      if (this.unlocked) return;
-      this.unlocked = true;
-      this.apply();
-    };
+    const unlock = (): void => this.unlock();
     doc.addEventListener('pointerdown', unlock, { once: false });
     doc.addEventListener('keydown', unlock, { once: false });
+  }
+
+  /** Erste Eingabe des Spielers: ab jetzt darf der Browser Ton abspielen. Auch vom Bauplan-Menü aus (eigener Rahmen). */
+  unlock(): void {
+    if (this.unlocked) return;
+    this.unlocked = true;
+    this.apply();
   }
 
   play(track: Track): void {

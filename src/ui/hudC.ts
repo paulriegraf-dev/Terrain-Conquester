@@ -27,6 +27,8 @@ import type { ViewState } from './view';
 import { zoneAt } from '../sim/map';
 import { energyCap, incomePerSecond } from '../sim/systems/economy';
 import { centerHolder, mapCenter } from '../sim/systems/keystone';
+import { KEYSTONE_OF } from '../data/keystones';
+import { UNITS } from '../data/units';
 import type { PlayerId, Route } from '../sim/types';
 import { ROUTES, ROUTE_NAMES } from '../sim/types';
 import { STANCES, STANCE_NAMES, type Stance, type World } from '../sim/world';
@@ -635,10 +637,13 @@ export class HudC {
   private updateWindow(world: World, view: ViewState, fab: Entity | null, me: PlayerId): void {
     const doc = this.d.doc;
     const pop = doc.body.dataset.pop as Pop | undefined;
-    const kind: 'pop' | 'fab' | '' = pop && pop !== 'front' ? 'pop' : fab ? 'fab' : '';
+    const selE = view.selected?.kind === 'entity' ? world.get(view.selected.id) : undefined;
+    const hq = selE?.alive && selE.kind === 'hq' && selE.owner === me ? selE : null;
+    const kind: 'pop' | 'fab' | 'hq' | '' = pop && pop !== 'front' ? 'pop' : fab ? 'fab' : hq ? 'hq' : '';
+    this.fillExtra(world, me, kind === 'pop' && pop === 'keystones', hq);
     const fw = this.el.fw;
     fw.hidden = !kind;
-    this.el.info.hidden = !view.selected || !!fab;
+    this.el.info.hidden = !view.selected || !!fab || !!hq;
     if (kind) doc.body.dataset.win = kind;
     else delete doc.body.dataset.win;
     if (!kind || !this.fKey) {
@@ -659,6 +664,9 @@ export class HudC {
         : pop === 'scout' ? (doc.getElementById('scout-meta')?.textContent ?? '')
         : pop === 'keystones' ? (g.credits > 0 ? 'Fenster offen – Taste K wählt' : `nächstes Fenster ${clock(g.next / world.tps)}, bei gehaltener Mitte früher`)
         : '';
+    } else if (kind === 'hq') {
+      title = 'Hauptquartier';
+      note = 'Fällt es, ist die Partie verloren';
     } else if (fab) {
       const pr = fab.producer!;
       const fb = world.players[fab.owner].faction.buildings[fab.defId as BuildingId]!;
@@ -682,6 +690,39 @@ export class HudC {
     this.el.sgTitle.textContent = title;
     this.el.sgLevel.innerHTML = level;
     this.el.sgNote.textContent = note;
+  }
+
+  private extraSig = '';
+  /** Eigene Inhalte im Fenster: alle Schlusssteine der Fraktion als Kacheln, und das HQ mit Lebensbalken. */
+  private fillExtra(world: World, me: PlayerId, keys: boolean, hq: Entity | null): void {
+    let box = this.el.body.querySelector<HTMLElement>('.pl-x');
+    if (!box) {
+      box = this.d.doc.createElement('div');
+      box.className = 'pl-x';
+      this.el.body.prepend(box);
+    }
+    let html = '';
+    const p = world.players[me];
+    if (keys) {
+      const seen = new Set<string>();
+      html = `<div class="pl-ks">${p.faction.upgrades.filter((u) => u.keystone).map((u) => {
+        const def = KEYSTONE_OF[u.unit];
+        if (!def || seen.has(def.name)) return '';
+        seen.add(def.name);
+        const on = p.research.includes(u.id);
+        const file = PORTRAIT_FILES[def.unit];
+        return `<div class="pl-kd${on ? ' on' : ''}" title="${esc(def.rule)}"><i${file ? ` style="background-image:url(${file})"` : ''}></i><b>${esc(def.name)}</b><small>${esc(UNITS[def.unit]?.name ?? '')}${on ? ' · gesetzt' : ''}</small><span>${esc(def.rule)}</span></div>`;
+      }).join('')}</div>`;
+    } else if (hq) {
+      const idx = BUILDING_INDEX[`hq:${p.faction.id}`] ?? 0;
+      const share = Math.max(0, hq.hp) / Math.max(1, hq.maxHp);
+      html = `<div class="pl-hqc"><i style="background-image:url(${BUILDINGS_SHEET});background-position:${(idx / 13) * 100}% 0"></i><div><b>${Math.ceil(Math.max(0, hq.hp)).toLocaleString('de-DE')} / ${hq.maxHp.toLocaleString('de-DE')}</b><u style="--w:${(share * 100).toFixed(1)}%"></u>` +
+        `<p>Wehrt sich nicht selbst – halte Truppen in der Nähe. Die Befehle des HQ stehen unten im Pult.</p></div></div>`;
+    }
+    if (html !== this.extraSig) {
+      this.extraSig = html;
+      box.innerHTML = html;
+    }
   }
 
   /** Schlitz: je Lane die Haltung (mit Umstellung), bei den Terra-Formern der Boden mit Balken bis zum Lane-Bonus. */

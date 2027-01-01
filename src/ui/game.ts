@@ -314,7 +314,7 @@ export class Game {
       // Womit läuft die Partie? (Prüfung der Fraktionswahl)
       setup: () => ({ map: this.session.mapId, level: this.session.level, factions: this.session.factions, human: this.session.human, stations: this.session.stations, overtime: this.session.overtime, paused: this.paused || this.menuOpen }),
       // Das Spiel selbst, für automatische Prüfungen im Browser.
-      game: this };
+      game: this, music: this.music };
     requestAnimationFrame(this.frame);
   }
 
@@ -390,6 +390,7 @@ export class Game {
         restart: (st) => this.startSandbox(st),
         world: () => this.session.world,
         focus: (x, y) => {
+          this.hudC?.setLevel('mid');
           if (this.renderer instanceof Hd2dRenderer) this.renderer.focus(x, y);
         },
       }, setup);
@@ -1213,7 +1214,7 @@ export class Game {
       exportMatches: () => this.onAction('export-matches', {}),
       tutorial: () => this.startTutorial(),
       sandbox: () => this.startSandbox(),
-      interact: () => {},
+      interact: () => this.music.unlock(),
       click: () => this.music.click(),
       version: () => `Version ${gameVersion()}`,
     });
