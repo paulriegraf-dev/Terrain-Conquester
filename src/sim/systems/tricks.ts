@@ -5,41 +5,63 @@ import { sq } from '../math';
  *
  * Grundsatz: Kampfwerte sind Zahlen (Ausrüstung), Verhalten ist eine Regel der Fabrik, Spezialisierung ein kleiner
  * sichtbarer Kniff, Schlussstein ein großer Kniff. Die Systeme fragen `hasTrick` bzw. `hasKeystone` an ihrer Stelle;
- * was zeitgesteuert läuft, steht hier in `updateTricks` (einmal je Tick, die meisten Teile einmal je Sekunde).
+ * was zeitgesteuert läuft, startet hier in `updateTricks` (einmal je Tick). Regeln je Fraktion: trTechnoclan, trMyriaden, trTerraformer.
  */
 import type { FactionDef, TrickId } from '../../data/factions';
-import { TERRAIN_INDEX } from '../../data/terrain';
 import { UNITS } from '../../data/units';
 import type { UnitId } from '../../data/units';
 import { MOVE_PROFILES } from '../../data/movement';
 import type { Entity } from '../entity';
 import type { PlayerId, Vec2 } from '../types';
 import type { World } from '../world';
-import { applyHits, aliveModels } from './combat';
-import { defenseOf, woundsPerShot } from './hitmath';
-import { deflects, markRebuild } from './ksTechnoclan';
+import { markRebuild } from './ksTechnoclan';
+import { scavenge } from './trMyriaden';
+import { shatter, terraDamageTaken, updateTerraTricks } from './trTerraformer';
+import { surging, updateTechnoclanTricks } from './trTechnoclan';
 import { buildingUpgradeLevel } from './factory';
 import type { BuildingId } from '../../data/buildings';
 
 /** Zahlen der Kniffe (bewusst an einer Stelle, wie rules.keystone). */
 export const TRICK = {
   calmHand: { still: 3, range: 1 },
-  plasmaBurn: { seconds: 1, factor: 0.7 },
-  callOut: { radius: 4, below: 0.3, every: 15 },
-  spotter: { seconds: 3 },
+  killShot: { below: 0.2 },
+  arc: { share: 1 / 3, reach: 2.5 },
+  smoke: { seconds: 2, worse: 1 },
+  healWave: { every: 8, radius: 4, heal: 24 },
+  rescueShield: { below: 0.3, radius: 4, points: 40, seconds: 6, every: 10 },
+  spotter: { seconds: 3, elite: 5 },
+  lastSignal: { radius: 5, seconds: 15 },
+  secondStrike: { delay: 1.5, share: 1 / 3, radius: 1 },
+  flare: { radius: 3, seconds: 4 },
   warmup: { perSecond: 0.1, max: 0.4 },
-  ram: { wallBreak: 2 },
-  lastBite: { combatSeconds: 3, factor: 2 },
-  dash: { reach: 3, speed: 1.6 },
-  scent: { seconds: 5 },
+  followUp: { seconds: 3, speed: 1.35 },
+  fullCharge: { pause: 3, factor: 2 },
+  stomp: { every: 6, radius: 1.8, damage: 18 },
+  // Myriaden (Regeln: trMyriaden.ts)
+  rest: { calm: 5 },
+  overclock: { fireRate: 1.25, max: 1.6, aging: 2, combat: 2 },
+  scavenge: { radius: 3, seconds: 15 },
+  scent: { seconds: 8 },
+  wideCircle: { radius: 5 },
+  dash: { reach: 4, speed: 1.8 },
+  volley: { spread: 0.3 },
   acid: { seconds: 3, radius: 1 },
+  closeGuard: { radius: 3 },
   longThrow: { range: 2, impactRadius: 1.2, impactDamage: 12 },
-  rollShield: { damageTaken: 0.8 },
-  meadowWay: { speed: 1.2 },
-  resinBark: { forest: 0.75 },
-  toughMud: { pull: 1, slowExtra: 1 },
-  coldCore: { seconds: 1, factor: 0.7, waveRadius: 1 },
-  graniteCore: { every: 5, max: 2, splinterRadius: 1.2, splinterDps: 4, splinterSeconds: 3 },
+  bulwark: { seconds: 3 },
+  rollShield: { damageTaken: 2 / 3 },
+  spareParts: { below: 0.8, every: 5, radius: 2 },
+  // Terra-Former (trTerraformer.ts)
+  throwBlade: { pierce: 0.5 },
+  pack: { count: 3, rate: 1.25 },
+  ambush: { idle: 5, hits: 3 },
+  resinBark: { beyond: 4, damageTaken: 0.67 },
+  bigClump: { every: 3, radius: 2 },
+  mudCrust: { quiet: 6, points: 20 },
+  iceShards: { damage: 12, radius: 1.5 },
+  wideScreen: { radius: 4 },
+  graniteCore: { still: 5, damageTaken: 0.8 },
+  rockShelter: { behind: 2, damageTaken: 0.85 },
   // Fabrik-Verhalten
   elite: { every: 4 },
   recycle: { every: 30, share: 0.5 },
@@ -61,7 +83,6 @@ export function hasTrick(world: World, p: PlayerId, id: TrickId): boolean {
 }
 
 const other = (p: PlayerId): PlayerId => (p === 0 ? 1 : 0);
-const forward = (world: World, p: PlayerId): number => (world.map.hq[p].x < world.map.width / 2 ? 1 : -1);
 const d2 = (a: Vec2, b: Vec2): number => sq(a.x - b.x) + sq(a.y - b.y);
 
 /** Stillstand mitzählen (für Ruhige Hand und Granitkern). */
@@ -88,58 +109,11 @@ function needsTracking(world: World, e: Entity): boolean {
 
 export function updateTricks(world: World): void {
   for (const e of world.entities) if (e.alive && e.kind === 'unit' && needsTracking(world, e)) track(world, e);
-  if (world.tick % world.tps !== 0) return;
-  for (const e of world.entities) {
-    if (!e.alive || e.kind !== 'unit') continue;
-    switch (e.defId) {
-      case 'nanomedic':
-        if (hasTrick(world, e.owner, 'callOut')) callOut(world, e);
-        break;
-      case 'hound':
-        if (hasTrick(world, e.owner, 'scent')) scent(world, e);
-        break;
-    }
-  }
+  updateTerraTricks(world);
+  updateTechnoclanTricks(world);
 }
 
 // ------------------------------------------------------------------ Spezialisierung
-
-/** Notruf (Nano-Heiler): Sprung zum schwächsten eigenen Verband in der Nähe. */
-function callOut(world: World, e: Entity): void {
-  const t = track(world, e);
-  if (world.tick < (t.nextCall ?? 0)) return;
-  const C = TRICK.callOut;
-  let best: Entity | null = null;
-  let bestShare: number = C.below;
-  for (const o of world.entities) {
-    if (!o.alive || o.kind !== 'unit' || o.owner !== e.owner || o === e || o.defId === 'nanomedic') continue;
-    if (d2(o.pos, e.pos) > C.radius * C.radius || d2(o.pos, e.pos) < 1) continue;
-    const share = o.hp / o.maxHp;
-    if (share < bestShare || (share === bestShare && best && o.id < best.id)) {
-      best = o;
-      bestShare = share;
-    }
-  }
-  if (!best || !e.mover) return;
-  const back = -forward(world, e.owner) * 0.7;
-  const spot = { x: best.pos.x + back, y: best.pos.y };
-  if (!world.grid.isPassable(Math.floor(spot.x), Math.floor(spot.y), MOVE_PROFILES[e.mover.profile])) return;
-  world.emit({ type: 'link', owner: e.owner, from: { x: e.pos.x, y: e.pos.y }, to: { x: spot.x, y: spot.y } });
-  e.pos = spot;
-  e.prev = { x: spot.x, y: spot.y };
-  t.nextCall = world.tick + C.every * world.tps;
-}
-
-/** Witterung (Hund): Gegner in seiner Aura bleiben eine Weile im Nebel sichtbar. */
-function scent(world: World, e: Entity): void {
-  const r = e.support?.radius ?? 3;
-  const until = world.tick + TRICK.scent.seconds * world.tps;
-  for (const o of world.entities) {
-    if (!o.alive || o.kind !== 'unit' || o.owner === e.owner) continue;
-    if (d2(o.pos, e.pos) > r * r) continue;
-    reveal(o, e.owner, until);
-  }
-}
 
 /** Im Nebel sichtbar machen (für Betrachter p bis Tick `until`). */
 export function reveal(o: Entity, p: PlayerId, until: number): void {
@@ -159,17 +133,8 @@ export function onTrickShot(world: World, e: Entity, t: Entity): void {
     const until = world.tick + TRICK.spotter.seconds * world.tps;
     t.mark = { owner: e.owner, until: Math.max(until, t.mark && t.mark.owner === e.owner ? t.mark.until : 0) };
   }
-  // Kältekern: wer einen Frostwächter trifft, wird kurz langsamer.
-  if (t.defId === 'wardSnow' && e.mover && hasTrick(world, t.owner, 'coldCore')) {
-    const C = TRICK.coldCore;
-    slow(world, e, C.seconds, C.factor);
-  }
-}
-
-function slow(world: World, o: Entity, seconds: number, factor: number): void {
-  const until = world.tick + Math.round(seconds * world.tps);
-  const cur = o.slow;
-  o.slow = cur && world.tick < cur.until ? { until: Math.max(cur.until, until), factor: Math.min(cur.factor, factor) } : { until, factor };
+  // Elite-Scout (01.01.2027): deckt sein Ziel auch im Nebel auf, damit Elite und Zielfunk sich ergänzen.
+  if (e.defId === 'hoverscout' && e.elite) reveal(t, e.owner, world.tick + TRICK.spotter.elite * world.tps);
 }
 
 /** Warmlaufen (Technogunner): Feuerrate-Faktor für einen Schuss auf t. */
@@ -185,86 +150,20 @@ export function warmupRate(world: World, e: Entity, t: Entity): number {
   return 1 + Math.min(TRICK.warmup.max, TRICK.warmup.perSecond * secs);
 }
 
-/** Säuregeschoss (Myr-Kanone): Säurefeld am Einschlag. */
-export function acidField(world: World, e: Entity, at: Vec2): void {
-  if (e.defId !== 'myrcannon' || !hasTrick(world, e.owner, 'acid')) return;
-  const A = TRICK.acid;
-  world.groundFields.push({ owner: e.owner, pos: { x: at.x, y: at.y }, radius: A.radius, until: world.tick + A.seconds * world.tps });
-}
-
-/** Erlittener Schaden: Rollschild, Harzborke, Granitkern liegt in defenseOf (Rüstung). Faktor auf den Schaden je Wunde. */
-export function trickDamageTaken(world: World, t: Entity): number {
+/** Erlittener Schaden: Rollschild, Schutz-Kniffe der Terra-Former. Faktor auf den Schaden je Wunde; `from` = Schütze. */
+export function trickDamageTaken(world: World, t: Entity, from?: Entity): number {
   if (t.kind !== 'unit') return 1;
   switch (t.defId) {
     case 'sphere':
       return hasTrick(world, t.owner, 'rollShield') && d2(t.pos, t.prev) > 1e-6 ? TRICK.rollShield.damageTaken : 1;
-    case 'wardForest':
-    case 'specialForest':
-      return hasTrick(world, t.owner, 'resinBark') && onOwnTerrain(world, t, TERRAIN_INDEX.forest) ? TRICK.resinBark.forest : 1;
     default:
-      return 1;
+      return terraDamageTaken(world, t, from);
   }
 }
 
-/** Granitkern: Rüstungsbonus des Steinwächters im Stillstand. */
-export function graniteSave(world: World, t: Entity): number {
-  if (t.defId !== 'wardRubble' || !t.trk || !hasTrick(world, t.owner, 'graniteCore')) return 0;
-  const G = TRICK.graniteCore;
-  return Math.min(G.max, Math.floor(stillSeconds(world, t) / G.every));
-}
-
-/** Tempo-Kniffe (Anlauf, Weidegang). */
+/** Tempo-Kniff Nachsetzen (Technogunner). Anlauf des Sprengetopps: dashFactor (ohne Tempo-Deckel). */
 export function trickSpeed(world: World, e: Entity): number {
-  if (e.defId === 'bomber' && e.weapon && e.weapon.targetId && hasTrick(world, e.owner, 'dash')) {
-    const t = world.get(e.weapon.targetId);
-    if (t && t.alive && d2(t.pos, e.pos) <= sq(TRICK.dash.reach)) return TRICK.dash.speed;
-  }
-  if ((e.defId === 'wardMeadow' || e.defId === 'specialMeadow') && hasTrick(world, e.owner, 'meadowWay') && onOwnTerrain(world, e, TERRAIN_INDEX.meadow)) return TRICK.meadowWay.speed;
-  return 1;
-}
-
-function onOwnTerrain(world: World, e: Entity, terrain: number): boolean {
-  const i = world.grid.index(Math.floor(e.pos.x), Math.floor(e.pos.y));
-  return world.formed[i] === e.owner + 1 && world.grid.terrain[i] === terrain;
-}
-
-/** Zäher Schlamm: Einschlag der Schlammschleuder zieht das Ziel heran. Granitkern: Splitter um den Aufschlag. */
-export function onTerraHit(world: World, shooter: Entity, target: Entity): void {
-  if (shooter.defId === 'specialMud' && target.mover && hasTrick(world, shooter.owner, 'toughMud')) {
-    const dx = shooter.pos.x - target.pos.x;
-    const dy = shooter.pos.y - target.pos.y;
-    const len = Math.sqrt(dx * dx + dy * dy);
-    if (len > 1.5) {
-      const step = Math.min(TRICK.toughMud.pull, len - 1);
-      const nx = target.pos.x + (dx / len) * step;
-      const ny = target.pos.y + (dy / len) * step;
-      if (world.grid.isPassable(Math.floor(nx), Math.floor(ny), MOVE_PROFILES[target.mover.profile])) {
-        target.pos = { x: nx, y: ny };
-        target.prev = { x: nx, y: ny };
-      }
-    }
-  }
-  if (shooter.defId === 'specialRubble' && hasTrick(world, shooter.owner, 'graniteCore')) {
-    const G = TRICK.graniteCore;
-    for (const o of world.entities) {
-      if (!o.alive || o.kind !== 'unit' || o.owner === shooter.owner || o === target) continue;
-      if (d2(o.pos, target.pos) > sq(G.splinterRadius)) continue;
-      o.dot = { until: world.tick + G.splinterSeconds * world.tps, dps: G.splinterDps, owner: shooter.owner };
-    }
-  }
-}
-
-/** Letzter Biss (Drohnen): beim Verfall nahe am Kampf ein letzter Angriff. */
-export function lastBite(world: World, e: Entity): void {
-  if (e.defId !== 'drone' || !e.weapon || !hasTrick(world, e.owner, 'lastBite')) return;
-  if (e.combatTick === undefined || world.tick - e.combatTick > TRICK.lastBite.combatSeconds * world.tps) return;
-  const t = world.get(e.weapon.targetId);
-  if (!t || !t.alive || t.kind !== 'unit') return;
-  const w = e.weapon.def;
-  const wounds = aliveModels(e) * w.shots * woundsPerShot(w, defenseOf(world, t, e)) * TRICK.lastBite.factor;
-  if (wounds <= 0 || deflects(world, t, e.pos, w)) return;
-  world.emit({ type: 'shot', owner: e.owner, from: { x: e.pos.x, y: e.pos.y }, to: { x: t.pos.x, y: t.pos.y }, heavy: false });
-  applyHits(world, [{ target: t, wounds: Math.max(1, Math.round(wounds)), damage: w.damage, attacker: e.owner, src: 'drone' }]);
+  return surging(world, e) ? TRICK.followUp.speed : 1;
 }
 
 // ------------------------------------------------------------------ Fabrik-Verhalten
@@ -284,12 +183,13 @@ export function eliteBirth(world: World, building: Entity, isMix = false): boole
 }
 
 /**
- * Bei jedem Tod eines Verbands (aus world.destroy, mit Täter): Recycling (Werkstatt-Verband → Drohnen) und
- * Wiederaufbau (Schlussstein Nano-Heiler).
+ * Bei jedem Tod eines Verbands (aus world.destroy, mit Täter): Ausschlachten (Kniff Drohnen), Recycling
+ * (Werkstatt-Verband → Drohnen) und Wiederaufbau (Schlussstein Nano-Heiler).
  */
 export function onTrickDeath(world: World, e: Entity): void {
   const def = UNITS[e.defId as UnitId];
   if (!def) return;
+  scavenge(world, e);
   // Recycling
   if (e.fromBuilding !== undefined && world.players[e.owner].faction.id === 'myriaden') {
     const b = world.get(e.fromBuilding);
@@ -307,6 +207,7 @@ export function onTrickDeath(world: World, e: Entity): void {
       }
     }
   }
+  shatter(world, e); // Eissplitter (Kniff Frostwächter)
   markRebuild(world, e);
 }
 

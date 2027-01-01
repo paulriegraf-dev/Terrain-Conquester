@@ -25,7 +25,7 @@ interface Look {
 }
 
 /** Vorrat an Bildern: `begin`, beliebig oft `up`/`flat`, `end` blendet den Rest aus. */
-class Stamps {
+export class Stamps {
   private readonly ups: THREE.Sprite[] = [];
   private readonly flats: THREE.Mesh[] = [];
   private readonly plane = new THREE.PlaneGeometry(1, 1);
@@ -83,6 +83,12 @@ class Stamps {
   }
 }
 
+/** Erst beim ersten Gebrauch malen. */
+export const lazy = (make: () => HTMLCanvasElement[]): (() => THREE.Texture[]) => {
+  let t: THREE.Texture[] = [];
+  return () => (t.length ? t : (t = make().map(pixelTexture)));
+};
+
 /** Auge je Einheit (Anteil der Figurengröße: in Blickrichtung, über dem Fußpunkt) – dort glüht die Todeswut. */
 const EYES: Readonly<Record<string, readonly [number, number]>> = {
   drone: [0.12, 0.37], bomber: [0.05, 0.58], hound: [0.24, 0.6], myrcannon: [0.36, 0.59], catapult: [0.08, 0.69],
@@ -103,11 +109,6 @@ export function myriadenEffects(stage: KsStage): KsEffects {
   const image = (src: string): HTMLImageElement => Object.assign(new Image(), { src });
   const mineImg = image(mineSrc);
   const capsuleImg = image(capsuleSrc);
-  /** Erst beim ersten Gebrauch malen. */
-  const lazy = (make: () => HTMLCanvasElement[]): (() => THREE.Texture[]) => {
-    let t: THREE.Texture[] = [];
-    return () => (t.length ? t : (t = make().map(pixelTexture)));
-  };
   const loaded = (img: HTMLImageElement): boolean => img.complete && img.naturalWidth > 0;
   const target = lazy(targetFrames);
   const wave = { mag: lazy(waveFrames(MAG)), dust: lazy(waveFrames(DUST)), red: lazy(waveFrames(RED, 9)) };

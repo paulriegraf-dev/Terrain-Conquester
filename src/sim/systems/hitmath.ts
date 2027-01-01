@@ -1,4 +1,3 @@
-import { graniteSave } from './tricks';
 import { synergyEvasion } from './synergy';
 import { ARMOR_REFERENCE } from '../../data/combat';
 import { UNITS } from '../../data/units';
@@ -89,8 +88,6 @@ export function defenseOf(world: World, t: Entity, from?: Entity): Defense {
   const cover = unit && world.grid.terrain[cell] === TERRAIN_INDEX.forest ? 1 : 0;
   // Terra-Former: Rüstungsbonus auf Boden ihrer Art (Steinwächter auf Geröll)
   let save = t.tf ? Math.max(2, t.save - groundSaveBonus(t)) : t.save;
-  // Granitkern (Kniff Steinwächter, v2): im Stillstand härter.
-  if (unit) save = Math.max(2, save - graniteSave(world, t));
   // Zersetzung (Myr-Drohnen): Rüstung kurz schlechter.
   if (t.corrosion && world.tick < t.corrosion.until) save = Math.min(7, save + t.corrosion.level);
   let evasion = t.evasion + synergyEvasion(world, t); // Lane-Bonus Wald

@@ -38,7 +38,11 @@ import { LaneWeather } from './weather';
 import { StateLayer } from './ksFx';
 import type { KsEffects, KsStage, SquadView } from './ksFx';
 import { technoclanEffects } from './ksFxTc';
+import { technoclanTricks } from './trFxTc';
 import { myriadenEffects } from './ksFxMyr';
+import { hullEffects } from './hullFx';
+import { terraTrickEffects } from './trFxTf';
+import { myriadenTrickEffects } from './trFxMyr';
 import { terraformerEffects } from './ksFxTf';
 import { deathSound, hitSound, shotSound } from '../../ui/sfx';
 import type { SoundKind } from '../../ui/sfx';
@@ -231,7 +235,7 @@ export class Hd2dRenderer {
       glide: (id, dx, dy) => void this.sepOff.set(id, { x: dx, y: dy }),
       visible: (world, x, y) => this.humanRef === null || !this.fogOn || world.players[this.humanRef].vision.isVisible(Math.floor(x), Math.floor(y)),
     };
-    this.ksEffects = [technoclanEffects(stage), myriadenEffects(stage), terraformerEffects(stage)];
+    this.ksEffects = [technoclanEffects(stage), myriadenEffects(stage), terraformerEffects(stage), hullEffects(stage), terraTrickEffects(stage), myriadenTrickEffects(stage), technoclanTricks(stage)];
     this.ksStates = new StateLayer(this.scene, this.ksEffects.flatMap((k) => k.looks));
     this.loadPfx();
     this.tiltTop = strip(true);
@@ -2470,7 +2474,7 @@ export class Hd2dRenderer {
     const now = world.tick + alpha;
     const live = new Set<object>();
     for (const f of world.flights) {
-      if (f.parcel || now < f.start) continue; // Paket zeichnet ksFxMyr, der zweite Wurf folgt später
+      if (f.parcel || f.volley || now < f.start) continue; // Paket zeichnet ksFxMyr, Bündelwurf trFxMyr, der zweite Wurf folgt später
       live.add(f);
       let s = this.flights.get(f);
       const spr = UNIT_SPRITES[f.unit];

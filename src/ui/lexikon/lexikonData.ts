@@ -7,7 +7,8 @@
  *
  * Die Ansicht (lexikonView.ts) liest die Objekte nur; Typen sind bewusst locker (`Lex*`), die Form steht hier.
  */
-import { ARMOR_STEPS, FACTIONS, FACTION_IDS, GEAR_STEPS, NATURE_STEPS, WEAPON_STEPS, buildingIds } from '../../data/factions';
+import { ARMOR_STEPS, FACTIONS, FACTION_IDS, GEAR_STEPS, NATURE_STEPS, WEAPON_STEPS, buildingIds, TRICK_KIND_NAME } from '../../data/factions';
+import type { TrickKind } from '../../data/factions';
 import type { FactionId } from '../../data/factions';
 import { KEYSTONES, KEYSTONE_OF } from '../../data/keystones';
 import { MOVE_PROFILES, MOVE_PROFILE_IDS } from '../../data/movement';
@@ -200,7 +201,7 @@ function ups(): Record<string, Any> {
     const def: Any = FACTIONS[f];
     for (const g of unitGroups(f)) for (const id of g.units) {
       const u = U[id]!;
-      const r: Any = { unit: id, base: stat(u), chain: null, behaviours: [], trick: null, keystone: null, elite: null };
+      const r: Any = { unit: id, base: stat(u), chain: null, behaviours: [], tricks: [], keystone: null, elite: null };
       let kind: string | null = null;
       let name = '';
       const inFac = Object.entries(def.buildings).find(([, fb]: [string, Any]) => fb && (fb.tiers.includes(id) || fb.mix?.unit === id || fb.mix2?.unit === id || fb.former === id));
@@ -255,8 +256,7 @@ function ups(): Record<string, Any> {
           if (!r.behaviours.some((q: Any) => q.name === b.name.replace(/ I+$/, '')) && (b.kind === 'harvest' || u.former)) r.behaviours.push({ kind: b.kind, name: b.name.replace(/ I+$/, ''), text: b.description });
         }
       }
-      const t = def.upgrades.find((x: Any) => x.trick && x.unit === id);
-      if (t) r.trick = { name: t.name, text: t.description, stat: t.effect && Object.keys(t.effect).length ? stat(apply(u, add({}, t.effect))) : null, fx: t.effect };
+      r.tricks = def.upgrades.filter((x: Any) => x.trick && x.unit === id).map((x: Any) => ({ name: x.name, text: x.description, kind: TRICK_KIND_NAME[x.kind as TrickKind] }));
       const k: Any = (KEYSTONE_OF as Any)[id];
       if (k) r.keystone = { name: k.name, text: k.rule, rule: k.rule };
       out[id] = r;

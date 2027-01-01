@@ -1,4 +1,4 @@
-import { lastBite } from './tricks';
+import { clockRate } from './trMyriaden';
 import type { Entity } from '../entity';
 import type { World } from '../world';
 
@@ -24,10 +24,9 @@ export function updateLifespans(world: World): void {
       const r = c.support!.radius;
       if (dx * dx + dy * dy <= r * r) rate = Math.min(rate, c.support!.slowAging!);
     }
-    life.age += rate;
+    life.age += rate * clockRate(world, e); // Ruhemodus, Übertakten (Kniffe Drohnen)
     const cap = lifeCap(world, e);
     if (cap <= 1e-6) {
-      lastBite(world, e); // Letzter Biss (Kniff Drohnen, v2)
       e.hp = 0;
       world.players[e.owner].stats.expired++;
       world.destroy(e, null);

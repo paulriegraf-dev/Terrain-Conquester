@@ -12,17 +12,17 @@ import type { KsEffects, KsStage, SquadView } from './ksFx';
  * Rissen und hüpfenden Steinen, Versinken = Strudel, in dem die Figuren einsinken, Vereisung = Eiskruste, die am Ende zerspringt.
  */
 
-type Px = (x: number, y: number, color: string, alpha?: number) => void;
-const TAU = Math.PI * 2;
+export type Px = (x: number, y: number, color: string, alpha?: number) => void;
+export const TAU = Math.PI * 2;
 /** Streuung für die Malerei (0–1, immer gleich). */
-const rnd = (n: number): number => {
+export const rnd = (n: number): number => {
   const s = Math.sin(n * 127.1 + 311.7) * 43758.5453;
   return s - Math.floor(s);
 };
-const disc = (px: Px, cx: number, cy: number, r: number, color: string, alpha = 1): void => {
+export const disc = (px: Px, cx: number, cy: number, r: number, color: string, alpha = 1): void => {
   for (let y = Math.floor(cy - r); y <= cy + r; y++) for (let x = Math.floor(cx - r); x <= cx + r; x++) if (Math.hypot(x - cx, y - cy) <= r) px(x, y, color, alpha);
 };
-const across = (v: SquadView): number => v.size * 0.95 + v.spread;
+export const across = (v: SquadView): number => v.size * 0.95 + v.spread;
 
 /** Eine Wurzel entlang einer Kurve (kubisch), unten dick, oben spitz; `sway` lässt sie zittern. */
 function rootLine(px: Px, p: readonly number[], thick: number, sway: number, leaf: boolean): void {
@@ -337,9 +337,58 @@ interface Burst {
   seconds: number;
 }
 
+/** Einmalige Effekte: `add` stellt einen auf (flach am Boden oder aufrecht), `update` blättert weiter und räumt auf. */
+export function burstLayer(stage: KsStage): { add(id: string, frames: () => HTMLCanvasElement[], flat: boolean, x: number, y: number, z: number, width: number, start: number, seconds: number): void; update(world: World, now: number, shown: boolean): void; clear(): void } {
+  const bursts: Burst[] = [];
+  const cache = new Map<string, THREE.Texture[]>();
+  const plane = new THREE.PlaneGeometry(1, 1);
+  const end = (b: Burst): void => {
+    stage.scene.remove(b.obj);
+    (b.obj.material as THREE.Material).dispose();
+  };
+  return {
+    add(id, frames, flat, x, y, z, width, start, seconds) {
+      let tex = cache.get(id);
+      if (!tex) cache.set(id, (tex = frames().map(pixelTexture)));
+      const img = tex[0]!.image as HTMLCanvasElement;
+      const opts = { map: tex[0]!, transparent: true, depthWrite: false };
+      let obj: THREE.Mesh | THREE.Sprite;
+      if (flat) {
+        obj = new THREE.Mesh(plane, new THREE.MeshBasicMaterial(opts));
+        obj.rotation.x = -Math.PI / 2;
+        obj.position.set(x, z + 0.04, y);
+        obj.renderOrder = 1;
+      } else {
+        obj = new THREE.Sprite(new THREE.SpriteMaterial(opts));
+        (obj as THREE.Sprite).center.set(0.5, 0);
+        obj.position.set(x, z, y + 0.06);
+        obj.renderOrder = 5;
+      }
+      obj.scale.set(width, (width * img.height) / img.width, 1);
+      stage.scene.add(obj);
+      bursts.push({ obj, tex, start, seconds });
+    },
+    update(world, now, shown) {
+      for (let i = bursts.length - 1; i >= 0; i--) {
+        const b = bursts[i]!;
+        const k = Math.floor(((now - b.start) / world.tps / b.seconds) * b.tex.length);
+        if (k < 0 || k >= b.tex.length || !shown) {
+          end(b);
+          bursts.splice(i, 1);
+        } else (b.obj.material as THREE.SpriteMaterial).map = b.tex[k]!;
+      }
+    },
+    clear() {
+      for (const b of bursts) end(b);
+      bursts.length = 0;
+    },
+  };
+}
+
 /** Schlussstein-Effekte der Terra-Former. */
 export function terraformerEffects(stage: KsStage): KsEffects {
-  const bursts: Burst[] = [];
+  const bursts = burstLayer(stage);
+  const burst = bursts.add;
   /** Einschläge der Erschütterung, die noch fliegen, und wo zuletzt ein Ring lief. */
   let quakes: { land: number; x: number; y: number; radius: number }[] = [];
   const lastQuake = new Map<string, number>();
@@ -347,34 +396,7 @@ export function terraformerEffects(stage: KsStage): KsEffects {
   const healing = new Set<number>();
   /** Heimkehrer: wo zuletzt Gras aufschoss. */
   const trail = new Map<number, number>();
-  const cache = new Map<string, THREE.Texture[]>();
-  const plane = new THREE.PlaneGeometry(1, 1);
 
-  const burst = (id: string, frames: () => HTMLCanvasElement[], flat: boolean, x: number, y: number, z: number, width: number, start: number, seconds: number): void => {
-    let tex = cache.get(id);
-    if (!tex) cache.set(id, (tex = frames().map(pixelTexture)));
-    const img = tex[0]!.image as HTMLCanvasElement;
-    const opts = { map: tex[0]!, transparent: true, depthWrite: false };
-    let obj: THREE.Mesh | THREE.Sprite;
-    if (flat) {
-      obj = new THREE.Mesh(plane, new THREE.MeshBasicMaterial(opts));
-      obj.rotation.x = -Math.PI / 2;
-      obj.position.set(x, z + 0.04, y);
-      obj.renderOrder = 1;
-    } else {
-      obj = new THREE.Sprite(new THREE.SpriteMaterial(opts));
-      (obj as THREE.Sprite).center.set(0.5, 0);
-      obj.position.set(x, z, y + 0.06);
-      obj.renderOrder = 5;
-    }
-    obj.scale.set(width, (width * img.height) / img.width, 1);
-    stage.scene.add(obj);
-    bursts.push({ obj, tex, start, seconds });
-  };
-  const end = (b: Burst): void => {
-    stage.scene.remove(b.obj);
-    (b.obj.material as THREE.Material).dispose();
-  };
   const leftward = (world: World, e: Entity): boolean => world.map.hq[e.owner].x < world.map.width / 2;
   const frozen = (world: World, e: Entity): boolean => !!e.frail && world.tick < e.frail.until;
 
@@ -439,19 +461,11 @@ export function terraformerEffects(stage: KsStage): KsEffects {
         if (e.alive && e.ks?.retreat === 'heal') healing.add(e.id);
         else if (healing.delete(e.id) && v && !e.ks?.retreat) burst('bloom', bloomFrames, false, v.cx, v.front, v.ground, across(v) * 1.4, now, 0.7);
       }
-      for (let i = bursts.length - 1; i >= 0; i--) {
-        const b = bursts[i]!;
-        const k = Math.floor(((now - b.start) / world.tps / b.seconds) * b.tex.length);
-        if (k < 0 || k >= b.tex.length || !shown) {
-          end(b);
-          bursts.splice(i, 1);
-        } else (b.obj.material as THREE.SpriteMaterial).map = b.tex[k]!;
-      }
+      bursts.update(world, now, shown);
     },
 
     clear() {
-      for (const b of bursts) end(b);
-      bursts.length = 0;
+      bursts.clear();
       quakes = [];
       lastQuake.clear();
       iced.clear();

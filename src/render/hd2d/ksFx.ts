@@ -37,6 +37,8 @@ export interface StateLook {
   /** Bilder der Schleife (einmal gemalt oder aus einem Sheet), nearest gefiltert. Leer, solange ein Sheet noch lädt. */
   frames(): (HTMLCanvasElement | HTMLImageElement)[];
   fps: number;
+  /** Läuft einmal ab diesem Tick durch statt in der Schleife (letztes Bild bleibt stehen). */
+  from?(world: World, e: Entity): number | undefined;
   /** 'ground' = flach auf dem Boden unter den Figuren, 'body' = aufrecht vor den Figuren. */
   where: 'ground' | 'body';
   /** Breite in Kacheln für diesen Verband (Höhe folgt dem Seitenverhältnis). */
@@ -149,7 +151,8 @@ export class StateLayer {
         s.obj.visible = false;
         continue;
       }
-      const t = tex[Math.floor((now / world.tps) * look.fps + s.phase * tex.length) % tex.length]!;
+      const from = look.from?.(world, e);
+      const t = from !== undefined ? tex[Math.max(0, Math.min(tex.length - 1, Math.floor(((now - from) / world.tps) * look.fps)))]! : tex[Math.floor((now / world.tps) * look.fps + s.phase * tex.length) % tex.length]!;
       const mat = s.obj.material as THREE.SpriteMaterial | THREE.MeshBasicMaterial;
       if (mat.map !== t) {
         mat.map = t;

@@ -7,6 +7,7 @@
  * - Knöpfe Markt / Späher / Schlusssteine / Lage öffnen die bisherigen Panels als Fenster über der Leiste.
  * Liest nur den Spielzustand; Befehle laufen wie gehabt über game.ts.
  */
+import type { UnitId } from '../data/units';
 import { ICONS, type IconName } from './icons';
 import { laneBonusViews } from './laneBonus';
 import { terrainIconHtml } from './terrainIcons';
@@ -177,6 +178,8 @@ export class HudC {
   private ctxEl: HTMLElement | null = null;
 
   private cardAll = false;
+  /** Einheit, deren Kniff-Karten in der Fabrik-Karte aufgeklappt sind. */
+  private openTrick: UnitId | null = null;
   private cardFor = -1;
 
   /**
@@ -214,10 +217,11 @@ export class HudC {
     if (this.cardFor !== e.id) {
       this.cardFor = e.id;
       this.cardAll = false;
+      this.openTrick = null;
     }
     // Forschungs-Kurzwahl (Nutzer 18.11.): statt des Knopfrasters dieselbe Karte, nur mit den Upgrades.
     const research = view.menu === 'research' ? (view.researchFocus ?? { full: true }) : null;
-    const html = factoryCard(world, e, this.d.commands(), this.cardAll, !world.result, research);
+    const html = factoryCard(world, e, this.d.commands(), this.cardAll, !world.result, research, this.openTrick);
     this.ctxEl.hidden = false;
     if (html === this.ctxSig) return;
     this.ctxSig = html;
@@ -253,6 +257,31 @@ export class HudC {
     el.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
   }
 
+  /**
+   * Kniff-Karten per Taste (Ausnahme von „keine Kürzel für Fabriken“, Ausbau-Umbau C6): K klappt an der gewählten Fabrik die nächste
+   * offene Wahl auf, 1–3 wählen, Esc klappt zu. true = Taste verbraucht.
+   */
+  trickKey(key: string): boolean {
+    const card = this.ctxEl;
+    if (!card || card.hidden) return false;
+    if (key === 'k') {
+      const units = [...card.querySelectorAll<HTMLElement>('.fc-pick')].map((b) => b.dataset.unit as UnitId);
+      if (units.length === 0) return false;
+      const at = this.openTrick ? units.indexOf(this.openTrick) : -1;
+      this.openTrick = units[at + 1] ?? null;
+      return true;
+    }
+    if (!this.openTrick) return false;
+    if (key === 'escape') {
+      this.openTrick = null;
+      return true;
+    }
+    const pick = card.querySelectorAll<HTMLButtonElement>('.fc-trick')[Number(key) - 1];
+    if (!pick) return false;
+    if (!pick.disabled) this.d.action('research', { upgrade: pick.dataset.upgrade! });
+    return true;
+  }
+
   /** Aktionen der neuen Oberfläche (aus dem gemeinsamen Klick-Verteiler). true = erledigt. */
   handle(action: string, data: Record<string, string | undefined>): boolean {
     switch (action) {
@@ -274,6 +303,9 @@ export class HudC {
         return true;
       case 'c-keystones':
         if (!this.d.toggleKeystones()) this.togglePop('keystones');
+        return true;
+      case 'trick-open':
+        this.openTrick = this.openTrick === data.unit ? null : (data.unit as UnitId);
         return true;
       case 'c-fronts':
         this.togglePop('front');

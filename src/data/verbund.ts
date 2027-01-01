@@ -106,7 +106,7 @@ export const VERBUND: Readonly<Record<string, VerbundDef>> = Object.fromEntries(
 export const BLOCKS: Readonly<Record<ProtocolId, { name: string; copies: [string, string, string]; elite: string }>> = {
   antiHeavy: { name: 'Panzerjagd', copies: ['verwundet Schwere ab 2+', '+10 % Schaden gegen Schwere', '+5 %'], elite: 'Kopfschuss: der erste Treffer auf jedes neue Ziel macht doppelten Schaden' },
   area: { name: 'Fläche', copies: ['Flächenschaden Radius 1', 'Radius +0,3', 'Radius +0,2'], elite: 'Fläche 1,5, Nachbarn bekommen alle Schüsse statt der Hälfte' },
-  mark: { name: 'Zielmarkierung', copies: ['Treffen +1', '+10 % Schaden', '+5 %'], elite: 'Markierung für alle: eigene Einheiten treffen das Ziel der Elite um 1 besser' },
+  mark: { name: 'Zielmarkierung', copies: ['Treffen +1', '+10 % Schaden', '+5 %'], elite: 'Markierung für alle: eigene Einheiten treffen das Ziel der Elite um 1 besser; Scouts decken es zusätzlich 5 s im Nebel auf' },
   range: { name: 'Weitsicht', copies: ['Reichweite +1,5', '+0,5', '+0,25'], elite: 'Sicht +3, Reichweite +2, entdeckt Getarnte' },
   pierce: { name: 'Durchschlag', copies: ['Durchschlag +2', '+1', '–'], elite: 'Treffer senken die Rüstung des Ziels 4 s um 1' },
   plating: { name: 'Panzerung', copies: ['Widerstand +1', '−10 % Schaden', '−5 %'], elite: 'Widerstand +1 und −20 % Schaden' },

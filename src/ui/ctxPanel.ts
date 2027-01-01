@@ -7,6 +7,8 @@ import type { BuildingId } from '../data/buildings';
 import { UNITS } from '../data/units';
 import type { UnitId } from '../data/units';
 import { KEYSTONE_OF } from '../data/keystones';
+import { TRICK_KIND_NAME } from '../data/factions';
+import type { UpgradeDef } from '../data/factions';
 import type { Entity } from '../sim/entity';
 import { portraitStyle } from './unitPortrait';
 import { factorySpeed } from '../sim/systems/production';
@@ -32,7 +34,7 @@ function esc(s: string): string {
  * Befehle klein (Umwidmen, Tarnen, Stellung, Pause, Superbrut). Seltene Knöpfe kommen aus `extra` (commands.ts), damit
  * Zustand, Kosten und Tooltips mit den Tastenkürzeln übereinstimmen.
  */
-export function factoryCard(world: World, e: Entity, extra: CommandButton[], _showAll: boolean, canAct: boolean, research: { unit?: UnitId; building?: boolean; full?: boolean } | null = null): string {
+export function factoryCard(world: World, e: Entity, extra: CommandButton[], _showAll: boolean, canAct: boolean, research: { unit?: UnitId; building?: boolean; full?: boolean } | null = null, openTrick: UnitId | null = null): string {
   const pr = e.producer!;
   const p = world.players[e.owner];
   const bid = e.defId as BuildingId;
@@ -112,12 +114,16 @@ export function factoryCard(world: World, e: Entity, extra: CommandButton[], _sh
     ups.push({ id: x.id, name: x.name, description: x.description, pillar: pil, icon: pil === 'kampf' ? ICONS.armor : ICONS.spark, who: whoOf(x) });
   }
   const units = researchableUnitsOf(world, e.owner, bid);
+  const picked: { unit: UnitId; name: string; description: string }[] = [];
+  const choices: { unit: UnitId; options: UpgradeDef[] }[] = [];
   for (const u of units) {
-    for (const x of p.faction.upgrades) {
-      if (x.unit !== u || !x.trick) continue;
-      if (p.research.includes(x.id)) doneOf.spez.push(x.name);
-      else ups.push({ id: x.id, name: x.name, description: x.description, pillar: 'spez', icon: ICONS.spark, who: lineName(u), unit: u });
-    }
+    // Kniff: einer je Einheit. Gewählt = eine ruhige Zeile, in Arbeit = Fortschritt, sonst klappt die Zeile zu Karten auf.
+    const options = tricksOf(p.faction.upgrades, u);
+    const done = options.find((x) => p.research.includes(x.id));
+    const running = options.find((x) => labOf(x.id));
+    if (done) picked.push({ unit: u, name: done.name, description: done.description });
+    else if (running) ups.push({ id: running.id, name: running.name, description: running.description, pillar: 'spez', icon: ICONS.spark, who: UNITS[u].name, unit: u });
+    else if (options.length) choices.push({ unit: u, options });
   }
   // Forschungsmodus mit Kurzwahl: nur was zu dieser Einheit bzw. zum Ausbau gehört.
   const keep = (pil: Pillar, unit?: UnitId): boolean => !research || research.full ? true
@@ -135,6 +141,8 @@ export function factoryCard(world: World, e: Entity, extra: CommandButton[], _sh
       progress, left: l ? secs(l.doneTick) : 0, cancel: x.id, action: 'research', data: { upgrade: x.id }, canAct,
     }));
   }
+  for (const c of choices) if (keep('spez', c.unit)) rows.spez.push(trickChoice(world, e, c.unit, c.options, openTrick === c.unit, canAct));
+  for (const d of picked) if (keep('spez', d.unit)) rows.spez.push(`<div class="fc-picked" title="${esc(d.description)}"><span class="fc-port fc-port-s" style="${portraitStyle(d.unit, 26)}"></span><span class="fc-ut"><b>✓ ${esc(d.name)}</b><span class="fc-for">für ${esc(UNITS[d.unit].name)}</span></span></div>`);
   // Schlussstein: nur Anzeige – gewählt wird im Schlussstein-Fenster (Zeit-Tor).
   for (const x of p.faction.upgrades) {
     if (!x.keystone || !units.includes(x.unit) || !keep('ks', x.unit)) continue;
@@ -170,10 +178,29 @@ export function factoryCard(world: World, e: Entity, extra: CommandButton[], _sh
 
 type Pillar = 'level' | 'kampf' | 'verh' | 'spez' | 'ks';
 
-/** Einheitenname; Terra-Former-Linien (Wächter) mit ihrem Gerufenen, weil Kniff und Schlussstein für beide gelten. */
+/** Einheitenname; Terra-Former-Linien (Wächter) mit ihrem Gerufenen, weil der Schlussstein für beide gilt. */
 function lineName(u: UnitId): string {
-  const partner = Object.values(KEYSTONE_OF).find((k) => k && k.line === u && k.unit !== u);
-  return partner ? `${UNITS[u].name} + ${UNITS[partner.unit].name}` : UNITS[u].name;
+  const summon = KEYSTONE_OF[u]?.summon;
+  return summon ? `${UNITS[u].name} + ${UNITS[summon].name}` : UNITS[u].name;
+}
+
+/** Die Kniffe einer Einheit, aus denen der Spieler einen wählt. */
+export function tricksOf(upgrades: readonly UpgradeDef[], unit: UnitId): UpgradeDef[] {
+  return upgrades.filter((x) => x.trick && x.unit === unit);
+}
+
+/** Kniff-Wahl (Variante A): eine Zeile je Einheit, ein Klick klappt die Karten auf, der zweite wählt. */
+function trickChoice(world: World, e: Entity, unit: UnitId, options: UpgradeDef[], open: boolean, canAct: boolean): string {
+  const checks = options.map((x) => checkResearch(world, e.owner, x.id));
+  const poor = checks.map((c) => (c.ok ? null : /^Zu wenig Energie \((\d+)/.exec(c.reason))).find((m) => m);
+  const ready = checks.find((c) => c.ok);
+  const blocked = ready || poor ? '' : checks[0]!.ok ? '' : checks[0]!.reason;
+  const cost = ready?.ok ? ready.cost : poor ? Number(poor[1]) : undefined;
+  const head = `<button type="button" class="fc-up fc-pick${open ? ' open' : ''}${poor ? ' poor' : ''}" data-action="trick-open" data-unit="${unit}" aria-expanded="${open}" title="Ein Kniff für alle ${esc(UNITS[unit].name)}, für die ganze Partie">` +
+    `<span class="fc-port fc-port-s" style="${portraitStyle(unit, 26)}"></span><span class="fc-ut"><b>Kniff wählen${cost !== undefined ? `<span class="fc-cost">${cost} ⚡</span>` : ''}</b><span class="fc-for">für ${esc(UNITS[unit].name)}${blocked ? ` · ${esc(blocked)}` : ''}</span></span><i class="fc-chev">${open ? '▴' : '▾'}</i></button>`;
+  if (!open) return head;
+  return `${head}<div class="fc-tricks">${options.map((x, k) => `<button type="button" class="fc-trick" data-action="research" data-upgrade="${esc(x.id)}" ${canAct && checks[k]!.ok ? '' : 'disabled'}${blocked ? ` title="${esc(blocked)}"` : ''}>` +
+    `<span class="fc-kind fc-kind-${x.kind}">${TRICK_KIND_NAME[x.kind!]}<kbd>${k + 1}</kbd></span><b>${esc(x.name)}</b><small>${esc(x.description)}</small></button>`).join('')}</div>`;
 }
 const PILLARS: readonly { id: Pillar; name: string }[] = [
   { id: 'level', name: 'Fabrik' },

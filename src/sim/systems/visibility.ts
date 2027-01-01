@@ -47,6 +47,8 @@ export function updateVision(world: World): void {
       v.reveal(Math.floor(s.pos.x + dx), Math.floor(s.pos.y), band.halfH);
     }
   });
+  // Letztes Signal, Leuchtmunition (Kniffe): von oben, ohne Sichtlinien.
+  for (const f of world.flares) world.players[f.owner].vision.reveal(Math.floor(f.pos.x), Math.floor(f.pos.y), f.radius, () => true);
   // Das eigene Gebiet ist immer aufgedeckt – bis zur Grenze, auch hinter Wald und Fels.
   for (let i = 0; i < world.influence.length; i++) {
     const c = controllerAt(world, i);

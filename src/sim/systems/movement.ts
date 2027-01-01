@@ -22,6 +22,7 @@ import type { Slot } from './formation';
 import { synergyMarch } from './synergy';
 import { groundSpeedFactor } from './terraform';
 import { rushFactor } from './myr';
+import { dashFactor } from './trMyriaden';
 import { rollDirection, rollsPast, rollsThrough } from './ksTechnoclan';
 
 /** Wie stark sich überlappende Einheiten auseinanderschieben (0..1). */
@@ -84,7 +85,7 @@ export function updateMovement(world: World): void {
     const barrier = barrierSlow(world, e);
     const slowed = barrier < 1 ? Math.max(slow * barrier, Math.min(slow, sites.barrier.floor)) : slow;
     const retreatBoost = e.tf?.retreat && world.tick < e.tf.retreat.until ? world.rules.terraform.retreatSpeed : home ? world.rules.keystone.tf.homeSpeed : 1; // 27.10.: auf dem Rückzug schneller
-    const speed = ref * boost * slowed * retreatBoost * synergyMarch(world, e); // Lane-Bonus Wiese: außerhalb des Deckels
+    const speed = ref * boost * slowed * retreatBoost * synergyMarch(world, e) * dashFactor(world, e, target); // Lane-Bonus Wiese, Anlauf (Kniff): außerhalb des Deckels
 
     let dir: Vec2 = { x: 0, y: 0 };
     let chasing = false;

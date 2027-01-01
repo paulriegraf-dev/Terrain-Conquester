@@ -2,6 +2,7 @@ import { sq } from '../math';
 import { TRICK, hasTrick } from './tricks';
 import { landParcel, secondThrow, updateMyriadenStones } from './ksMyriaden';
 import { landLeap, updateBreakers } from './breaker';
+import { acidField, updateMyriadenTricks } from './trMyriaden';
 import type { BuildingId } from '../../data/buildings';
 import { MOVE_PROFILES } from '../../data/movement';
 import { UNITS } from '../../data/units';
@@ -11,6 +12,7 @@ import type { PlayerId, Vec2 } from '../types';
 import type { Burrow, Flight, World } from '../world';
 import { aliveModels, applyHits, blastHit, currentModelWounds } from './combat';
 import type { Hit } from './combat';
+import { giveHull, throughHull } from './hull';
 import { frailFactor } from './ksTerraformer';
 import { defenseOf, woundsPerShot } from './hitmath';
 import { lifeCap } from './lifespan';
@@ -43,6 +45,7 @@ export function updateMyr(world: World): void {
     }
   }
   updateMyriadenStones(world); // Schlusssteine: Todeswut, Minen, Luftpost
+  updateMyriadenTricks(world); // Kniffe: Witterung, Weiter Kreis, Nahabwehr, Weitwurf, Ersatzteile
   if (world.flights.length > 0) landFlights(world);
   updateBreakers(world); // Myr-Brechstange (Schlussstein Drohnen)
   if (world.burrows.length > 0) breakBurrows(world);
@@ -235,10 +238,12 @@ function landFlights(world: World): void {
     if (!world.grid.isPassable(Math.floor(pos.x), Math.floor(pos.y), profile)) pos = nearestPassable(world, pos, profile) ?? f.from;
     if (f.burrow) {
       burrowPod(world, f, pos, f.burrow);
+      acidField(world, f.owner, pos); // Säuregeschoss (Kniff Myr-Kanone)
       continue;
     }
     const u = world.addUnit(f.owner, def, pos, f.route);
     if (f.thrower !== undefined) u.thrownBy = f.thrower;
+    if (f.unit === 'taunter' && hasTrick(world, f.owner, 'bulwark')) giveHull(world, u, 'bulwark', undefined, TRICK.bulwark.seconds); // Bollwerk (Kniff)
     if (f.models < u.models) u.hp = Math.min(u.hp, f.models * u.modelWounds);
     u.mover!.committed = true; // gelandet in der gegnerischen Linie: kämpft dort weiter
     u.mover!.passedWaypoint = true;
@@ -255,7 +260,8 @@ function impact(world: World, owner: PlayerId, pos: Vec2, imp: { radius: number;
     const dx = o.pos.x - pos.x;
     const dy = o.pos.y - pos.y;
     if (dx * dx + dy * dy > r2) continue;
-    o.hp -= Math.min(imp.damage * frailFactor(world, o), currentModelWounds(o));
+    o.hitTick = world.tick;
+    o.hp -= throughHull(world, o, Math.min(imp.damage * frailFactor(world, o), currentModelWounds(o)));
     if (o.hp <= 1e-6) {
       o.hp = 0;
       world.destroy(o, owner);

@@ -5,7 +5,7 @@ import { energyCap } from './economy';
 import { TERRAIN_INDEX } from '../../data/terrain';
 import type { UnitDef, UnitId, WeaponDef } from '../../data/units';
 import type { Entity } from '../entity';
-import { dist, distToRect } from '../math';
+import { dist, distToRect, sq } from '../math';
 import type { PlayerId, Vec2 } from '../types';
 import type { FireStat, PendingProjectile, World } from '../world';
 import { controllerAt } from './influence';
@@ -13,14 +13,19 @@ import { homeAdvantage, siegeMultiplier } from './front';
 import { defenseOf, hitChance, woundsPerShot } from './hitmath';
 import { commandBonus } from './hero';
 import { aimPoint, rangeTo } from './targeting';
-import { ambushFactor, dugInFactor, onHit, slowDown } from './terraform';
+import { dugInFactor, onHit } from './terraform';
 import { tryLaunch } from './myr';
 import { synergyApBonus, synergyDamageFactor } from './synergy';
 import { hasKeystone, trySplit } from './keystone';
 import { bomberBlast, furyOf, throwsNothing } from './ksMyriaden';
+import { ambushHits, packRate, screenRadius, terraWeapon } from './trTerraformer';
+import { mudOnHit } from './mud';
 import { deflects, emitRail, hitTechnoclan, railVictims, shielded } from './ksTechnoclan';
+import { throughHull } from './hull';
 import { frailFactor, gripped, hitTerraformer, quakeWeapon } from './ksTerraformer';
-import { TRICK, acidField, hasTrick, onTrickShot, trickDamageTaken, warmupRate } from './tricks';
+import { TRICK, hasTrick, onTrickShot, trickDamageTaken, warmupRate } from './tricks';
+import { acidField, overclocked, volleySpread } from './trMyriaden';
+import { hazeMalus, impactTechnoclan, killShot, landEchoes, salvoFactor, struckTechnoclan } from './trTechnoclan';
 
 export interface Hit {
   target: Entity;
@@ -56,6 +61,7 @@ export function updateCombat(world: World): void {
   shields = shieldMap(world);
   // Schaden beim Einschlag (rules.projectiles.impact): gelandete Geschosse zuerst einsammeln.
   if (world.projectiles.length > 0) landProjectiles(world, hits);
+  landEchoes(world, hits); // Zweiter Schlag (Kniff Batterie)
 
   for (const e of world.entities) {
     const w = e.weapon;
@@ -90,7 +96,7 @@ export function updateCombat(world: World): void {
     // Werfer (Myr-Kanone, -Katapult): statt eines Schusses eigene Myrs werfen, solange eine Ladung da ist.
     const udef = e.kind === 'unit' ? UNITS[e.defId as UnitId] : undefined;
     const fury = furyOf(world, e); // Todeswut: alte Drohnen und (Schlussstein Hund) die ganze Lane feuern und werfen schneller
-    const haste = fury ? fury.fireRate : 1;
+    const haste = overclocked(world, e, fury ? fury.fireRate : 1); // Übertakten (Kniff Drohnen)
     // Sprengetopp (25.10.): erst die Sprengladungen werfen, danach Kamikaze.
     if (udef?.charges && (e.charges ?? 0) > 0) {
       throwCharge(world, e, t, udef.charges);
@@ -103,13 +109,12 @@ export function updateCombat(world: World): void {
     const launchRange = launch ? launch.range + (e.defId === 'catapult' && hasTrick(world, e.owner, 'longThrow') ? TRICK.longThrow.range : 0) : 0;
     if (launch && !e.stoneMode && !throwsNothing(world, e) && rangeTo(e, t) <= launchRange && tryLaunch(world, e, t, consumed)) {
       w.ready = Math.max(1, Math.round((launch.cooldown * world.tps) / haste));
-      acidField(world, e, aimPoint(e, t)); // Säuregeschoss (Kniff Myr-Kanone)
       continue;
     }
+    if (e.defId === 'catapult' && rangeTo(e, t) > w.baseDef.range) continue; // Weitwurf (Kniff) gilt nur für Verspotter, nicht für Steine
     let damage = damagePerWound(world, e, t);
     if (damage <= 0) continue;
     if (t.kind === 'wall') world.wallHitters[e.owner].add(e.id); // Messung: bricht statt umgeht
-    if (e.tf) damage *= ambushFactor(world, e); // Hinterhalt
     if (e.weaken && world.tick < e.weaken.until) damage *= e.weaken.damage; // geschwächt (Schlammschleuder)
     if (e.power !== undefined) damage *= e.power; // Gerufener mit gemindertem Kraft-Pool des Beschwörers
     damage *= flankFactor(world, e); // Flankenangriff nach dem Überqueren einer gegnerischen Schlucht
@@ -128,7 +133,7 @@ export function updateCombat(world: World): void {
 
     // Myriaden: Masse als Stärke, Munition wörtlich, Kamikaze.
     const def = e.kind === 'unit' ? UNITS[e.defId as UnitId] : undefined;
-    let factor = 1;
+    let factor = ambushHits(world, e, t); // Hinterhalt (Kniff Borkenschützen)
     let swarmAp = 0;
     if (def?.swarm && def.swarm.perNeighbor > 0) {
       const sb = swarmBonus(world, e, def.swarm.perNeighbor, def.swarm.max, def.swarm.radius);
@@ -147,11 +152,12 @@ export function updateCombat(world: World): void {
       if (rock && rocks && t.kind !== 'unit') damage *= rocks.structureBonus;
     }
 
+    factor *= salvoFactor(world, e); // Volle Ladung (Kniff Koloss)
     const shots = aliveModels(e) * w.def.shots;
-    const bonus = commandBonus(world, e) + techHit;
+    const bonus = commandBonus(world, e) + techHit - hazeMalus(world, e); // Qualm (Kniff Plasmawerfer)
     const blast = rock ? undefined : w.def.blast; // Felsen: kein Explosiv-Bonus gegen Masse
     const apBonus = swarmAp + synergyApBonus(world, e); // Lane-Bonus Geröll
-    const wdef = quakeWeapon(world, e, apBonus > 0 ? { ...w.def, ap: w.def.ap + apBonus } : w.def);
+    const wdef = terraWeapon(world, e, quakeWeapon(world, e, apBonus > 0 ? { ...w.def, ap: w.def.ap + apBonus } : w.def));
     const expected = (shots + blastShots(blast, t)) * woundsPerShot(wdef, defenseOf(world, t, e), bonus) * factor;
     const bounced = shielded(world, t, e.pos, wdef); // Energieschild: auch keine Zustände beim Abfeuern
     // Zersetzung: Drohnen-Schüsse weichen die Rüstung schwerer Einheiten auf (zählt für die nächsten Schüsse).
@@ -173,7 +179,7 @@ export function updateCombat(world: World): void {
       c.until = world.tick + Math.round(sm.seconds * world.tps);
       t.corrosion = c;
     }
-    // Technoclan-Verbund/Elite (25.10.): Panzerriss, Sperrfeuer, Zielmarkierung für alle.
+    // Technoclan-Verbund/Elite (25.10.): Panzerriss, Zielmarkierung für alle.
     if (tech && !bounced) {
       const m = tech.mods;
       if (m.crack && t.kind === 'unit' && t.armor === 'heavy') {
@@ -182,7 +188,6 @@ export function updateCombat(world: World): void {
         c.until = Math.max(c.until, world.tick + Math.round(m.crack.seconds * world.tps));
         t.corrosion = c;
       }
-      if (m.slowHit && t.kind === 'unit') slowDown(world, t, world.tick + Math.round(m.slowHit.seconds * world.tps), m.slowHit.factor);
       if (tech.eliteFx?.mark && t.kind === 'unit') t.mark = { owner: e.owner, until: world.tick + 2 * world.tps };
     }
     // Hainhüter (25.10.): anhaltender Beschuss verwurzelt Schwere (mit Schlussstein Wald: jeder Treffer, siehe hitTerraformer).
@@ -204,22 +209,23 @@ export function updateCombat(world: World): void {
     if (!def?.kamikaze && !impact && !bounced) collect(w.acc, t, expected, damage, e.owner, hits, e.defId);
     if (wdef.splash && !impact) splashHits(world, e, t, wdef, shots, factor, bonus, hits, blast);
     // Durchschuss: der nächste Gegner hinter dem Ziel bekommt einen Teil der Schüsse ab.
-    if (w.def.pierce && t.kind === 'unit' && !impact) {
+    if (wdef.pierce && t.kind === 'unit' && !impact) {
       const behind = nextBehind(world, e, t);
       if (behind) {
         const dmg = damagePerWound(world, e, behind);
-        if (dmg > 0) collect(w.acc, behind, shots * w.def.pierce * factor * woundsPerShot(wdef, defenseOf(world, behind, e), bonus), dmg, e.owner, hits, e.defId);
+        if (dmg > 0) collect(w.acc, behind, shots * wdef.pierce * factor * woundsPerShot(wdef, defenseOf(world, behind, e), bonus), dmg, e.owner, hits, e.defId);
       }
     }
     trimAccumulator(w.acc, t.id);
     // Netz-Aufstieg (Technoclan): kurz schnelleres Feuer.
-    const rate = haste * warmupRate(world, e, t) * (e.net && world.tick < e.net.ascendUntil ? world.rules.network.ascendFireRate : 1) * (e.stoneMode && def?.stoneMode ? def.stoneMode.rate : 1);
-    w.ready = rate !== 1 ? Math.max(1, Math.round(w.cooldownTicks / rate)) : w.cooldownTicks;
+    const rate = haste * warmupRate(world, e, t) * packRate(world, e) * (e.net && world.tick < e.net.ascendUntil ? world.rules.network.ascendFireRate : 1) * (e.stoneMode && def?.stoneMode ? def.stoneMode.rate : 1);
+    // Drohnen nehmen Bruchteile eines Ticks mit: gerundet wäre Übertakten in Todeswut (7,5 statt 8 Ticks) wirkungslos.
+    const reload = w.cooldownTicks / rate;
+    w.ready = rate === 1 ? w.cooldownTicks : Math.max(1, e.defId === 'drone' ? reload + w.ready : Math.round(reload));
     e.combatTick = world.tick;
     if (e.tf && bounced) e.tf.lastShot = world.tick;
     else if (e.tf) onHit(world, e, t); // Terra-Former: letzter Schuss, Frost-Treffer
-    if (!bounced) onTrickShot(world, e, t); // Kniffe (v2): Zielfunk, Kältekern
-    if (def?.launch) acidField(world, e, aimPoint(e, t));
+    if (!bounced) onTrickShot(world, e, t); // Kniffe (v2): Zielfunk
     const heavy = e.kind === 'hq' || w.def.damage >= 30;
     if (def?.kamikaze) world.emit({ type: 'shot', owner: e.owner, from: { x: e.pos.x, y: e.pos.y }, to: aimPoint(e, t), heavy });
     else {
@@ -380,6 +386,7 @@ function landProjectiles(world: World, hits: Hit[]): void {
     const acc = live ? live.weapon!.acc : new Map<number, number>();
     const fire = world.players[p.attacker].stats.fire[p.src];
     const target = world.get(p.target);
+    if (p.src === 'myrcannon') acidField(world, p.attacker, p.point); // Säuregeschoss (Kniff)
     // Wer sich inzwischen eingegraben hat (Mine), dem fliegt gezieltes Feuer über den Kopf.
     let struck: Entity | undefined = target && target.alive && (!target.mine || p.wdef.splash) ? target : undefined;
     let expected = p.expected;
@@ -400,12 +407,14 @@ function landProjectiles(world: World, hits: Hit[]): void {
     if (struck && damage > 0 && expected > 0) {
       collect(acc, struck, expected, damage, p.attacker, hits, p.src);
       keystoneHit(world, p.attacker, p.src, struck);
+      struckTechnoclan(world, p, struck, live, hits); // Fangschuss, Qualm, Abpraller
     }
     for (const o of line ?? []) {
       if (o === struck || deflects(world, o, p.from, p.wdef)) continue;
       const dmg = live && p.dpw0 > 0 ? (p.damage * damagePerWound(world, live, o)) / p.dpw0 : p.damage;
       collect(acc, o, p.shots * woundsPerShot(p.wdef, defenseOf(world, o, live), p.bonus), dmg, p.attacker, hits, p.src);
       keystoneHit(world, p.attacker, p.src, o);
+      killShot(world, p, o, hits);
     }
     if (line && !rails.has(p.shooter)) {
       rails.add(p.shooter);
@@ -419,6 +428,7 @@ function landProjectiles(world: World, hits: Hit[]): void {
         const n = (p.shots + blastShots(p.blast, o) * p.share) * (live.tech?.eliteFx?.splashFull ? 1 : 0.5);
         collect(acc, o, n * woundsPerShot(p.wdef, defenseOf(world, o, live), p.bonus), dmg, p.attacker, hits, p.src);
         keystoneHit(world, p.attacker, p.src, o);
+        if (p.wdef.clump) mudOnHit(world, live, o);
         world.players[p.attacker].stats.splashHits++;
       }
     }
@@ -429,9 +439,11 @@ function landProjectiles(world: World, hits: Hit[]): void {
         if (dmg > 0) {
           collect(acc, behind, p.shots * p.wdef.pierce * woundsPerShot(p.wdef, defenseOf(world, behind, live), p.bonus), dmg, p.attacker, hits, p.src);
           keystoneHit(world, p.attacker, p.src, behind);
+          if (p.src === 'wardMeadow') world.emit({ type: 'terraTrick', owner: p.attacker, what: 'blade', entity: live.id, pos: { x: struck.pos.x, y: struck.pos.y }, to: { x: behind.pos.x, y: behind.pos.y } });
         }
       }
     }
+    impactTechnoclan(world, p, live); // Leuchtmunition, Zweiter Schlag
     if (live) trimAccumulator(acc, struck?.id ?? -1);
   }
   world.projectiles = keep;
@@ -475,6 +487,7 @@ export function applyHits(world: World, hits: Hit[]): void {
     const t = h.target;
     if (!t.alive) continue;
     t.combatTick = world.tick;
+    t.hitTick = world.tick;
     const fire = h.src ? world.players[h.attacker].stats.fire[h.src] : undefined;
     const damage = h.damage * frailFactor(world, t); // Vereisung: von allem mehr, auch von Schlamm und Brand
     if (fire) fire.potential += h.wounds * damage;
@@ -485,6 +498,10 @@ export function applyHits(world: World, hits: Hit[]): void {
         const absorbed = Math.min(t.stationShield, dealt);
         t.stationShield -= absorbed;
         dealt -= absorbed;
+        if (dealt <= 0) continue;
+      }
+      if (t.hull) {
+        dealt = throughHull(world, t, dealt);
         if (dealt <= 0) continue;
       }
       // Statistik nach der Runde: Schaden je eigener Einheitenart und je getroffener Art.
@@ -515,24 +532,26 @@ export function applyHits(world: World, hits: Hit[]): void {
   }
 }
 
-/** Sprengladung werfen (Myr-Sprengetopp): fliegt `flight` s, explodiert dann am Ziel (siehe landCharge in myr.ts). */
+/** Sprengladung werfen (Myr-Sprengetopp): fliegt `flight` s, explodiert dann am Ziel (siehe landCharge in myr.ts). Bündelwurf (Kniff): alle auf einmal. */
 function throwCharge(world: World, e: Entity, t: Entity, c: NonNullable<UnitDef['charges']>): void {
-  e.charges = (e.charges ?? 0) - 1;
+  const spots = volleySpread(world, e, t);
+  e.charges = (e.charges ?? 0) - spots.length;
   const base = UNITS[e.defId as UnitId].weapon!;
   // Review 18.11.: die erforschte Waffe des Verbands (Ausrüstung: Stärke, Durchschlag, Schaden ×) statt der Stammdaten –
   // sonst erreichte die Brut-Ausrüstung die Ladungen nie. Der Ladungsschaden skaliert mit dem Schaden-Faktor der Forschung.
   const w = e.weapon?.def ?? base;
   const damage = c.damage * (base.damage > 0 ? w.damage / base.damage : 1) * synergyDamageFactor(world, e);
-  world.flights.push({
+  for (const [k, to] of spots.entries()) world.flights.push({
     owner: e.owner,
     unit: e.defId as UnitId,
     models: 0,
     from: { x: e.pos.x, y: e.pos.y },
-    to: { x: t.pos.x, y: t.pos.y },
+    to,
     start: world.tick,
     land: world.tick + Math.max(1, Math.round(c.flight * world.tps)),
     route: e.mover?.route ?? 'mid',
     charge: { target: t.id, damage, radius: c.radius, weapon: { ...w, damage } },
+    volley: spots.length > 1 ? k + 1 : undefined,
   });
   const land = world.tick + Math.max(1, Math.round(c.flight * world.tps));
   world.emit({ type: 'shot', owner: e.owner, from: { x: e.pos.x, y: e.pos.y }, to: { x: t.pos.x, y: t.pos.y }, heavy: true, shooter: e.id, target: t.id, unit: e.defId, group: 0, groups: 1, spawn: world.tick, land });
@@ -610,7 +629,7 @@ export function nearTerrain(world: World, e: Entity, terrain: number, radius: nu
 }
 
 /** Explosiv: +1 Schuss je `blast` lebende Modelle des Ziels (0 ohne Explosiv-Waffe). */
-function blastShots(blast: number | undefined, t: Entity): number {
+export function blastShots(blast: number | undefined, t: Entity): number {
   return blast ? Math.floor(aliveModels(t) / blast) : 0;
 }
 
@@ -646,12 +665,11 @@ export function damagePerWound(world: World, e: Entity, t: Entity): number {
   const w = e.weapon!;
   let damage = w.def.damage * synergyDamageFactor(world, e); // Lane-Bonus Matsch
   if (t.kind === 'unit' && w.def.vs) damage *= w.def.vs[t.armor] ?? 1; // Schadensfaktor gegen diese Panzerung
-  // Technoclan (25.10.): Wallbrecher, Gebäudeschaden des Schützen; erlittener Schaden des Ziels (Panzerung, Schutz).
+  // Technoclan (25.10.): Gebäudeschaden des Schützen; erlittener Schaden des Ziels (Panzerung, Schutz).
   if (e.tech) {
-    if (t.kind === 'wall' && e.tech.mods.wallBreak) damage *= e.tech.mods.wallBreak;
     if ((t.kind === 'building' || t.kind === 'hq') && e.tech.mods.structure) damage *= e.tech.mods.structure;
   }
-  damage *= trickDamageTaken(world, t); // Rollschild, Harzborke (v2)
+  damage *= trickDamageTaken(world, t, e); // Rollschild, Harzborke, Granitkern, Fels
   if (t.tech) {
     if (t.tech.mods.damageTaken) damage *= t.tech.mods.damageTaken;
     if (t.tech.guardOn && t.tech.mods.guard) damage *= t.tech.mods.guard.damageTaken;
@@ -692,7 +710,7 @@ function shieldMap(world: World): Map<number, number> {
     if (!s.alive || s.kind !== 'unit') continue;
     const aura = UNITS[s.defId as UnitId].shieldAura;
     if (!aura) continue;
-    const r2 = aura.radius * aura.radius;
+    const r2 = sq(screenRadius(world, s, aura.radius));
     for (const o of world.entities) {
       if (!o.alive || o.kind !== 'unit' || o.owner !== s.owner || o === s) continue;
       const dx = o.pos.x - s.pos.x;
@@ -708,7 +726,7 @@ function shieldMap(world: World): Map<number, number> {
 const ACC_LIMIT = 24;
 
 /** Erwartete Wunden sammeln; ganze Wunden werden zu Treffern. */
-function collect(acc: Map<number, number>, t: Entity, expected: number, damage: number, attacker: PlayerId, hits: Hit[], src?: string): void {
+export function collect(acc: Map<number, number>, t: Entity, expected: number, damage: number, attacker: PlayerId, hits: Hit[], src?: string): void {
   const sum = (acc.get(t.id) ?? 0) + expected;
   const wounds = Math.floor(sum + 1e-9);
   const rest = sum - wounds;

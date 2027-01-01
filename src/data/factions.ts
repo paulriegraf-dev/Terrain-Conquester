@@ -63,15 +63,22 @@ export interface UpgradeDef {
   fork?: string;
   /** Schlussstein (26.10.): ändert eine Regel der Einheitenart (siehe data/keystones.ts). */
   keystone?: boolean;
-  /** Spezialisierung (v2, 16.11.): kleiner Kniff, den die Systeme über hasTrick lesen. */
+  /** Kniff der Einheit, den die Systeme über hasTrick lesen; einer je Einheit und Partie (`fork`). */
   trick?: TrickId;
+  kind?: TrickKind;
 }
 
-/** Kniffe der Säule Spezialisierung (v2, 16.11.). */
+/** Kniffe: je Einheit wählt der Spieler einen von zwei oder drei (01.01.2027, docs/ausbau/vorschlag-c-kniffe.md). */
 export type TrickId =
-  | 'calmHand' | 'plasmaBurn' | 'callOut' | 'spotter' | 'ricochet' | 'warmup' | 'ram'
-  | 'lastBite' | 'dash' | 'scent' | 'acid' | 'longThrow' | 'rollShield'
-  | 'meadowWay' | 'resinBark' | 'toughMud' | 'coldCore' | 'graniteCore';
+  | 'calmHand' | 'killShot' | 'arc' | 'smoke' | 'healWave' | 'rescueShield' | 'spotter' | 'lastSignal'
+  | 'secondStrike' | 'flare' | 'warmup' | 'followUp' | 'fullCharge' | 'stomp' | 'rest' | 'overclock'
+  | 'scavenge' | 'dash' | 'volley' | 'scent' | 'wideCircle' | 'acid' | 'closeGuard' | 'longThrow'
+  | 'bulwark' | 'rollShield' | 'spareParts' | 'throwBlade' | 'pack' | 'ambush' | 'resinBark' | 'bigClump'
+  | 'mudCrust' | 'iceShards' | 'wideScreen' | 'graniteCore' | 'rockShelter';
+
+/** Art eines Kniffs: wie er Schaden macht, stark in einer bestimmten Lage, oder Hilfe ohne Schaden. */
+export type TrickKind = 'damage' | 'quirk' | 'utility';
+export const TRICK_KIND_NAME: Record<TrickKind, string> = { damage: 'Schaden', quirk: 'Eigenheit', utility: 'Nutzen' };
 
 export interface FactionBuilding {
   name: string;
@@ -269,12 +276,12 @@ const healing = (unit: UnitId): UpgradeDef[] => {
 export const NATURE_STEPS = { attack: (['S', 'AP', 'D'] as const).map((st) => WEAPON_STEPS[st].effect), armor: (['T', 'SV', 'W'] as const).map((st) => ARMOR_STEPS[st].effect) };
 
 /**
- * Spezialisierung (v2, 16.11.): je Einheit ein kleiner sichtbarer Kniff – eine Regel statt einer flachen Zahl. Die Wirkung
- * lesen die Systeme über `hasTrick` (sim/systems/tricks.ts); `effect` trägt nur, was sich als Zahl ausdrückt.
- * Forschungszeit einheitlich ≈ Kosten / 8 Sekunden.
+ * Spezialisierung (01.01.2027): je Einheit zwei oder drei Kniffe, von denen der Spieler einen wählt – für die ganze Partie. Jeder ist
+ * eine Regel statt einer flachen Zahl; die Systeme lesen sie über `hasTrick` (sim/systems/tricks.ts, Werte in TRICK).
+ * Alle Optionen einer Einheit kosten gleich viel. Forschungszeit einheitlich ≈ Kosten / 8 Sekunden.
  */
-function trick(unit: UnitId, id: TrickId, name: string, description: string, cost: number, effect: UpgradeEffect = {}): UpgradeDef {
-  return { id: `${unit}-${id}`, unit, name, description, cost, seconds: Math.round(cost / 8), effect, trick: id };
+function tricks(unit: UnitId, cost: number, options: [TrickId, TrickKind, string, string][]): UpgradeDef[] {
+  return options.map(([id, kind, name, description]) => ({ id: `${unit}-${id}`, unit, name, description, cost, seconds: Math.round(cost / 8), effect: {}, trick: id, kind, fork: `${unit}-trick` }));
 }
 
 /**
@@ -368,13 +375,34 @@ export const FACTIONS: Readonly<Record<FactionId, FactionDef>> = {
       ...weapons('gunner', ['BS', 'S', 'D']), ...armor('gunner', ['T', 'T', 'W']),
       ...weapons('colossus', ['AP', 'BS', 'D']), ...armor('colossus', ['T', 'W', 'W']),
       // v2 (16.11.): Spezialisierung – ein kleiner Kniff je Einheit.
-      trick('sniper', 'calmHand', 'Ruhige Hand', 'nach 3 s Stillstand Reichweite +1', 100),
-      trick('plasma', 'plasmaBurn', 'Plasmabrand', 'getroffene Gegner 1 s um 30 % langsamer', 100),
-      trick('nanomedic', 'callOut', 'Notruf', 'springt zu einem eigenen Verband unter 30 % Leben in 4 Kacheln (alle 15 s)', 90),
-      trick('hoverscout', 'spotter', 'Zielfunk', 'sein Ziel ist 3 s markiert: alle eigenen Verbände treffen es 1 leichter', 90),
-      trick('battery', 'ricochet', 'Abpraller', 'jeder Treffer springt auf den nächsten Gegner dahinter weiter', 110, { pierce: 1 }),
-      trick('gunner', 'warmup', 'Warmlaufen', 'Feuerrate steigt je Sekunde Dauerfeuer auf dasselbe Ziel, bis +40 %', 100),
-      trick('colossus', 'ram', 'Rammbock', 'bricht Erdwälle doppelt so schnell', 110),
+      ...tricks('sniper', 100, [
+        ['calmHand', 'quirk', 'Ruhige Hand', 'Steht er 3 s still, schießt er eine Kachel weiter.'],
+        ['killShot', 'damage', 'Fangschuss', 'Ein fast zerstörter Gegner fällt beim nächsten Treffer.'],
+      ]),
+      ...tricks('plasma', 100, [
+        ['arc', 'damage', 'Abpraller', 'Jede Salve springt auf den nächsten Gegner über.'],
+        ['smoke', 'utility', 'Qualm', 'Sein Ziel steht im Qualm und trifft schlechter.'],
+      ]),
+      ...tricks('nanomedic', 90, [
+        ['healWave', 'utility', 'Heilwelle', 'Alle 8 s heilt eine Welle alle eigenen Verbände im Umkreis.'],
+        ['rescueShield', 'quirk', 'Notschild', 'Ein schwer angeschlagener Verband in seiner Nähe bekommt einen Schild.'],
+      ]),
+      ...tricks('hoverscout', 90, [
+        ['spotter', 'utility', 'Zielfunk', 'Sein Ziel ist markiert, alle eigenen Verbände treffen es leichter.'],
+        ['lastSignal', 'utility', 'Letztes Signal', 'Wo er fällt, bleibt das Gelände 15 s aufgedeckt.'],
+      ]),
+      ...tricks('battery', 110, [
+        ['secondStrike', 'damage', 'Zweiter Schlag', 'Kurz nach dem Einschlag schlägt es an derselben Stelle noch einmal ein.'],
+        ['flare', 'utility', 'Leuchtmunition', 'Jeder Einschlag deckt die Umgebung auf.'],
+      ]),
+      ...tricks('gunner', 100, [
+        ['warmup', 'damage', 'Warmlaufen', 'Je länger er auf dasselbe Ziel feuert, desto schneller schießt er.'],
+        ['followUp', 'utility', 'Nachsetzen', 'Fällt sein Ziel, rückt er mit Schub nach.'],
+      ]),
+      ...tricks('colossus', 110, [
+        ['fullCharge', 'damage', 'Volle Ladung', 'Nach einer Feuerpause trifft seine erste Salve doppelt.'],
+        ['stomp', 'quirk', 'Stampfer', 'Stehen Gegner direkt an ihm, stampft er sie nieder.'],
+      ]),
       // Schlusssteine: seit 16.11. eine Regel je Einheit wie bei den anderen Fraktionen.
       ...(['sniper', 'plasma', 'hoverscout', 'battery', 'gunner', 'colossus', 'nanomedic'] as const).flatMap((u) => keystoneUpgrade(u)),
     ],
@@ -415,12 +443,31 @@ export const FACTIONS: Readonly<Record<FactionId, FactionDef>> = {
       ...weapons('catapult', ['AP', 'AP', 'D']), ...armor('catapult', ['T', 'SV', 'W']),
       ...weapons('sphere', ['S', 'BS', 'D']), ...armor('sphere', ['T', 'T', 'W']),
       // v2 (16.11.): Spezialisierung – ein kleiner Kniff je Einheit.
-      trick('drone', 'lastBite', 'Letzter Biss', 'verfällt eine Drohne nahe am Kampf, beißt sie ein letztes Mal mit doppeltem Schaden', 120),
-      trick('bomber', 'dash', 'Anlauf', 'die letzten 3 Kacheln vor dem Ziel +60 % Tempo', 100),
-      trick('hound', 'scent', 'Witterung', 'Gegner in seiner Aura bleiben 5 s im Nebel sichtbar', 100),
-      trick('myrcannon', 'acid', 'Säuregeschoss', 'Einschlag hinterlässt 3 s Säure: Gegner darin haben 1 Rüstung weniger', 120),
-      trick('catapult', 'longThrow', 'Weitwurf', 'Verspotter fliegen 2 Kacheln weiter und landen mit einem Aufprall', 130, { range: 2 }),
-      trick('sphere', 'rollShield', 'Rollschild', 'in Bewegung 20 % weniger Schaden', 130),
+      ...tricks('drone', 120, [
+        ['rest', 'utility', 'Ruhemodus', 'Außer Gefecht im eigenen Gebiet steht ihre Uhr still.'],
+        ['overclock', 'damage', 'Übertakten', 'Im Kampf feuern sie schneller, ihre Uhr läuft dafür doppelt so schnell.'],
+        ['scavenge', 'quirk', 'Ausschlachten', 'Fällt ein Gegner neben ihnen, läuft ihre Uhr zurück.'],
+      ]),
+      ...tricks('bomber', 100, [
+        ['dash', 'quirk', 'Anlauf', 'Auf den letzten Kacheln rast er ins Ziel.'],
+        ['volley', 'damage', 'Bündelwurf', 'Er wirft alle vier Ladungen auf einmal.'],
+      ]),
+      ...tricks('hound', 100, [
+        ['scent', 'utility', 'Witterung', 'Was er gesehen hat, bleibt 8 s im Nebel sichtbar.'],
+        ['wideCircle', 'quirk', 'Weiter Kreis', 'Seine Heilung und Wartung reichen deutlich weiter.'],
+      ]),
+      ...tricks('myrcannon', 120, [
+        ['acid', 'quirk', 'Säuregeschoss', 'Ihr Einschlag hinterlässt Säure, die Rüstung zerfrisst.'],
+        ['closeGuard', 'damage', 'Nahabwehr', 'Kommt ihr ein Gegner zu nah, feuert sie doppelt so schnell.'],
+      ]),
+      ...tricks('catapult', 130, [
+        ['longThrow', 'utility', 'Weitwurf', 'Verspotter fliegen weiter und schlagen hart auf.'],
+        ['bulwark', 'quirk', 'Bollwerk', 'Ein gelandeter Verspotter ist 3 s unverwundbar.'],
+      ]),
+      ...tricks('sphere', 130, [
+        ['rollShield', 'utility', 'Rollschild', 'Solange sie rollt, prallt ein Drittel des Schadens ab.'],
+        ['spareParts', 'quirk', 'Ersatzteile', 'Beschädigt baut sie alternde Drohnen in sich ein.'],
+      ]),
       ...(['catapult', 'drone', 'bomber', 'myrcannon', 'sphere', 'hound'] as const).flatMap((u) => keystoneUpgrade(u)),
     ],
     buildingUpgrades: [
@@ -459,12 +506,27 @@ export const FACTIONS: Readonly<Record<FactionId, FactionDef>> = {
       ...weapons('wardMud', ['S', 'BS', 'D']), ...armor('wardMud', ['T', 'SV', 'W']),
       ...weapons('wardSnow', ['S', 'AP', 'D']), ...armor('wardSnow', ['T', 'SV', 'W']),
       ...weapons('wardRubble', ['S', 'AP', 'D']), ...armor('wardRubble', ['T', 'W', 'W']),
-      // v2 (16.11.): Spezialisierung je Linie – wirkt auf Wächter und Gerufenen.
-      trick('wardMeadow', 'meadowWay', 'Weidegang', 'Halmläufer und Steppenjäger auf eigener Wiese +20 % Tempo', 140),
-      trick('wardForest', 'resinBark', 'Harzborke', 'Borkenschützen und Hainhüter nehmen auf eigenem Wald 25 % weniger Schaden', 140),
-      trick('wardMud', 'toughMud', 'Zäher Schlamm', 'Einschlag der Schlammschleuder zieht Gegner 1 Kachel heran; Schlammwerfer bremsen 1 s länger', 140),
-      trick('wardSnow', 'coldCore', 'Kältekern', 'wer einen Frostwächter trifft, ist 1 s langsamer; Frostwelle Radius +1', 140),
-      trick('wardRubble', 'graniteCore', 'Granitkern', 'Steinwächter im Stillstand alle 5 s +1 Rüstung (bis +2); Frontbrecher-Aufschlag wirft Splitter', 140),
+      // v2 (16.11.): Spezialisierung je Linie – seit 01.01.2027 nur noch für den Wächter, nie für den Gerufenen.
+      ...tricks('wardMeadow', 140, [
+        ['throwBlade', 'damage', 'Wurfklinge', 'Seine Klinge fliegt weiter und trifft auch den Gegner dahinter.'],
+        ['pack', 'quirk', 'Meute', 'Jagen drei Halmläufer dasselbe Ziel, greifen sie schneller an.'],
+      ]),
+      ...tricks('wardForest', 140, [
+        ['ambush', 'damage', 'Hinterhalt', 'Nach kurzer Ruhe trifft die erste Salve dreifach.'],
+        ['resinBark', 'utility', 'Harzborke', 'Schüsse aus der Ferne prallen zu einem Drittel ab.'],
+      ]),
+      ...tricks('wardMud', 140, [
+        ['bigClump', 'damage', 'Großer Klumpen', 'Jeder dritte Wurf ist riesig und trifft ringsum.'],
+        ['mudCrust', 'utility', 'Schlammkruste', 'Bleibt er unbehelligt, trocknet eine Kruste, die den nächsten Treffer abfängt.'],
+      ]),
+      ...tricks('wardSnow', 140, [
+        ['iceShards', 'damage', 'Eissplitter', 'Fällt ein gebremster Gegner, zersplittert er und trifft seine Nachbarn.'],
+        ['wideScreen', 'utility', 'Weiter Schirm', 'Sein Schirm deckt auch die zweite Reihe.'],
+      ]),
+      ...tricks('wardRubble', 140, [
+        ['graniteCore', 'quirk', 'Granitkern', 'Steht er fest, steckt er deutlich mehr ein.'],
+        ['rockShelter', 'utility', 'Fels in der Brandung', 'Truppen hinter ihm nehmen weniger Schaden.'],
+      ]),
       // 26.10. spät: ein Schlussstein je Linie (Wächter + Gerufener), an der Linienfabrik.
       ...(['wardMeadow', 'wardForest', 'wardMud', 'wardSnow', 'wardRubble'] as const).flatMap((u) => keystoneUpgrade(u)),
     ],

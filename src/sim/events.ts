@@ -85,6 +85,15 @@ export type SimEventData =
   | { type: 'orbit'; owner: PlayerId; pos: Vec2; radius: number; land: number }
   /** Energieschild: Schuss aus `from` prallt an diesem Verband ab. */
   | { type: 'deflect'; owner: PlayerId; entity: number; pos: Vec2; from: Vec2 }
+  /** Schutzhülle (Kniffe): spannt sich auf bzw. zerspringt. */
+  | { type: 'hull'; owner: PlayerId; entity: number; kind: 'rescue' | 'bulwark' | 'crust'; pos: Vec2; broke: boolean }
+  /** Kniffe der Terra-Former: Klinge fliegt weiter, Salve aus dem Hinterhalt, großer Klumpen geworfen, Gebremster zersplittert. */
+  | { type: 'terraTrick'; owner: PlayerId; what: 'blade' | 'ambush' | 'clump' | 'shards'; entity: number; pos: Vec2; to: Vec2 }
+  /**
+   * Kniffe des Technoclans (systems/trTechnoclan.ts): Fangschuss (`to` = Schütze), Abpraller (`ids` = Ziel und Übersprungener),
+   * Heilwelle (`ids` = Geheilte), Stampfer, Volle Ladung, Zweiter Schlag und Lichter (bis `until`).
+   */
+  | { type: 'tcTrick'; what: 'kill' | 'arc' | 'wave' | 'stomp' | 'charged' | 'echo' | 'flare' | 'signal'; owner: PlayerId; pos: Vec2; entity?: number; to?: Vec2; ids?: number[]; until?: number }
   /** Walze: Verband überrollt. */
   | { type: 'rolled'; owner: PlayerId; entity: number; pos: Vec2 }
   /** Wiederaufbau: beginnt / fertig / abgebrochen. */
@@ -95,6 +104,8 @@ export type SimEventData =
   | { type: 'rage'; owner: PlayerId; route: Route; hound: number; pos: Vec2 }
   /** Luftpost: Drohnen-Paket fliegt (Landepunkt blinkt bis `land`). */
   | { type: 'parcel'; owner: PlayerId; from: Vec2; to: Vec2; land: number }
+  /** Ausschlachten, Ersatzteile (Kniffe): Teile fliegen vom Gefallenen bzw. Verbauten zu diesem Verband. */
+  | { type: 'parts'; owner: PlayerId; what: 'scavenge' | 'spare'; entity: number; from: Vec2; to: Vec2 }
   /** Battlesphäre teilt sich. */
   | { type: 'split'; owner: PlayerId; pos: Vec2; halves: [number, number] }
   /** Technoclan: Ein Mitglied erbt ein Protokoll eines gefallenen Mitglieds (ascend = steigt dadurch auf). */

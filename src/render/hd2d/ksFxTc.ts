@@ -70,43 +70,13 @@ export function technoclanEffects(stage: KsStage): KsEffects {
     const h = ((PFX[name].fh - PFX[name].py) / 32) * scale;
     stage.pfx({ name, lift: 0, scale }, world, x, y + h * 1.2, now, h);
   };
-  /** Höhe für flache Bodenbilder: über allen begehbaren Böden, sonst verschwänden sie unter der Nachbarkachel (Schnee neben Matsch). */
-  const low = (ground: number): number => Math.max(ground, 0.04) + 0.03;
   const play = (obj: THREE.Object3D, start: number, life: number, step: Timed['step']): void => {
     obj.visible = false;
     root.add(obj);
     timed.push({ obj, start, life, step });
   };
 
-  /** Flacher Ring bzw. Punkt auf dem Boden, `r` = Radius in Kacheln. */
-  const ground = (map: THREE.Texture, opacity = 1): THREE.Mesh => {
-    const m = new THREE.Mesh(PLANE, new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false, opacity }));
-    m.rotation.x = -Math.PI / 2;
-    m.renderOrder = 2;
-    return m;
-  };
-
-  /** Strahl: liegt auf der Strecke a–b und dreht seine Breitseite zur Kamera. */
-  const beam = (map: THREE.Texture, through: boolean): THREE.Mesh => {
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false, depthTest: !through, side: THREE.DoubleSide }));
-    m.renderOrder = 8;
-    return m;
-  };
-  const stretch = (m: THREE.Mesh, a: THREE.Vector3, b: THREE.Vector3, width: number, scroll = 0): void => {
-    const dir = b.clone().sub(a);
-    const len = Math.max(1e-3, dir.length());
-    dir.divideScalar(len);
-    const mid = a.clone().lerp(b, 0.5);
-    const side = stage.camera.position.clone().sub(mid).cross(dir).normalize();
-    m.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(dir, side, dir.clone().cross(side)));
-    m.position.copy(mid);
-    m.scale.set(len, width, 1);
-    const img = mapOf(m).image as HTMLCanvasElement;
-    const uv = m.geometry.attributes.uv as THREE.BufferAttribute;
-    const u = len / (img.width * PX);
-    for (let i = 0; i < 4; i++) uv.setX(i, (i % 2 === 0 ? 0 : u) - scroll);
-    uv.needsUpdate = true;
-  };
+  const stretch = (m: THREE.Mesh, a: THREE.Vector3, b: THREE.Vector3, width: number, scroll = 0): void => stretchBeam(stage.camera, m, a, b, width, scroll);
 
   const spray = (p: THREE.Vector3, n: number, speed: number, colors: readonly string[], life: number, now: number, up = 1): void => {
     for (let i = 0; i < n; i++) {
@@ -497,6 +467,41 @@ export function technoclanEffects(stage: KsStage): KsEffects {
 // ------------------------------------------------------------------ Hilfen
 
 const PLANE = new THREE.PlaneGeometry(1, 1);
+
+/** Höhe für flache Bodenbilder: über allen begehbaren Böden, sonst verschwänden sie unter der Nachbarkachel (Schnee neben Matsch). */
+export const low = (ground: number): number => Math.max(ground, 0.04) + 0.03;
+
+/** Flacher Ring bzw. Punkt auf dem Boden. */
+export function ground(map: THREE.Texture, opacity = 1): THREE.Mesh {
+  const m = new THREE.Mesh(PLANE, new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false, opacity }));
+  m.rotation.x = -Math.PI / 2;
+  m.renderOrder = 2;
+  return m;
+}
+
+/** Strahl, siehe `stretchBeam`. `through` = auch hinter Figuren und Bäumen zu sehen. */
+export function beam(map: THREE.Texture, through: boolean): THREE.Mesh {
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false, depthTest: !through, side: THREE.DoubleSide }));
+  m.renderOrder = 8;
+  return m;
+}
+
+/** Strahl auf die Strecke a–b legen, Breitseite zur Kamera. */
+export function stretchBeam(camera: THREE.Camera, m: THREE.Mesh, a: THREE.Vector3, b: THREE.Vector3, width: number, scroll = 0): void {
+  const dir = b.clone().sub(a);
+  const len = Math.max(1e-3, dir.length());
+  dir.divideScalar(len);
+  const mid = a.clone().lerp(b, 0.5);
+  const side = camera.position.clone().sub(mid).cross(dir).normalize();
+  m.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(dir, side, dir.clone().cross(side)));
+  m.position.copy(mid);
+  m.scale.set(len, width, 1);
+  const img = mapOf(m).image as HTMLCanvasElement;
+  const uv = m.geometry.attributes.uv as THREE.BufferAttribute;
+  const u = len / (img.width * PX);
+  for (let i = 0; i < 4; i++) uv.setX(i, (i % 2 === 0 ? 0 : u) - scroll);
+  uv.needsUpdate = true;
+}
 /** Vordere Hälfte einer Kuppel, offen zur Blickrichtung +z, oben flach abgeschnitten. */
 const DOME = new THREE.SphereGeometry(1, 24, 10, 0, Math.PI, Math.PI * 0.08, Math.PI * 0.42);
 
@@ -526,16 +531,16 @@ function domeMaterial(map: THREE.Texture): THREE.ShaderMaterial {
 const shieldRadius = (size: number, spread: number): number => size * SHIELD_R + spread * 0.5;
 const matOf = (o: THREE.Mesh | THREE.Sprite): THREE.MeshBasicMaterial => o.material as THREE.MeshBasicMaterial;
 const mapOf = (o: THREE.Mesh): THREE.Texture => matOf(o).map!;
-const fade = (o: THREE.Mesh, k: number): void => void (matOf(o).opacity = k);
+export const fade = (o: THREE.Mesh | THREE.Sprite, k: number): void => void (matOf(o).opacity = k);
 
-function setMap(o: THREE.Mesh, t: THREE.Texture): void {
+export function setMap(o: THREE.Mesh | THREE.Sprite, t: THREE.Texture): void {
   matOf(o).map = t;
 }
 
-function drop(o: THREE.Mesh): void {
+export function drop(o: THREE.Mesh | THREE.Sprite): void {
   o.removeFromParent();
   matOf(o).dispose();
-  if (o.geometry !== PLANE && o.geometry !== DOME) o.geometry.dispose();
+  if (o instanceof THREE.Mesh && o.geometry !== PLANE && o.geometry !== DOME) o.geometry.dispose();
 }
 
 /** Einzelbilder aus einem Sheet; leer, solange es lädt. */
@@ -705,7 +710,7 @@ function lazyTextures() {
 }
 
 /** Viele kleine Pixel in einem Zeichenaufruf: Rauch, Funken, Staub, Nano-Schwarm. */
-class PixelCloud {
+export class PixelCloud {
   private static readonly MAX = 900;
   private readonly pos = new Float32Array(PixelCloud.MAX * 3);
   private readonly col = new Float32Array(PixelCloud.MAX * 4);

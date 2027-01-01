@@ -13,7 +13,7 @@ const at = (ramp: string[], k: number): string => ramp[Math.max(0, Math.min(ramp
 // ------------------------------------------------------------------ gemalte Bilder
 
 /** Ring über ein Quadrat von `2r+2` Pixeln: `f(d, a)` gibt Farbe und Deckkraft für Abstand und Winkel (Umdrehungen). */
-function disc(r: number, n: number, f: (d: number, a: number, i: number, x: number, y: number) => [string, number] | null): HTMLCanvasElement[] {
+export function disc(r: number, n: number, f: (d: number, a: number, i: number, x: number, y: number) => [string, number] | null): HTMLCanvasElement[] {
   const s = 2 * r + 2;
   return pixelFrames(s, s, n, (px, i) => {
     for (let y = 0; y < s; y++) for (let x = 0; x < s; x++) {

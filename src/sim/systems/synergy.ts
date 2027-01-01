@@ -5,7 +5,6 @@ import type { Entity } from '../entity';
 import type { PlayerId, Route } from '../types';
 import { PLAYERS, ROUTES } from '../types';
 import type { World } from '../world';
-import { applyHits } from './combat';
 
 /**
  * Terra-Former: Lane-Bonus (01.01.2027, Ausbau-Umbau Teil A; vorher Lane-Synergien). Liegen in einer Lane (oberes, mittleres,
@@ -232,12 +231,4 @@ export function synergyApBonus(world: World, e: Entity): number {
 /** Wald: eigene Einheiten sind um so viele Augen schwerer zu treffen (halbe Stufen gehen: gerechnet wird mit Erwartungswerten). */
 export function synergyEvasion(world: World, t: Entity): number {
   return t.kind === 'unit' && laneSynergy(world, t.owner, t.pos.y, 'forest') ? world.rules.synergy.forestEvasion : 0;
-}
-
-/** Schaden über Zeit im Sekundentakt (Entity.dot, Granitkern). */
-export function synergyTick(world: World): void {
-  if (world.tick % world.tps !== 0) return;
-  for (const e of world.entities) {
-    if (e.alive && e.kind === 'unit' && e.dot && world.tick < e.dot.until) applyHits(world, [{ target: e, wounds: 1, damage: e.dot.dps, attacker: e.dot.owner, src: 'specialRubble' }]);
-  }
 }

@@ -12,7 +12,7 @@ import { hasKeystone } from './keystone';
  * Technoclan-Technik (v2, 16.11.): Der Verbund (Lane-Kombinationen wie „Plasma + Plasma“) ist aus dem Spiel genommen.
  * Geblieben (Nutzer 16.11.: „das Technonetz mit den Bausteinen bleibt drin“): Netze und Bausteine (systems/network.ts),
  * Elite ab `eliteAt` Bausteinen – reinrassig oder Hybrid – und zusätzlich über das Fabrik-Verhalten „Eliteprogramm“.
- * Dazu die Kniffe/Schlusssteine, die als Werte auf die Waffe wirken (Ruhige Hand, Plasmabrand, Rammbock, Ferngeschütz).
+ * Dazu die Kniffe/Schlusssteine, die als Werte auf die Waffe wirken (Ruhige Hand, Ferngeschütz).
  *
  * Alles läuft einmal je Sekunde; die Wirkung im Kampf lesen combat.ts und hitmath.ts aus `e.tech`.
  */
@@ -106,12 +106,10 @@ function merge(into: TechMods, m: TechMods | undefined): void {
   if (m.speed) into.speed = (into.speed ?? 1) * m.speed;
   if (m.damageTaken) into.damageTaken = (into.damageTaken ?? 1) * m.damageTaken;
   if (m.structure) into.structure = (into.structure ?? 1) * m.structure;
-  if (m.wallBreak) into.wallBreak = (into.wallBreak ?? 1) * m.wallBreak;
   if (m.blastPerModel) into.blastPerModel = true;
   if (m.precision) into.precision = true;
   if (m.still) into.still = m.still;
   if (m.guard) into.guard = m.guard;
-  if (m.slowHit) into.slowHit = m.slowHit;
   if (m.crack) into.crack = !into.crack || m.crack.level > into.crack.level ? m.crack : into.crack;
 }
 
@@ -154,10 +152,8 @@ export function refreshTech(world: World, e: Entity): void {
     calm = true;
     merge(mods, { range: TRICK.calmHand.range });
   }
-  if (e.defId === 'plasma' && hasTrick(world, e.owner, 'plasmaBurn')) merge(mods, { slowHit: { seconds: TRICK.plasmaBurn.seconds, factor: TRICK.plasmaBurn.factor } });
   const far = e.defId === 'battery' && hasKeystone(world, e.owner, 'battery'); // Ferngeschütz: nur der Grundwert steigt
   if (far) merge(mods, { range: world.rules.keystone.tc.batteryRange - UNITS.battery.weapon!.range });
-  if (e.defId === 'colossus' && hasTrick(world, e.owner, 'ram')) merge(mods, { wallBreak: TRICK.ram.wallBreak });
   // Elite
   let fx: NonNullable<typeof t.eliteFx> | null = null;
   if (e.elite) {

@@ -2324,9 +2324,59 @@ Ersetzt die Schlusssteine vom 26.10. samt „Zügeln“, Türen und der alten Br
 
 - **Zusammenspiel:** Abgeprallt heißt nicht getroffen (kein Wurzeln, Eis, Schlamm, Brand). Keine Ausnahmen für Große. Jede Fläche räumt Minen, gezieltes Feuer trifft sie nicht. „Lohnendes Ziel“ liegt einmal in `cluster.ts`.
 - **Genauer beim Bau festgelegt:** Die Walze lenkt bei Haltung „Front“ auf anvisierte Infanterie vor sich; die erste Überfahrt tötet nie. Luftpost fliegt nur, wenn ein Gegner höchstens 15 Kacheln entfernt ist. Minen graben sich nur bei „Front“ wieder aus, beanspruchen kein Gebiet und halten die Kartenmitte nicht; Schienenschuss und Walze gehen über sie hinweg. Der Wiederaufbau wartet bei vollem Einheitenlimit.
-- **Terra-Former:** je Linie eine Karte für Wächter und Gerufenen. Der Sprung des Hainhüters ist entfallen; „Harzborke“ schützt ihn jetzt wie den Borkenschützen.
+- **Terra-Former:** je Linie eine Karte für Wächter und Gerufenen. Der Sprung des Hainhüters ist entfallen. Kniffe haben nur noch die Wächter: „Harzborke“ schützt den Borkenschützen überall vor Schützen, die mehr als 4 Kacheln entfernt sind, den Hainhüter nicht.
 - **Heiler und Hund** bleiben im Vorstoß 1,5 Kacheln hinter dem vordersten bewaffneten Verband ihrer Lane.
 - **KI:** Punkte je Karte nach den eigenen lebenden Verbänden (`src/ai/ksPick.ts`).
 - **Anzeige:** In der Standardansicht erscheinen die Karten nur bei offener Wahl (Zelle „1 Stein · K“). Effekte: `src/render/hd2d/ksFx*.ts`, die klassische Grafik zeigt sie nicht.
 - **Werte sind Startwerte.** Das Balancing macht der Nutzer über eigene Partien.
 - Tests: `tests/schlusssteinGrundlage.test.ts`, `steineTechnoclan`, `steineMyriaden`, `steineTerraformer`, `steineZusammen` (alle 18 gegeneinander), `kiSchlussstein`.
+
+## Kniffe neu (01.01.2027, Nutzer-GO, Ausbau-Umbau Teil C)
+
+Ersetzt die 18 kleinen Kniffe vom 16.11. Je Einheit wählt der Spieler **einen von zwei** Kniffen (Myr-Drohnen: einen von drei), für die ganze Partie. Jeder ist eine Regel statt einer flachen Zahl und in einer bestimmten Lage die beste Wahl. Herleitung: `docs/ausbau/vorschlag-c-kniffe.md`, Entscheidungen C1–C7: `docs/ausbau/entscheidungen.md`.
+
+- **Preis:** beide Optionen gleich teuer, je Fraktion weiter 700 Energie. Solange die Forschung läuft, ist die andere Option gesperrt; Abbrechen erstattet voll und gibt sie frei.
+- **Nur Wächter:** Gerufene der Terra-Former haben keinen Kniff mehr.
+- **Oberfläche:** In der Fabrik-Karte klappt „Kniff wählen“ zu zwei oder drei Karten auf. K öffnet die nächste offene Wahl (eine offene Schlussstein-Wahl geht vor), 1–3 wählen, Esc schließt.
+- **Code:** Karten `tricks(...)` in `data/factions.ts`, Werte `TRICK` in `systems/tricks.ts`, Regeln `trTechnoclan`, `trMyriaden`, `trTerraformer`, Effekte `render/hd2d/trFx*.ts` (nur HD-2D), KI-Wahl `ai/trickPick.ts`.
+- **Schutzhülle** (`systems/hull.ts`): Notschild, Bollwerk und Schlammkruste teilen sich eine Hülle, je Verband höchstens eine.
+- **Nicht umgesetzt, weil Grundwerte:** kürzere Lebensuhr (C1) und Heiler schon ab Kaserne II (C2).
+- **Werte sind Startwerte.** Das Balancing macht der Nutzer.
+- Tests: `kniffe` (Auswahl, Hülle, KI), `kniffeTechnoclan`, `kniffeMyriaden`, `kniffeTerraformer`, `kniffeZusammen` (alle mit allen Schlusssteinen).
+
+### Kniffe der Myriaden
+
+13 Kniffe mit eigener Wirkung und eigenem Effekt; Herleitung: `docs/ausbau/vorschlag-c-kniffe.md`. „Letzter Biss“ ist entfallen, Grundwerte und Lebensuhr (120/40 s) bleiben.
+
+- **Code:** Regeln `src/sim/systems/trMyriaden.ts`, Werte `TRICK` in `tricks.ts`, Effekte `src/render/hd2d/trFxMyr.ts` (nur HD-2D), Tests `tests/kniffeMyriaden.test.ts`.
+- **Genauer beim Bau festgelegt:**
+  - Ruhemodus gilt auch für Drohnen, die noch nie gekämpft haben. Ausschlachten dreht nur die Uhr zurück, es heilt nicht.
+  - Übertakten: Drohnen nehmen beim Nachladen Bruchteile eines Ticks mit, sonst ginge der Bonus in Todeswut durch Runden verloren.
+  - Anlauf gilt erst, wenn der Sprengetopp sich opfert (keine Ladung mehr oder Sprint durch den Schlussstein).
+  - Bündelwurf: Landepunkte 0,3 Kacheln im Kreuz versetzt, Schaden an stehenden Zielen wie vier Einzelwürfe.
+  - Säure frischt eine eigene Lache in 0,5 Kacheln Umkreis auf, statt zu stapeln.
+  - Nahabwehr zählt die Ladezeit doppelt herunter und multipliziert sich mit Todeswut.
+  - Weiter Kreis vergrößert auch Marschaura und letzten Heilstoß. Witterung markiert nur Verbände, keine Gebäude.
+
+### Kniffe des Technoclans
+
+Regeln in `src/sim/systems/trTechnoclan.ts` (Zahlen: `TRICK` in `tricks.ts`), Effekte in `src/render/hd2d/trFxTc.ts`, Tests in `tests/kniffeTechnoclan.test.ts`. Ruhige Hand, Zielfunk und Warmlaufen behalten ihre Regel und haben jetzt ein Zeichen auf dem Feld.
+
+- **Fangschuss:** gilt je Getroffenem, also im Schienenschuss für alle auf der Linie. Nie gegen Helden und Gebäude. Eine Schutzhülle fängt ihn ab.
+- **Abpraller:** ein Überschlag je Salve auf den nächsten Gegner zwischen der Fläche der Waffe und 2,5 Kacheln. Kein Schmelzbrand, kein Qualm am zweiten Ziel.
+- **Heilwelle:** bleibt geladen, bis im Umkreis jemand verletzt ist, und heilt auch den Heiler selbst. **Notschild:** nur für Verbände, die in der letzten Sekunde gekämpft haben.
+- **Aufdecken** (Letztes Signal, Leuchtmunition): `world.flares`, von oben ohne Sichtlinien, Teil der Prüfsumme. Die Leuchtmunition hält je Stelle ein Licht am Brennen.
+- **Zweiter Schlag:** `world.echoes`, einer je Salve, am Ort des ersten Einschlags; trifft auch Gebäude und Wälle.
+- **Volle Ladung:** nach 3 s ohne Schuss verschießt der Koloss doppelt so viele Schüsse. **Stampfer:** fester Schaden ohne Rüstung und ohne Rückstoß; Minen allein lösen ihn nicht aus.
+- **Elite-Scout:** deckt sein Ziel zusätzlich zur Markierung 5 s im Nebel auf.
+- Abgeprallt am Energieschild heißt nicht getroffen: kein Fangschuss, kein Zielfunk.
+
+### Kniffe der Terra-Former
+
+10 Kniffe, nur für die fünf Wächter, keiner braucht eigenen Boden. Regeln in `src/sim/systems/trTerraformer.ts`, Effekte in `src/render/hd2d/trFxTf.ts`, Tests in `tests/kniffeTerraformer.test.ts`.
+
+- **Meute:** zählt Halmläufer mit demselben Ziel, egal wie weit sie auseinanderstehen; wer heimkehrt, zählt nicht.
+- **Hinterhalt:** nach 5 s ohne Schuss trifft die nächste Salve dreifach. **Harzborke:** schützt nur vor Schützen, die mehr als 4 Kacheln entfernt sind.
+- **Großer Klumpen:** jeder dritte Wurf je Schlammwerfer. **Schlammkruste:** trocknet 6 s nach dem letzten Treffer neu an, eine angeschlagene wird wieder voll.
+- **Eissplitter:** nur wenn der Frostwächter selbst gebremst hat, der Lane-Bonus Schnee zählt nicht. Wer an Splittern fällt, zersplittert nicht auch noch.
+- **Fels in der Brandung:** Halbkreis von 2 Kacheln auf der eigenen Seite, mehrere Steinwächter zählen wie einer.

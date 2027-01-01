@@ -71,6 +71,8 @@ export interface WeaponDef {
   splash?: number;
   /** Die Fläche trifft auch Wälle, Gebäude und das HQ (Schlussstein Erschütterung). */
   quake?: boolean;
+  /** Der Einschlag verschlammt alle in der Fläche, nicht nur das Ziel (Kniff Großer Klumpen). */
+  clump?: boolean;
   /** Explosiv: gegen Verbände +1 Schuss je so viele lebende Modelle des Ziels (gut gegen dichte Masse). */
   blast?: number;
   /**
@@ -136,8 +138,6 @@ export interface GroundBonus {
   frostWave?: { every: number; radius: number; stun: number };
   /** Eingegraben: bewegt sich nicht, nimmt nur diesen Anteil an Schaden. */
   dugIn?: { damageTaken: number };
-  /** Hinterhalt: Wer `idleSeconds` nicht geschossen hat, trifft mit dem ersten Schuss × `damage`. */
-  ambush?: { idleSeconds: number; damage: number };
 }
 
 /** Myriaden: Masse als Stärke – mehr Schaden, je mehr eigene Myrs in der Nähe sind. */

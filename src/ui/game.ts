@@ -1013,6 +1013,10 @@ export class Game {
     // Variante C (Nutzer, 05.11.): 1–4 Zoomstufen, Tab nächste Lane, WASD navigiert. Im Hauptmenü des
     // Rasters gehen sie vor (dessen Befehle liegen dann auf Shift + Taste), in Untermenüs nur, wenn dort nichts darauf liegt.
     if (this.hudC) {
+      if (['k', '1', '2', '3', 'escape'].includes(key) && this.session.mode === 'play' && this.hudC.trickKey(key)) {
+        ev.preventDefault();
+        return;
+      }
       if (key === 'tab') {
         ev.preventDefault();
         this.hudC.key('tab', ev.shiftKey);

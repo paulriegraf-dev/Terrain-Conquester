@@ -1787,6 +1787,22 @@ body.fc-on .console-info, body.fc-on .console-grid-wrap { display: none !importa
 .fc-ks.open { background: rgba(196, 155, 255, 0.18); box-shadow: inset 0 0 0 2px #c49bff; }
 .fc-ks .fc-ui { font-size: 0.95rem; }
 
+/* Kniff-Wahl (01.01.2027): Zeile klappt zu zwei oder drei Karten auf */
+.fc-pick.open { background: #34406a; }
+.fc-chev { font-style: normal; color: var(--pil); }
+.fc-tricks { display: grid; grid-template-columns: repeat(auto-fit, minmax(104px, 1fr)); gap: 5px; }
+.fc-trick { display: grid; align-content: start; gap: 3px; padding: 7px 8px 8px; text-align: left; }
+.fc-trick:nth-child(3) { grid-column: 1 / -1; }
+.fc-trick b { font-size: 0.78rem; color: var(--px-gold, #ffd23f); }
+.fc-trick small { font-family: var(--font-body); font-size: 0.72rem; line-height: 1.25; }
+.fc-trick:hover:not(:disabled) { box-shadow: inset 0 0 0 3px var(--px-gold, #ffd23f); }
+.fc-trick:disabled { opacity: 0.6; }
+.fc-kind { display: flex; justify-content: space-between; align-items: center; font-size: var(--step--2); color: #9fdcf0; }
+.fc-kind-damage { color: #ff9f6b; }
+.fc-kind-quirk { color: #c49bff; }
+.fc-kind kbd { font-family: var(--font-data); opacity: 0.7; }
+.fc-picked { display: flex; align-items: center; gap: 6px; padding: 3px 6px; background: rgba(155, 224, 106, 0.08); }
+
 /* ===================================================================================================================
    Übersicht im Pixel-Look (16.11., Nutzer: „Übersichten visuell auf den aktuellen Stand bringen und schön machen“):
    gleicher Doppelrahmen und dieselben Knopfkanten wie Fabrik-Karte und HUD; Säulenfarben wie in der Fabrik-Karte.

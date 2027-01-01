@@ -36,6 +36,8 @@ import { onNetworkDeath, updateNetworks } from './systems/network';
 import { onTrickDeath, revealedTo, updateTricks } from './systems/tricks';
 import { updateTechnoclan } from './systems/ksTechnoclan';
 import type { RebuildSite, Strike } from './systems/ksTechnoclan';
+import { fallenTechnoclan } from './systems/trTechnoclan';
+import type { Echo, Flare } from './systems/trTechnoclan';
 import { updateVerbund } from './systems/verbund';
 import { initialSites, updateSites } from './systems/sites';
 import { camouflageRange, updateTerraform } from './systems/terraform';
@@ -159,6 +161,8 @@ export interface Flight {
   burrow?: { seconds: number; refreshes: number; maxSeconds: number; radius: number };
   /** Sprengladung (Myr-Sprengetopp): kein Verband, sondern eine Explosion am Ziel. */
   charge?: { target: number; damage: number; radius: number; weapon: WeaponDef };
+  /** Bündelwurf (Kniff Sprengetopp): die wievielte Ladung des Wurfs (ab 1, nur für die Darstellung). */
+  volley?: number;
   /** Wer geworfen hat. */
   thrower?: number;
   /** Luftpost (Schlussstein Myr-Kanone): so viele frische Verbände sind im Paket. */
@@ -525,6 +529,9 @@ export class World {
   groundFields: { owner: PlayerId; pos: Vec2; radius: number; until: number }[] = [];
   /** Orbitalschlag (Schlussstein Hover Scout): angekündigte Einschläge. */
   strikes: Strike[] = [];
+  /** Kniffe des Technoclans: aufgedeckte Stellen (Letztes Signal, Leuchtmunition) und wartende Nachschläge der Batterie. */
+  flares: Flare[] = [];
+  echoes: Echo[] = [];
   /** Wiederaufbau (Schlussstein Nano-Heiler): Bauplätze, in der Reihenfolge ihres Entstehens. */
   rebuilds: RebuildSite[] = [];
   /** Elite-Späher je Spieler (Weitsicht als Elite): entdecken Getarnte in ihrer Sicht. Jede Sekunde neu. */
@@ -744,7 +751,11 @@ export class World {
   /** Sieht Spieler p diese Entity gerade? (Eigene sieht man immer.) */
   isVisibleTo(p: PlayerId, e: Entity): boolean {
     if (e.owner === p) return true;
-    if (revealedTo(this, e, p)) return true; // Witterung (v2)
+    return revealedTo(this, e, p) || this.seenBy(p, e); // Witterung (Kniff Hund)
+  }
+
+  /** Sieht Spieler p diese gegnerische Entity mit eigenen Augen (ohne Witterung)? */
+  seenBy(p: PlayerId, e: Entity): boolean {
     const vision = this.players[p].vision;
     // Getarnt (Borkenschützen im Wald): nur sichtbar, wenn eine gegnerische Einheit ganz nah ist.
     const camo = e.kind === 'unit' ? camouflageRange(this, e) : null;
@@ -967,6 +978,7 @@ export class World {
       }
     }
     if (killer === null) return;
+    fallenTechnoclan(this, e); // Kniffe: Letztes Signal, Nachsetzen
     const stats = this.players[e.owner].stats;
     if (e.kind === 'unit') {
       stats.lost[e.defId as UnitId]++;

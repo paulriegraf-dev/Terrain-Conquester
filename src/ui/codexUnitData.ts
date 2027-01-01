@@ -1,5 +1,5 @@
 import { ARMOR_NAMES } from '../data/combat';
-import { FACTIONS, FACTION_IDS, buildingIds } from '../data/factions';
+import { FACTIONS, FACTION_IDS, buildingIds, TRICK_KIND_NAME } from '../data/factions';
 import type { BuildingUpgradeDef, FactionId } from '../data/factions';
 import { KEYSTONE_OF, keystoneId } from '../data/keystones';
 import { MOVE_PROFILES } from '../data/movement';
@@ -104,7 +104,8 @@ export interface UnitSheet {
   protocol?: string;
   beats: CounterList;
   fears: CounterList;
-  trick?: { name: string; description: string; cost: number };
+  /** Kniffe der Einheit, einer davon ist wählbar (leer bei Gerufenen). */
+  tricks: { name: string; kind: string; description: string; cost: number }[];
   gear: { title: string; items: GearItem[] };
   /** `boughtAt`: in der laufenden Partie gewählt, an diesem Tor. */
   keystone?: { icon: string; name: string; rule: string; boughtAt?: number };
@@ -224,8 +225,7 @@ export function unitSheet(f: FactionId, unit: UnitId, bought: Readonly<Record<st
   const gearTitle = own.length > 0 ? def.buildings[entry!.building!]!.name : wide.length > 0 ? 'Alle Fabriken' : 'Fabrik';
 
   const k = KEYSTONE_OF[unit];
-  // Spezialisierung der Einheit; Gerufene teilen den Kniff ihrer Linie (er nennt beide, siehe factions.ts).
-  const trick = def.upgrades.find((x) => x.trick && x.unit === unit) ?? (k ? def.upgrades.find((x) => x.trick && x.unit === k.line) : undefined);
+  const tricks = def.upgrades.filter((x) => x.trick && x.unit === unit);
   const gate = k ? bought[keystoneId(k.line)] : undefined;
   const { beats, fears } = counters(f, unit);
 
@@ -247,7 +247,7 @@ export function unitSheet(f: FactionId, unit: UnitId, bought: Readonly<Record<st
     protocol: u.protocol ? BLOCKS[u.protocol].name : undefined,
     beats: capped(beats),
     fears: capped(fears),
-    trick: trick ? { name: trick.name, description: trick.description, cost: trick.cost } : undefined,
+    tricks: tricks.map((x) => ({ name: x.name, kind: TRICK_KIND_NAME[x.kind!], description: x.description, cost: x.cost })),
     gear: { title: gearTitle, items: gearItems([...own, ...wide]) },
     keystone: k ? { icon: k.icon, name: k.name, rule: k.rule, boughtAt: gate } : undefined,
     gateHint: `Schlusssteine: Zeit-Tor ab ${clock(RULES.keystoneGate.first)}`,

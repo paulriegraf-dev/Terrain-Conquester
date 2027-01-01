@@ -1,5 +1,6 @@
 import { sq } from '../math';
-import { TRICK, hasTrick, onTerraHit, trickSpeed } from './tricks';
+import { trickSpeed } from './tricks';
+import { chill } from './trTerraformer';
 import { sensorCovers } from './sites';
 import { TERRAIN_INDEX, TERRAIN_LIST } from '../../data/terrain';
 import type { TerrainId } from '../../data/terrain';
@@ -20,7 +21,7 @@ import { RING16 } from '../math';
 import { lineClear } from './movement';
 import { assess } from './emergency';
 import {
-  laneOfRow, synergySpeedFactor, synergyTick, updateSynergy,
+  laneOfRow, synergySpeedFactor, updateSynergy,
 } from './synergy';
 
 /**
@@ -60,7 +61,6 @@ export function updateTerraform(world: World): void {
     if (def.landformer) landformer(world, e, def);
   }
   updateMudNests(world);
-  synergyTick(world);
 }
 
 // ------------------------------------------------------------------ Eigener Boden
@@ -143,7 +143,7 @@ export function groundSpeedFactor(world: World, e: Entity): number {
   if (e.weaken && world.tick < e.weaken.until) slow *= e.weaken.speed;
   slow *= synergySpeedFactor(world, e); // Lane-Bonus Schnee
   let f = Math.max(0.4, slow);
-  f *= trickSpeed(world, e); // Anlauf, Weidegang (v2)
+  f *= trickSpeed(world, e); // Nachsetzen (Kniff Technogunner)
   const gb = e.tf?.gb;
   if (gb?.speed) f *= gb.speed;
   if (gb?.dugIn) f = 0;
@@ -1055,9 +1055,7 @@ function updateLeashed(world: World, e: Entity, def: UnitDef): void {
 function frostWave(world: World, e: Entity, f: { every: number; radius: number; stun: number }): void {
   const tf = e.tf!;
   if (world.tick < tf.nextAbility) return;
-  // Kältekern (v2): Frostwelle größer.
-  const radius = f.radius + (hasTrick(world, e.owner, 'coldCore') ? TRICK.coldCore.waveRadius : 0);
-  const r2 = radius * radius;
+  const r2 = f.radius * f.radius;
   const snow = TERRAIN_INDEX.snow;
   let hit = 0;
   for (const o of world.entities) {
@@ -1072,7 +1070,7 @@ function frostWave(world: World, e: Entity, f: { every: number; radius: number; 
   }
   if (hit === 0) return; // Welle nur, wenn sie jemanden trifft – sonst bereit bleiben
   tf.nextAbility = world.tick + Math.round(f.every * world.tps);
-  world.emit({ type: 'frost', owner: e.owner, pos: { x: e.pos.x, y: e.pos.y }, radius });
+  world.emit({ type: 'frost', owner: e.owner, pos: { x: e.pos.x, y: e.pos.y }, radius: f.radius });
 }
 
 /**
@@ -1110,13 +1108,6 @@ function landformer(world: World, e: Entity, def: UnitDef): void {
   world.emit({ type: 'landform', owner: e.owner, what: 'copy', pos: { x: copy.pos.x, y: copy.pos.y } });
 }
 
-/** Hinterhalt: erster Schuss nach einer Pause auf Boden der eigenen Art – Schadensfaktor (1 = normal). */
-export function ambushFactor(world: World, e: Entity): number {
-  const a = e.tf?.gb?.ambush;
-  if (!a) return 1;
-  return world.tick - e.tf!.lastShot >= a.idleSeconds * world.tps ? a.damage : 1;
-}
-
 /**
  * Treffer-Effekte: Frost (Frostwächter immer leicht, auf Schnee stärker), Schwächung (Schlammschleuder).
  */
@@ -1126,10 +1117,11 @@ export function onHit(world: World, shooter: Entity, target: Entity): void {
   mudOnHit(world, shooter, target); // Verschlammung (26.10. spät)
   const def = UNITS[shooter.defId as UnitId];
   const hs = shooter.tf?.gb?.hitSlow ?? def.hitSlow;
-  // Zäher Schlamm (Kniff Schlammgrube, v2): Schlammwerfer bremsen länger.
-  const extra = shooter.defId === 'wardMud' && hasTrick(world, shooter.owner, 'toughMud') ? TRICK.toughMud.slowExtra : 0;
-  if (hs) slowDown(world, target, world.tick + Math.round((hs.seconds + extra) * world.tps), hs.factor);
-  onTerraHit(world, shooter, target); // Zäher Schlamm (Sog), Granitkern (Splitter)
+  if (hs) {
+    const until = world.tick + Math.round(hs.seconds * world.tps);
+    slowDown(world, target, until, hs.factor);
+    chill(world, shooter, target, until); // Eissplitter
+  }
   if (def.hitWeaken) {
     const w = def.hitWeaken;
     target.weaken = { until: world.tick + Math.round(w.seconds * world.tps), speed: w.speed, damage: w.damage };

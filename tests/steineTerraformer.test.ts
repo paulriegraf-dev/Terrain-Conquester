@@ -11,7 +11,6 @@ import { hashWorld } from '../src/sim/hash';
 import { applyHits } from '../src/sim/systems/combat';
 import { hitTerraformer } from '../src/sim/systems/ksTerraformer';
 import { addMud, mudLevel } from '../src/sim/systems/mud';
-import { trickDamageTaken } from '../src/sim/systems/tricks';
 import { World } from '../src/sim/world';
 import { cmd, noIncome, openMap, smallBases, stepTimes } from './fixtures';
 
@@ -200,21 +199,6 @@ describe('Schlusssteine der Terra-Former', () => {
     for (const id of ['wardForest', 'specialForest', 'wardSnow', 'specialSnow']) hitTerraformer(world, 0, id, foe);
     assert.equal(foe.root, undefined);
     assert.equal(foe.frail, undefined);
-  });
-
-  it('Harzborke: Borkenschützen und Hainhüter nehmen auf eigenem Wald 25 % weniger Schaden', () => {
-    const world = arena([]);
-    world.players[0].research.push(world.players[0].faction.upgrades.find((u) => u.trick === 'resinBark')!.id);
-    for (const id of ['wardForest', 'specialForest'] as const) {
-      const e = put(world, 0, id, 4.5, 7.5);
-      const i = world.grid.index(4, 7);
-      assert.equal(trickDamageTaken(world, e), 1);
-      world.grid.setTerrain(i, TERRAIN_INDEX.forest);
-      world.formed[i] = 1;
-      assert.equal(trickDamageTaken(world, e), 0.75);
-      world.grid.setTerrain(i, TERRAIN_INDEX.meadow);
-      world.formed[i] = 0;
-    }
   });
 
   it('Zwei gleiche Partien mit allen fünf Steinen ergeben denselben Fingerabdruck', () => {

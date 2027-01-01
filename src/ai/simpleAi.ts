@@ -1,4 +1,5 @@
 import { pickKeystoneCard } from './ksPick';
+import { pickTrick } from './trickPick';
 import { DISGUISE, SWAP, WALL } from '../data/abilities';
 import { maxOrders, orderCost, scoutCost } from '../sim/systems/hq';
 import { MARKET } from '../data/market';
@@ -1462,11 +1463,7 @@ export class SimpleAi {
         if (u.unit !== f.producer!.unit || u.keystone || me.research.includes(u.id) || researching(world, this.player, u.id)) continue;
         // Lebensdauer erst, wenn eigene Verbände tatsächlich verfallen – vorher kostet sie nur Tempo.
         if (u.effect.lifespan && me.stats.expired < 3) continue;
-        // Gabelung auf Stufe III: Spezialist, wenn der Gegner hat, wogegen die Einheit gut ist – sonst Lücke schließen.
-        if (u.fork) {
-          const specialist = this.counterScore(u.unit, world) >= 1.1;
-          if (u.id.endsWith(specialist ? 'b' : 'a')) continue;
-        }
+        if (u.trick && u.trick !== pickTrick(world, this.player, u.unit, this.seen)) continue;
         const c = checkResearch(world, f, u.id);
         if (c.ok && me.energy >= c.cost + keep) return { type: 'research', entityId: f.id, upgrade: u.id };
       }
@@ -1521,10 +1518,7 @@ export class SimpleAi {
       for (const u of me.faction.upgrades) {
         if ((u.unit !== f.producer!.unit && u.unit !== mixUnit) || me.research.includes(u.id) || researching(world, this.player, u.id)) continue;
         if (u.keystone) continue; // Schlusssteine über pickKeystone (Tor)
-        if (u.fork) {
-          const specialist = this.counterScore(u.unit, world) >= 1.1;
-          if (u.id.endsWith(specialist ? 'b' : 'a')) continue;
-        }
+        if (u.trick && u.trick !== pickTrick(world, this.player, u.unit, this.seen)) continue;
         const c = checkResearch(world, f, u.id);
         if (!c.ok || me.energy < c.cost + reserve) continue;
         // Schlussstein (26.10.): Nutzen = eigene Verbände der Art × 2 / Kosten – konkurriert so mit Waffen und Panzerung.

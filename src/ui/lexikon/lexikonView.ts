@@ -255,8 +255,8 @@ let WROWS=2;
 /* ---------- Unten: Ausbau zum Ausprobieren (Nutzer 10.12.) – egal ob Fabrik oder fraktionsweit: alles, was diese Einheit
    stärker macht, als Schalter. Kampfwerte I–III mit den genauen Schritten; das Netzdiagramm zeigt den Zuwachs in Gold,
    das Eliteprogramm auch die Elite-Figur. ---------- */
-let UPG={unit:null,lvl:0,elite:false,trick:false,key:false};
-function upg(u){if(UPG.unit!==u.unit)UPG={unit:u.unit,lvl:0,elite:false,trick:false,key:false};return UPG;}
+let UPG={unit:null,lvl:0,elite:false,trick:0,key:false};
+function upg(u){if(UPG.unit!==u.unit)UPG={unit:u.unit,lvl:0,elite:false,trick:0,key:false};return UPG;}
 function upActive(u){const s=upg(u);return s.lvl>0||s.elite;}
 function upStat(u){const d=UPS[u.unit],s=upg(u);let fire=1,life=1,range=0;
   if(d&&d.chain&&s.lvl>0){const st=d.chain.steps[s.lvl-1].stat;fire=d.base.effFire?st.effFire/d.base.effFire:1;life=st.effHp/d.base.effHp;range=st.range-d.base.range;}
@@ -264,10 +264,10 @@ function upStat(u){const d=UPS[u.unit],s=upg(u);let fire=1,life=1,range=0;
 const pct=r=>'+'+Math.round((r-1)*100)+' %';
 function fxText(fx){const o=[],P=v=>Math.round((v-1)*100)+' %';if(fx.strength)o.push('Stärke +'+fx.strength);if(fx.ap)o.push('Durchschlag +'+fx.ap);if(fx.hit)o.push('Treffen +'+fx.hit);if(fx.damage&&fx.damage!==1)o.push('Schaden +'+P(fx.damage));
   if(fx.heal&&fx.heal!==1)o.push('Heilung +'+P(fx.heal));if(fx.toughness)o.push('Widerstand +'+fx.toughness);if(fx.save)o.push('Rüstung +'+fx.save);if(fx.hp&&fx.hp!==1)o.push('Leben +'+P(fx.hp));return o.join(', ');}
-const SHORT={"T": {"sniper": "Im Stand Reichweite +1", "plasma": "Getroffene 1 s langsamer", "nanomedic": "Springt zu Verletzten", "hoverscout": "Markiert Ziel: alle treffen besser", "battery": "Treffer springen weiter", "gunner": "Dauerfeuer wird schneller", "colossus": "Bricht Wälle doppelt so schnell", "drone": "Letzter Biss mit doppeltem Schaden", "bomber": "Kurz vor dem Ziel +60 % Tempo", "hound": "Hält Gegner 5 s sichtbar", "myrcannon": "Säure: Gegner −1 Rüstung", "catapult": "Verspotter fliegen weiter", "sphere": "In Bewegung −20 % Schaden", "wardMeadow": "Auf Wiese +20 % Tempo", "wardForest": "Im Wald −25 % Schaden", "wardMud": "Zieht heran, bremst länger", "wardSnow": "Angreifer werden langsamer", "wardRubble": "Im Stand Rüstung +1 (bis +2)"}, "K": {"sniper": "Schuss durch alles auf einer Linie", "plasma": "Getroffene brennen weiter", "nanomedic": "Baut Gefallene wieder auf", "hoverscout": "Orbitalschlag auf die dichteste Gruppe", "battery": "Schießt doppelt so weit", "gunner": "Beschuss von vorn prallt ab", "colossus": "Fährt durch Infanterie und Wälle", "drone": "Drohnen verschmelzen zum Rammbock", "bomber": "Volle Explosion oder Mine", "hound": "Alle Myriaden der Lane in Todeswut", "myrcannon": "Drohnen-Paket hinter die Front", "catapult": "Wirft zwei Verspotter", "sphere": "Zerfällt in zwei kleinere Sphären", "wardMeadow": "Verletzte heilen hinter der Front", "specialMeadow": "Verletzte heilen hinter der Front", "wardForest": "Wurzeln halten Getroffene fest", "specialForest": "Wurzeln halten Getroffene fest", "wardMud": "Voll Verschlammte versinken", "specialMud": "Voll Verschlammte versinken", "wardSnow": "Vereiste nehmen mehr Schaden", "specialSnow": "Vereiste nehmen mehr Schaden", "wardRubble": "Treffer erschüttern die Umgebung", "specialRubble": "Treffer erschüttern die Umgebung"}, "B": {"Gelege": "Brut fasst 8 statt 6 Verbände", "Recycling": "Fällt ein Verband: 4 Drohnen", "Brutofen": "Battlesphären 20 % schneller", "Erntezeit": "Wächter kommen 25 % schneller", "Wurzelwerk": "Mehr Naturspeicher"}};
+const SHORT={"K": {"sniper": "Durchschlägt die ganze Linie", "plasma": "Getroffene brennen weiter", "nanomedic": "Baut Gefallene wieder auf", "hoverscout": "Orbitalschlag auf die dichteste Gruppe", "battery": "Schießt doppelt so weit", "gunner": "Beschuss von vorn prallt ab", "colossus": "Fährt durch Infanterie und Wälle", "drone": "Drohnen verschmelzen zum Rammbock", "bomber": "Volle Explosion oder Mine", "hound": "Alle Myriaden der Lane in Todeswut", "myrcannon": "Drohnen-Paket hinter die Front", "catapult": "Wirft zwei Verspotter", "sphere": "Zerfällt in zwei kleinere Sphären", "wardMeadow": "Verletzte heilen hinter der Front", "specialMeadow": "Verletzte heilen hinter der Front", "wardForest": "Wurzeln halten Getroffene fest", "specialForest": "Wurzeln halten Getroffene fest", "wardMud": "Voll Verschlammte versinken", "specialMud": "Voll Verschlammte versinken", "wardSnow": "Vereiste nehmen mehr Schaden", "specialSnow": "Vereiste nehmen mehr Schaden", "wardRubble": "Treffer erschüttern die Umgebung", "specialRubble": "Treffer erschüttern die Umgebung"}, "B": {"Gelege": "Brut fasst 8 statt 6 Verbände", "Recycling": "Fällt ein Verband: 4 Drohnen", "Brutofen": "Battlesphären 20 % schneller", "Erntezeit": "Wächter kommen 25 % schneller", "Wurzelwerk": "Mehr Naturspeicher"}};
 const shortTxt=t=>{const c=String(t).split(/[,;(]| – | — /)[0].trim();return c.charAt(0).toUpperCase()+c.slice(1);};
 function rowText(u,r,s,full){const d=UPS[u.unit];if(r.k==='kampf'){if(!s.lvl)return 'Stärker und zäher je Stufe';const st=d.chain.steps[s.lvl-1].stat,o=[];if(d.base.effFire>0&&st.effFire/d.base.effFire>1.005)o.push('Feuerkraft '+pct(st.effFire/d.base.effFire));if(st.effHp/d.base.effHp>1.005)o.push('hält '+pct(st.effHp/d.base.effHp)+' aus');return o.join(', ')||'Heilt besser';}
-  if(r.k==='elite')return 'Leben ×'+d.elite.hp+' und Elite-Fähigkeit';if(r.k==='verh')return SHORT.B[r.b.name]||shortTxt(r.b.text);if(r.k==='spez')return SHORT.T[u.unit]||shortTxt(d.trick.text);if(r.k==='ks')return (u.keystone&&u.keystone.boughtAt?'gekauft (Tor '+u.keystone.boughtAt+') – ':'')+(SHORT.K[u.unit]||shortTxt(d.keystone.text));return '';}
+  if(r.k==='elite')return 'Leben ×'+d.elite.hp+' und Elite-Fähigkeit';if(r.k==='verh')return SHORT.B[r.b.name]||shortTxt(r.b.text);if(r.k==='spez')return d.tricks.length>2?'':s.trick?d.tricks[s.trick-1].text:'einer je Partie';if(r.k==='ks')return (u.keystone&&u.keystone.boughtAt?'gekauft (Tor '+u.keystone.boughtAt+') – ':'')+(SHORT.K[u.unit]||shortTxt(d.keystone.text));return '';}
 function upChip(hits,id,x,y,text,on,detail,click,icon){const w=ownWidth(text)+12+(icon?18:0),hv=hot===id;
   g.fillStyle=on?'rgba(255,211,106,.16)':rgba(fc(),.05);g.fillRect(x,y,w,18);const c=on?'#ffd36a':hv?rgba(fc(),.9):rgba(fc(),.4);g.fillStyle=c;g.fillRect(x,y,w,1);g.fillRect(x,y+17,w,1);g.fillRect(x,y,1,18);g.fillRect(x+w-1,y,1,18);
   if(icon){const im=AS['u16_'+icon];if(im)g.drawImage(im,x+2,y+1);}DT(g,text,x+6+(icon?18:0),y+13,on?'gold':hv?'softHi':'soft',1);
@@ -275,7 +275,7 @@ function upChip(hits,id,x,y,text,on,detail,click,icon){const w=ownWidth(text)+12
 function upRows(u){const d=UPS[u.unit];if(!d)return[];const rows=[];
   if(d.chain)rows.push({k:'kampf',lab:'Kampfwerte'});if(d.elite)rows.push({k:'elite',lab:'Elite'});
   d.behaviours.filter(b=>b.kind!=='elite').forEach(b=>rows.push({k:'verh',lab:'Verhalten',b}));
-  if(d.trick)rows.push({k:'spez',lab:'Spezialisierung'});if(d.keystone)rows.push({k:'ks',lab:'Schlussstein'});return rows;}
+  if(d.tricks.length)rows.push({k:'spez',lab:'Kniff'});if(d.keystone)rows.push({k:'ks',lab:'Schlussstein'});return rows;}
 function bottom(hits){panel(BOT,'',MID.y+MID.h+1);const u=sel;if(!u)return;const d=UPS[u.unit],s=upg(u),lx=X(BOT.x+12),xr=X(BOT.x+BOT.w-12);let y=Y(BOT.y+10);
   DT(g,'Ausbau',lx,y+10,'muted',1);{const hv=hot==='up_link',lb=DT(g,'alle Details im Reiter Ausbau ›',xr,y+10,hv?'gold':'holo',1,'r');g.fillStyle=hv?'#ffd36a':rgba(fc(),.6);g.fillRect(lb.x,y+13,lb.w,1);
     hits.push({id:'up_link',x:lb.x-2,y:y,w:lb.w+4,h:14,label:'Ausbau von '+u.name+' im Reiter Ausbau öffnen',click:()=>{sub='build';aSel=u.unit;hot='';BD.detail=null;}});}y+=18;
@@ -286,7 +286,7 @@ function bottom(hits){panel(BOT,'',MID.y+MID.h+1);const u=sel;if(!u)return;const
 }
     else if(r.k==='elite'){x+=upChip(hits,'up_e',x,y,'Eliteprogramm',s.elite,'Jeder 4. Verband kommt gleich als Elite.',()=>{s.elite=!s.elite;selT=t;})+3;}
     else if(r.k==='verh'){x+=upChip(hits,'up_b'+ri,x,y,r.b.name,false,r.b.name+': '+r.b.text,()=>{})+3;}
-    else if(r.k==='spez'){x+=upChip(hits,'up_t',x,y,d.trick.name,s.trick,d.trick.name+': '+d.trick.text,()=>{s.trick=!s.trick;})+3;}
+    else if(r.k==='spez'){d.tricks.forEach((tr,ti)=>{x+=upChip(hits,'up_t'+ti,x,y,tr.name,s.trick===ti+1,tr.kind+' – '+tr.name+': '+tr.text,()=>{s.trick=s.trick===ti+1?0:ti+1;})+3;});}
     else if(r.k==='ks'){x+=upChip(hits,'up_k',x,y,d.keystone.name,s.key,d.keystone.name+': '+d.keystone.rule,()=>{s.key=!s.key;})+3;}
     txt=rowText(u,r,s,false);const act=r.k==='kampf'&&s.lvl||r.k==='elite'&&s.elite||r.k==='spez'&&s.trick||r.k==='ks'&&s.key;
     DT(g,fitLines(txt,xr-(x+8),1).lines[0],x+8,y+13,act?(r.k==='kampf'||r.k==='elite'?'upg':'softHi'):'muted',1);y+=22;});}
@@ -533,9 +533,9 @@ function ausbauB(hits){const F=facRows(),T=TREE[FK[fac]];if(!aSel||!unitOf(aSel)
       fitLines(st.text,sw-12,2).lines.forEach((l,j)=>DT(g,l,sx+6,cy+25+j*12,'softHi',1));const gt=gainText(aSel,si+1).split(', ');gt.forEach((l,j)=>DT(g,l,sx+6,cy+52+j*12,'upg',1));});return 76;});
   if(d.elite)row('verh','Eliteprogramm',(cx,cy,cw)=>{const L=fitLines('Jeder 4. Verband kommt gleich als Elite: Leben ×'+d.elite.hp+', '+d.elite.text,cw,2).lines;L.forEach((l,j)=>DT(g,l,cx,cy+10+j*12,'soft',1));return L.length*12;});
   d.behaviours.filter(b=>b.kind!=='elite').forEach(b=>row('verh',b.name,(cx,cy,cw)=>{const L=fitLines(b.text,cw,2).lines;L.forEach((l,j)=>DT(g,l,cx,cy+10+j*12,'soft',1));return L.length*12;}));
-  if(d.trick)row('spez','Spezialisierung: '+d.trick.name,(cx,cy,cw)=>{const L=fitLines(d.trick.text,cw,2).lines;L.forEach((l,j)=>DT(g,l,cx,cy+10+j*12,'soft',1));return L.length*12;});
+  if(d.tricks.length)row('spez','Kniff: einer je Partie',(cx,cy,cw)=>{const L=d.tricks.flatMap(tr=>fitLines(tr.name+' – '+tr.text,cw,2).lines);L.forEach((l,j)=>DT(g,l,cx,cy+10+j*12,'soft',1));return L.length*12;});
   if(d.keystone){const bk=(all.find(q=>q.unit===d.unit)||{}).keystone;row('ks','Schlussstein: '+d.keystone.name+(bk&&bk.boughtAt?' (gekauft, Tor '+bk.boughtAt+')':' (ab 10:00)'),(cx,cy,cw)=>{const L=fitLines(d.keystone.rule,cw,2).lines;L.forEach((l,j)=>DT(g,l,cx,cy+10+j*12,'soft',1));return L.length*12;});}
-  if(!d.chain&&!d.elite&&!d.trick&&!d.keystone&&!d.behaviours.length)DT(g,'Für diese Einheit gibt es keinen Ausbau.',x,y+12,'muted',1);}
+  if(!d.chain&&!d.elite&&!d.tricks.length&&!d.keystone&&!d.behaviours.length)DT(g,'Für diese Einheit gibt es keinen Ausbau.',x,y+12,'muted',1);}
 
 function ausbauTab(hits){ausbauB(hits);}
 

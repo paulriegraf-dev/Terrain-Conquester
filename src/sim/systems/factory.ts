@@ -127,7 +127,7 @@ export function checkResearch(world: World, who: PlayerId | Entity, upgradeId: s
   if (researching(world, owner, u.id)) return { ok: false, reason: 'Wird schon erforscht' };
   if (u.fork) {
     const other = p.faction.upgrades.find((x) => x.fork === u.fork && x.id !== u.id && (p.research.includes(x.id) || researching(world, owner, x.id)));
-    if (other) return { ok: false, reason: `Gabelung: schon ${other.name} gewählt` };
+    if (other) return { ok: false, reason: `Schon gewählt: ${other.name}` };
   }
   if (p.labs.length >= world.rules.researchSlots) return { ok: false, reason: `Höchstens ${world.rules.researchSlots} Forschungen gleichzeitig` };
   const cost = upgradePrice(world, u.cost, researchPriceFactor(world, u.unit));

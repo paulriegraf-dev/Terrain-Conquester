@@ -132,6 +132,12 @@ export interface Entity {
   flankUntil?: number;
   /** Zuletzt gekämpft (geschossen oder getroffen) – Schildgenerator: Schild nur außerhalb des Kampfes. */
   combatTick?: number;
+  /** Zuletzt getroffen (Tick) – Schlammkruste trocknet nur, wenn er unbehelligt bleibt. */
+  hitTick?: number;
+  /** Würfe des Schlammwerfers (Großer Klumpen: jeder dritte ist riesig). */
+  throws?: number;
+  /** Von einem Treffer des Frostwächters gebremst bis Tick (Eissplitter). */
+  chill?: { until: number; owner: PlayerId };
   /** Forschungswerte, mit denen der Verband gebaut bzw. zuletzt aufgerüstet wurde (18.11., systems/retrofit.ts). */
   fxApplied?: Required<UpgradeEffect>;
   /** Schild des Schildgenerators (fängt Schaden zuerst ab) und wann er zuletzt aufgefüllt wurde. */
@@ -176,8 +182,6 @@ export interface Entity {
   pull?: { x: number; y: number; until: number; speed: number };
   /** Geschwächt bis Tick (Schlammschleuder): Tempo × speed, eigener Schaden × damage. */
   weaken?: { until: number; speed: number; damage: number };
-  /** Schaden über Zeit bis Tick (Lebenspunkte je Sekunde; Granitkern). */
-  dot?: { until: number; dps: number; owner: PlayerId };
   /** Verschlammung (26.10. spät): Stufen (gebrochen = erwartete Treffer), letzter Treffer, Verursacher, Stärke fürs Verwunden. */
   mud?: { n: number; last: number; owner: PlayerId; strength: number; /** Wer zuletzt geworfen hat (Statistik). */ src?: string; /** Versinken (Schlussstein Matsch): voll verschlammt, bis der letzte Schlamm abfällt. */ sink?: boolean };
   /** Schmelzbrand (Schlussstein Plasmawerfer): brennt bis Tick, entzündet von. */
@@ -230,9 +234,13 @@ export interface Entity {
    */
   trk?: {
     still: number; lastPos: Vec2; nextCall?: number;
-    heatTarget?: number; heatSince?: number; nextRecycle?: number;
+    heatTarget?: number; heatSince?: number; nextRecycle?: number; nextParts?: number;
+    /** Technoclan: letzter Schuss (Volle Ladung), Schub bis (Nachsetzen). `nextCall`: Heilwelle, Notschild, Stampfer wieder ab. */
+    shotAt?: number; surge?: number;
   };
-  /** Im Nebel sichtbar für den Gegner bis Tick (Witterung) – Index = Betrachter. */
+  /** Qualm (Kniff Plasmawerfer): trifft bis zu diesem Tick schlechter. */
+  haze?: number;
+  /** Im Nebel sichtbar für den Gegner bis Tick (Witterung, Elite-Scout) – Index = Betrachter. */
   revealed?: [number, number];
   ks?: {
     retreat?: 'back' | 'heal' | null; turnX?: number; healFrom?: number;
@@ -254,6 +262,8 @@ export interface Entity {
   movedTick?: number;
   /** Vereisung (Schlussstein Schnee): nimmt bis `until` × factor Schaden. */
   frail?: { until: number; factor: number };
+  /** Schutzhülle (Kniffe, systems/hull.ts): Rest (−1 = fängt alles ab) und Ende (Tick, −1 = bis sie verbraucht ist). */
+  hull?: { kind: 'rescue' | 'bulwark' | 'crust'; left: number; until: number };
   /** Terra-Former (26.10.): Kraft eines Gerufenen (1 = voll; sinkt, wenn sein Beschwörer schon viele lebende Gerufene hat) und wer ihn gerufen hat. Gilt ab dem Rufen. */
   power?: number;
   summoner?: number;

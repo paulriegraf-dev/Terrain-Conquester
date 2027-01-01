@@ -8,7 +8,6 @@ import { keystoneId } from '../src/data/keystones';
 import { World } from '../src/sim/world';
 import type { Entity } from '../src/sim/entity';
 import { hasTrick, trickDamageTaken } from '../src/sim/systems/tricks';
-import { defenseOf } from '../src/sim/systems/hitmath';
 import { openMap, smallBases, stepTimes } from './fixtures';
 
 /** Steht und schießt nicht von selbst weiter. */
@@ -33,7 +32,7 @@ describe('Upgrade-Pfad v2: Budget und Aufbau', () => {
       const b = f.buildingUpgrades;
       const kampf = SUM(b.filter((u) => u.kind === 'gear' || u.kind === 'warden' || u.kind === 'nature').map((u) => u.cost));
       const verhalten = SUM(b.filter((u) => !['gear', 'warden', 'nature'].includes(u.kind)).map((u) => u.cost));
-      const spez = SUM(f.upgrades.filter((u) => u.trick).map((u) => u.cost));
+      const spez = SUM([...new Map(f.upgrades.filter((u) => u.trick).map((u) => [u.unit, u.cost])).values()]); // einer je Einheit
       return [kampf, verhalten, spez];
     };
     for (const id of ['technoclan', 'myriaden', 'terraformer'] as const) assert.deepEqual(pillars(FACTIONS[id]), [1620, 600, 700], id);
@@ -67,21 +66,6 @@ describe('Upgrade-Pfad v2: Kniffe', () => {
     assert.equal(hasTrick(world, 0, 'calmHand'), true);
   });
 
-  it('Abpraller (Batterie): der nächste Gegner dahinter nimmt Schaden', () => {
-    const run = (on: boolean): number => {
-      const world = new World({ map: openMap, seed: 1, rules: smallBases });
-      if (on) world.players[0].research.push('battery-ricochet');
-      const s = unit(world, 0, 'battery', 6.5, 7.5);
-      const front = dummy(world, 1, 'gunner', 10.5, 7.5);
-      const back = dummy(world, 1, 'gunner', 11.7, 7.5);
-      s.weapon!.targetId = front.id;
-      stepTimes(world, 8 * world.tps);
-      return back.maxHp - back.hp;
-    };
-    assert.equal(run(false), 0);
-    assert.ok(run(true) > 0);
-  });
-
   it('Ruhige Hand (Scharfschützen): nach 3 s Stillstand Reichweite +1', () => {
     const world = new World({ map: openMap, seed: 1, rules: smallBases });
     world.players[0].research.push('sniper-calmHand');
@@ -91,22 +75,13 @@ describe('Upgrade-Pfad v2: Kniffe', () => {
     assert.equal(s.weapon!.def.range, base + 1);
   });
 
-  it('Rollschild (Sphäre): in Bewegung 20 % weniger Schaden', () => {
+  it('Rollschild (Sphäre): in Bewegung ein Drittel weniger Schaden', () => {
     const world = new World({ map: openMap, seed: 1, factions: ['myriaden', 'technoclan'] });
     world.players[0].research.push('sphere-rollShield');
     const s = unit(world, 0, 'sphere', 5.5, 7.5);
     assert.equal(trickDamageTaken(world, s), 1, 'im Stand voll');
     s.prev = { x: 5.4, y: 7.5 };
-    assert.equal(trickDamageTaken(world, s), 0.8);
-  });
-
-  it('Granitkern (Steinwächter): im Stillstand alle 5 s +1 Rüstung, höchstens +2', () => {
-    const world = new World({ map: openMap, seed: 1, factions: ['terraformer', 'technoclan'], rules: smallBases });
-    world.players[0].research.push('wardRubble-graniteCore');
-    const w = dummy(world, 0, 'wardRubble', 5.5, 7.5);
-    const save0 = defenseOf(world, w).save;
-    stepTimes(world, 11 * world.tps);
-    assert.equal(defenseOf(world, w).save, Math.max(2, save0 - 2));
+    assert.equal(trickDamageTaken(world, s), 2 / 3);
   });
 });
 
