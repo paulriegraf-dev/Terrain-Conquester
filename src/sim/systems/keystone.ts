@@ -5,6 +5,7 @@ import { sq } from '../math';
  * Kampf, in der Zielwahl und in der Bewegung lesen `hasKeystone` an ihrer Stelle.
  */
 import { keystoneId } from '../../data/keystones';
+import { MOVE_PROFILES } from '../../data/movement';
 import { TERRAIN_INDEX } from '../../data/terrain';
 import { UNITS, lineUnit } from '../../data/units';
 import type { UnitId } from '../../data/units';
@@ -293,7 +294,10 @@ export function trySplit(world: World, t: Entity): void {
   t.maxHp = hp;
   t.modelWounds = hp;
   t.hp = hp;
-  const twin = world.addUnit(t.owner, UNITS.sphere, { x: t.pos.x, y: t.pos.y + 0.6 }, t.mover!.route);
+  // Zweite Hälfte darunter; am Kartenrand oder vor Hindernissen darüber (sonst stünde sie außerhalb der Karte).
+  const free = (y: number): boolean => world.grid.isPassable(Math.floor(t.pos.x), Math.floor(y), MOVE_PROFILES[t.mover!.profile]);
+  const y = [t.pos.y + 0.6, t.pos.y - 0.6].find(free) ?? t.pos.y;
+  const twin = world.addUnit(t.owner, UNITS.sphere, { x: t.pos.x, y }, t.mover!.route);
   twin.maxHp = hp;
   twin.modelWounds = hp;
   twin.hp = hp;

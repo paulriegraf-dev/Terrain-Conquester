@@ -6,7 +6,7 @@ import { MOVE_PROFILES } from '../src/data/movement';
 import { TERRAIN_INDEX } from '../src/data/terrain';
 import { UNITS } from '../src/data/units';
 import { checkResearch } from '../src/sim/systems/factory';
-import { chooseKeystone, keystoneChoices, keystoneKnown, mapCenter, updateGates } from '../src/sim/systems/keystone';
+import { chooseKeystone, keystoneChoices, keystoneKnown, mapCenter, trySplit, updateGates } from '../src/sim/systems/keystone';
 import { applyHits } from '../src/sim/systems/combat';
 import { World } from '../src/sim/world';
 import { cmd, openMap, smallBases } from './fixtures';
@@ -77,6 +77,18 @@ describe('Schlusssteine Terra-Former (26.10.)', () => {
 
 describe('Schlusssteine Myriaden (26.10.)', () => {
   const myr = { factions: ['myriaden', 'technoclan'] as ['myriaden', 'technoclan'] };
+
+  it('Teilung am unteren Kartenrand: keine Hälfte landet außerhalb der Karte', () => {
+    const world = new World({ map: openMap, seed: 1, rules: rich, factions: ['myriaden', 'technoclan'] });
+    world.players[0].research.push('sphere-keystone');
+    const s = world.addUnit(0, UNITS.sphere, { x: 15.5, y: world.map.height - 0.5 }, 'bottom');
+    s.hp = 0.4 * s.maxHp;
+    trySplit(world, s);
+    const halves = world.entities.filter((e) => e.alive && e.defId === 'sphere');
+    assert.equal(halves.length, 2);
+    for (const h of halves) assert.ok(h.pos.y >= 0 && h.pos.y < world.map.height, `y = ${h.pos.y}`);
+    for (let i = 0; i < 20; i++) world.step([]);
+  });
 
   it('Teilung: bei 50 % zwei Halbsphären mit je 40 %, die sich nicht noch einmal teilen', () => {
     const world = new World({ map: openMap, seed: 1, rules: smallBases, ...myr });
