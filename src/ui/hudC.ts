@@ -17,6 +17,7 @@ import { BUILDINGS_SHEET } from '../render/hd2d/assets';
 import { Halle } from './pultHalle';
 import { PULT_ICON, PULT_IMG, PULT_KEY, type PultIcon, type PultKey } from './pultAssets';
 import { PORTRAIT_FILES } from './unitPortrait';
+import type { UiSound } from './music';
 import { laneBonusViews } from './laneBonus';
 import { terrainIconHtml } from './terrainIcons';
 import { TERRAIN_LIST } from '../data/terrain';
@@ -79,6 +80,8 @@ export interface HudCDeps {
   action(action: string, data: Record<string, string>): void;
   /** Aktuelle Befehlsknöpfe (commands.ts) – für die seltenen Befehle der Fabrik-Karte. */
   commands(): CommandButton[];
+  /** Bedien-Ton (Fenster auf/zu, Auswahl, Haltung). */
+  sound?(name: UiSound): void;
 }
 
 function clock(s: number): string {
@@ -125,6 +128,7 @@ export class HudC {
   private lanePop: Route | null = null;
   private laneSig = '';
   private unseen = 0;
+  private popWas = '';
   private selKey = '';
   private winSig = '';
 
@@ -208,6 +212,7 @@ export class HudC {
       if (!t || (t as HTMLButtonElement).disabled) return;
       ev.preventDefault();
       this.d.action('stance', { route: t.dataset.route!, stance: t.dataset.stance! });
+      this.d.sound?.('befehl');
       this.laneSig = '';
     });
     this.el.lanes.addEventListener('click', (ev) => {
@@ -494,6 +499,8 @@ export class HudC {
     if (next) body.dataset.pop = next;
     else delete body.dataset.pop;
     if (next !== 'front') this.lanePop = null;
+    if ((body.dataset.pop ?? '') !== this.popWas) this.d.sound?.(next ? (next === 'front' ? 'reiter' : 'auf') : 'zu');
+    this.popWas = next;
     if (next === 'log') this.unseen = 0;
     this.laneSig = '';
     this.last = 0; // gleich neu zeichnen
@@ -564,6 +571,7 @@ export class HudC {
     if (selKey !== this.selKey) {
       this.selKey = selKey;
       if (selKey && this.d.doc.body.dataset.pop) this.setPop('');
+      if (selKey) this.d.sound?.('auswahl');
     }
     const fab = this.updateCtx(world, view);
     this.updateWindow(world, view, fab, me);

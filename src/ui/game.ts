@@ -230,6 +230,7 @@ export class Game {
         setZoom: (z) => this.setZoom(z),
         toggleKeystones: () => this.session.mode === 'play' && this.keystones.toggle(),
         action: (a, d) => this.onAction(a, { ...d }),
+        sound: (name) => this.music.ui(name),
         commands: () => commandsFor({ world: this.session.world, view: this.view, canAct: this.session.mode === 'play' && !this.session.world.result, sellArmed: this.hudSellArmed }).buttons,
       });
       const hudC = this.hudC;
@@ -568,7 +569,10 @@ export class Game {
           this.hud.log(s, `Phase ${ev.name}: ${ev.hint}`, 'warn');
           break;
         case 'built':
-          if (ev.owner === human) this.hud.log(s, `${ev.name} gebaut (Zone ${ROUTE_NAMES[ev.zone]}${ev.outpost ? ', Außenposten' : ''})`, 'good');
+          if (ev.owner === human) {
+            this.hud.log(s, `${ev.name} gebaut (Zone ${ROUTE_NAMES[ev.zone]}${ev.outpost ? ', Außenposten' : ''})`, 'good');
+            this.music.ui('bauen');
+          }
           break;
         case 'sold':
           if (ev.owner === human) this.hud.log(s, `${ev.name} verkauft`, 'info');
@@ -658,14 +662,20 @@ export class Game {
           if (ev.owner === human) this.hud.log(s, `HQ: ${ev.name} (Stufe ${ev.tier})`, 'good');
           break;
         case 'research':
-          if (ev.owner === human) this.hud.log(s, `Erforscht: ${ev.name}`, 'good');
+          if (ev.owner === human) {
+            this.hud.log(s, `Erforscht: ${ev.name}`, 'good');
+            this.music.ui('forschung');
+          }
           break;
         case 'gate':
           if (ev.owner === human) this.hud.log(s, ev.early ? 'Kartenmitte gehalten: das nächste Schlussstein-Fenster ist sofort offen' : 'Schlussstein-Fenster offen – Karte wählen (K)', 'good');
           else if (ev.early && human !== null) this.hud.log(s, 'Der Gegner hält die Kartenmitte – sein Schlussstein-Fenster öffnet vorzeitig', 'warn');
           break;
         case 'keystone':
-          if (ev.owner === human) this.hud.log(s, `Schlussstein gesetzt: ${keystoneUpgradeName(world, ev.owner, ev.upgrade)}`, 'good');
+          if (ev.owner === human) {
+            this.hud.log(s, `Schlussstein gesetzt: ${keystoneUpgradeName(world, ev.owner, ev.upgrade)}`, 'good');
+            this.music.ui('schlussstein');
+          }
           break;
         case 'breaker': {
           if (human === null) break;
@@ -694,6 +704,7 @@ export class Game {
           if (ev.owner === human) {
             this.hud.log(s, `Nicht möglich: ${ev.reason}`, 'bad');
             this.hud.flash(ev.reason);
+            this.music.ui('fehler');
           }
           break;
         default:
@@ -1818,6 +1829,7 @@ export class Game {
         this.session.issue({ type: 'scout' });
         break;
       case 'prep-ready':
+        if (this.session.prepActive) this.music.ui('start');
         if (this.session.lockstep) {
           if (!this.session.prepActive || this.session.myPrepDone) break;
           const cmds = this.session.finishPrep();
