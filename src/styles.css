@@ -1532,6 +1532,12 @@ body.ui-c:not(.c-sel) .cmd .lbl { display: none; }
 body.ui-c:not(.c-sel) .cmd .glyph { font-size: 1.4rem; }
 body.ui-c:not(.c-sel) .cmd .cost { top: auto; bottom: 3px; right: 5px; font-size: var(--step--2); }
 body.ui-c:not(.c-sel) .command-grid { gap: 6px; }
+/* Schmale Bildschirme (1280, 1366): 13 Knöpfe der Terra-Former reichten bis unter die Ansichtsleiste. Die Tafel „Boden“ hat eigene Maße. */
+@media (max-width: 1420px) {
+  body.ui-c:not(.c-sel) .command-grid:not(.cols-6) { gap: 4px; }
+  body.ui-c:not(.c-sel) .command-grid:not(.cols-6) .cmd { width: 39px; min-width: 39px; }
+  body.ui-c:not(.c-sel) .command-grid:not(.cols-6) .cmd .cost { right: 4px; }
+}
 body.ui-c:not(.c-sel) .tip-text { bottom: 74px; }
 body.ui-c:not(.c-sel) .tip-hover { bottom: 98px; }
 /* Raster in der Auswahl: Zeichen groß, Name klein */
