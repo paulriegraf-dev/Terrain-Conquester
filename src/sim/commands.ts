@@ -19,6 +19,10 @@ export type Command =
   | { type: 'sandboxSpawn'; unit: UnitId; owner: PlayerId; x: number; y: number; count: number; hold: boolean }
   /** Test-Box: alle Einheiten entfernen (owner fehlt = beide Seiten). */
   | { type: 'sandboxClear'; owner?: PlayerId }
+  /** Sandbox: gehaltene Einheiten loslassen, beide Seiten greifen an. */
+  | { type: 'sandboxGo' }
+  /** Sandbox: die erforschten Upgrades einer Seite festlegen (Ausbau, Kniffe, Schlusssteine) – gilt für neu gesetzte Einheiten. */
+  | { type: 'sandboxResearch'; owner: PlayerId; upgrades: string[] }
   | { type: 'setRoute'; entityId: number; route: Route }
   /** Laufende Umstellung des Marschbefehls sofort abschließen (kostet Energie). */
   | { type: 'rushRoute'; entityId: number }

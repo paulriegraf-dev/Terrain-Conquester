@@ -66,6 +66,29 @@ export function sandboxClear(world: World, owner?: PlayerId): CommandResult {
   return { ok: true };
 }
 
+/** „Kämpfen“: alle gehaltenen Einheiten ziehen los, beide Seiten stellen jede Lane auf Front. */
+export function sandboxGo(world: World): CommandResult {
+  for (const e of world.entities) {
+    if (e.alive && e.mover?.muster && e.mover.muster.from >= world.tick + HOLD_TICKS / 2) e.mover.muster = null;
+  }
+  for (const p of world.players) {
+    for (const r of ROUTES) {
+      p.stance[r] = 'push';
+      p.pendingStance[r] = null;
+    }
+  }
+  return { ok: true };
+}
+
+/** Upgrades einer Seite festlegen: nur bekannte Ids dieser Fraktion; wirkt auf Einheiten, die danach gesetzt werden. */
+export function sandboxResearch(world: World, owner: PlayerId, upgrades: readonly string[]): CommandResult {
+  if (owner !== 0 && owner !== 1) return { ok: false, reason: 'Unbekannte Seite' };
+  const p = world.players[owner];
+  const known = new Set<string>([...p.faction.upgrades.map((u) => u.id), ...p.faction.buildingUpgrades.map((u) => u.id)]);
+  p.research = [...new Set(upgrades)].filter((id) => known.has(id));
+  return { ok: true };
+}
+
 /**
  * Je Schritt: volle Energie, laufende Stufen/Umbauten/Forschung/Bodenumbau sofort fertig, HQs unverwundbar.
  * `mirrorFrom` (Nutzer 25.11.): solange die KI wartet, übernimmt die andere Seite die Front-Haltung dieses Spielers je

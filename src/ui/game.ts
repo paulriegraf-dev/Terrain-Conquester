@@ -381,19 +381,15 @@ export class Game {
     this.view.fog = false; // Test-Box: alles sehen – auch gegnerische Einheiten
     this.hud.hideOverlays();
     this.hud.clearLog();
-    this.hud.log(0, `Test-Box auf ${this.session.world.map.def.name}: Einheit links wählen und auf die Karte klicken.`, 'info');
+    this.hud.log(0, `Sandbox auf ${this.session.world.map.def.name}: Einheiten anklicken, dann „Kämpfen“.`, 'info');
     if (this.sandbox) this.sandbox.reset(setup);
     else
       this.sandbox = new SandboxPanel(this.doc, {
         issue: (cmd) => this.session.issue(cmd),
-        restart: (s) => this.startSandbox(s),
-        aiOn: () => !this.session.aiHold,
-        setAi: (on) => {
-          this.session.aiHold = !on;
-        },
-        fogOn: () => this.view.fog,
-        setFog: (on) => {
-          this.view.fog = on;
+        restart: (st) => this.startSandbox(st),
+        world: () => this.session.world,
+        focus: (x, y) => {
+          if (this.renderer instanceof Hd2dRenderer) this.renderer.focus(x, y);
         },
       }, setup);
   }
