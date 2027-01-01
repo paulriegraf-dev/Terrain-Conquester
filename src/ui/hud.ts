@@ -509,7 +509,7 @@ export class Hud {
           return `<div class="cmd info" data-tip="${escapeHtml(b.tip)}"><span class="glyph">${escapeHtml(b.glyph)}</span><span class="lbl">${escapeHtml(b.label)}</span></div>`;
         }
         return `<button type="button" data-cmd="${escapeHtml(b.id)}" class="cmd${b.danger ? ' danger' : ''}${short ? ' short' : ''}${b.pending ? ' pending' : ''}" data-action="${b.action}"${data} data-tip="${escapeHtml(b.tip)}" aria-pressed="${!!b.pressed}" aria-label="${escapeHtml(b.label)} (${keyLabel})" ${b.disabled ? 'disabled' : ''}>
-          <span class="key">${keyLabel}</span>${cost !== undefined ? `<span class="cost">${cost}</span>` : ''}
+          <span class="key${shifted ? (/^\d$/.test(b.key) ? ' sh num' : ' sh') : ''}">${keyLabel}</span>${cost !== undefined ? `<span class="cost">${cost}</span>` : ''}
           <span class="glyph">${this.icon?.(b.id) ?? escapeHtml(b.glyph)}</span><span class="lbl">${escapeHtml(b.pending ?? b.label)}</span></button>`;
       })
       .join('');

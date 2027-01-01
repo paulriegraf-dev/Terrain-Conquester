@@ -462,3 +462,8 @@ body.sandbox-mode.ui-c .pl-top { display: none; }
 .pl-hqc u { display: block; height: 18px; margin: 10px 0 14px; max-width: 520px; background: linear-gradient(90deg, var(--good) var(--w, 0%), var(--btn) 0); box-shadow: 0 0 0 3px var(--dark); text-decoration: none; }
 .pl-hqc p { margin: 0; font: 600 17px/1.35 var(--ui); color: var(--mut); max-width: 560px; }
 .pl-fw.fab .pl-x { display: none; }
+
+/* Tasten mit Umschalt (Nutzer 01.01.): Ziffern gehören der Kamera (1–4) – auf den Baukacheln stehen keine Ziffern mehr
+   (Umschalt+1…3 baut weiter). Umschalt+Buchstabe zeigt den Pfeil in einer Schrift, die ihn hat. */
+body.ui-c .pl .command-grid .cmd .key.num { display: none; }
+body.ui-c .pl .command-grid .cmd .key.sh { font-family: system-ui, "Segoe UI Symbol", sans-serif; font-size: 13px; letter-spacing: 1px; }
