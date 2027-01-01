@@ -62,6 +62,8 @@ export interface MoverState {
   /** Tempo-Aura (Myriaden-Hund): in diesem Tick um `boost` schneller. */
   boostTick: number;
   boost: number;
+  /** Walze (Schlussstein Koloss): zuletzt aus eigener Kraft gefahren (Tick). */
+  rolling?: number;
   /** Eigenes Ziel ohne Gegner (Terraformer: sein 2×2-Block) – sonst folgt die Einheit ihrer Route. */
   goal?: Vec2 | null;
   /** Sammeln vor der Fabrik (rules.muster): Punkt, frühestes Weiterziehen, spätestes Weiterziehen (Ticks). */
@@ -177,7 +179,15 @@ export interface Entity {
   /** Schaden über Zeit bis Tick (Lebenspunkte je Sekunde; Granitkern). */
   dot?: { until: number; dps: number; owner: PlayerId };
   /** Verschlammung (26.10. spät): Stufen (gebrochen = erwartete Treffer), letzter Treffer, Verursacher, Stärke fürs Verwunden. */
-  mud?: { n: number; last: number; owner: PlayerId; strength: number };
+  mud?: { n: number; last: number; owner: PlayerId; strength: number; /** Wer zuletzt geworfen hat (Statistik). */ src?: string; /** Versinken (Schlussstein Matsch): voll verschlammt, bis der letzte Schlamm abfällt. */ sink?: boolean };
+  /** Schmelzbrand (Schlussstein Plasmawerfer): brennt bis Tick, entzündet von. */
+  burn?: { until: number; owner: PlayerId };
+  /** Energieschild (Schlussstein Technogunner): Richtung, in die er zeigt (Länge 1). */
+  facing?: Vec2;
+  /** Walze (Schlussstein Koloss): zuletzt überrollt (Tick). */
+  rolledAt?: number;
+  /** Wiederaufbau (Schlussstein Nano-Heiler): schon einmal wieder aufgebaut. */
+  rebuilt?: boolean;
   /**
    * Technoclan (25.10.): Elite (ab 4 Bausteinen) mit ihrer Verbund-Prägung; berechnete Verbund-/Elite-Wirkungen
    * (`mods`, jede Sekunde neu), Grundwerte vor allen Aufschlägen, Ansitz (still seit Tick), Kopfschuss (letztes Ziel).
@@ -212,35 +222,37 @@ export interface Entity {
   /** Zielmarkierung einer gegnerischen Elite: wer zu `owner` gehört, trifft dieses Ziel bis `until` um 1 besser. */
   mark?: { owner: PlayerId; until: number };
   /**
-   * Schlusssteine (26.10.): Zustand je Verband – Heimkehr (einmal je Leben, Rückzugsziel, Heilung), Wurzelgriff,
-   * Schlammbett, Weißer Tod (Wellen), Eispanzer (geschluckter Treffer), Schlammgrund (Sperre je Ziel).
+   * Schlusssteine: Zustand je Verband – Heimkehr: auf dem Rückzug oder beim Heilen, x beim Umkehren, Leben zu Beginn der Heilung.
    */
   /**
-   * Kniffe und Technoclan-Schlusssteine (v2, 16.11.): still seit Tick, Abklingzeiten, Dauerfeuer-Ziel, letzter Sprung.
+   * Kniffe (v2, 16.11.): still seit Tick, Abklingzeiten, Dauerfeuer-Ziel, letzter Sprung.
    * Siehe sim/systems/tricks.ts.
    */
   trk?: {
-    still: number; lastPos: Vec2; nextCall?: number; nextRail?: number; nextBarrage?: number; nextWall?: number;
-    nextRebuild?: number; heatTarget?: number; heatSince?: number; jumpedAt?: number; nextRecycle?: number; nextPush?: number;
+    still: number; lastPos: Vec2; nextCall?: number;
+    heatTarget?: number; heatSince?: number; nextRecycle?: number;
   };
-  /** Im Nebel sichtbar für den Gegner bis Tick (Peilsender, Witterung) – Index = Betrachter. */
+  /** Im Nebel sichtbar für den Gegner bis Tick (Witterung) – Index = Betrachter. */
   revealed?: [number, number];
   ks?: {
-    homeUsed?: boolean; retreat?: Vec2 | null; retreatUntil?: number; healStart?: number; healFrom?: number;
-    nextGrip?: number; nextBed?: number; waves?: number; shieldUsed?: number; mudLockUntil?: number;
-    nextBluff?: number; pressureUntil?: number; nextPressure?: number; split?: boolean; half?: boolean;
+    retreat?: 'back' | 'heal' | null; turnX?: number; healFrom?: number;
+    split?: boolean; half?: boolean;
+    /** Sprengetopp: rennt auf dieses Ziel (Entity-ID) los; ausgegraben und auf dem Weg nach vorn. */
+    sprint?: number; follow?: boolean;
   };
-  /** Bluff (Schlussstein Katapult): von diesem Katapult geworfen. */
+  /** Mine (Schlussstein Sprengetopp): eingegraben; gezieltes Feuer geht darüber hinweg, Fläche räumt sie. `until`: Ende von Eingraben, Zünder, Ausgraben. */
+  mine?: { state: 'dig' | 'idle' | 'fuse' | 'rise'; until: number };
+  /** Geworfen (Katapult, Luftpost): von diesem Werfer – steht hinter dem Gegner und zählt nicht als eigene Front. */
   thrownBy?: number;
-  /** Myr-Brechstange (28.10. abends): geschluckte Modelle, ihr Alter (Ticks) bei der Fusion, Ende der eigenen Uhr. */
-  breaker?: { models: number; ages: number[]; until: number; formed: number };
+  /** Myr-Brechstange: geschluckte Modelle, ihr Alter (Ticks) bei der Verschmelzung, entstanden in Tick. */
+  breaker?: { models: number; ages: number[]; formed: number };
   /** Drohnen-Verband in einer Fusion (Nummer der Fusion). */
   fuse?: number;
   /** Seit wann der Verband stillsteht (Brechstange) und wo er da stand. */
   still?: { since: number; x: number; y: number };
-  /** Letzter Tick mit Bewegung (Grasnarbe: Stillstand). */
+  /** Letzter Tick mit Bewegung (Brechstange: Stillstand). */
   movedTick?: number;
-  /** Weißer Tod: erstarrt auf eigenem Schnee des Gegners – nimmt bis `until` × factor Schaden. */
+  /** Vereisung (Schlussstein Schnee): nimmt bis `until` × factor Schaden. */
   frail?: { until: number; factor: number };
   /** Terra-Former (26.10.): Kraft eines Gerufenen (1 = voll; sinkt, wenn sein Beschwörer schon viele lebende Gerufene hat) und wer ihn gerufen hat. Gilt ab dem Rufen. */
   power?: number;
@@ -253,8 +265,8 @@ export interface Entity {
   charges?: number;
   /** Schlammschleuder (25.10.): Angriffe seit dem letzten Matsch-Treffer. */
   mudHits?: number;
-  /** Hainhüter-Verwurzelung (25.10.): Beschuss-Sekunden, letzter Hainhüter-Treffer, verwurzelt bis, immun bis (Ticks). */
-  root?: { seconds: number; last: number; until: number; immuneUntil: number; hitBonus: number };
+  /** Verwurzelung (25.10.): Beschuss-Sekunden, letzter Hainhüter-Treffer, verwurzelt bis, immun bis (Ticks); `grip` = Wurzelgriff (Schlussstein Wald), sperrt auch das Schießen. */
+  root?: { seconds: number; last: number; until: number; immuneUntil: number; hitBonus: number; grip?: boolean };
   /** Werfer (Myr-Kanone, -Katapult): Ladungen, nächste eigene Ladung (Tick). */
   launcher?: { load: number; nextRegen: number };
   /**

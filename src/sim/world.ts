@@ -34,6 +34,8 @@ import { updateEmergency } from './systems/emergency';
 import { updateScout } from './systems/scout';
 import { onNetworkDeath, updateNetworks } from './systems/network';
 import { onTrickDeath, revealedTo, updateTricks } from './systems/tricks';
+import { updateTechnoclan } from './systems/ksTechnoclan';
+import type { RebuildSite, Strike } from './systems/ksTechnoclan';
 import { updateVerbund } from './systems/verbund';
 import { initialSites, updateSites } from './systems/sites';
 import { camouflageRange, updateTerraform } from './systems/terraform';
@@ -105,6 +107,19 @@ export interface MatchConfig {
   factions?: [FactionId, FactionId];
 }
 
+/** Schlussstein-Uhren einer Lane (siehe World.ksLane). */
+export interface LaneClocks {
+  orbit: number;
+  rage: number;
+  breaker: number;
+  parcel: number;
+}
+
+const laneClocks = (): Record<Route, LaneClocks> => {
+  const c = (): LaneClocks => ({ orbit: 0, rage: 0, breaker: 0, parcel: 0 });
+  return { top: c(), mid: c(), bottom: c() };
+};
+
 /** Ein geworfener Myr-Verband im Flug (Myr-Kanone, Myr-Katapult). */
 /** Geschoss im Flug (Schaden beim Einschlag): ganze Wunden je Ziel, angewendet zum Tick `land`. */
 export interface PendingProjectile {
@@ -113,6 +128,8 @@ export interface PendingProjectile {
   src: string;
   shooter: number;
   target: number;
+  /** Ort des Schützen beim Abfeuern (Energieschild: von vorn oder von hinten?). */
+  from: Vec2;
   /** Einschlagpunkt (Zielpunkt beim Abfeuern) – Mitte für Fläche und Nachrücker. */
   point: Vec2;
   /** Anteil dieses Geschosses: erwartete Wunden und Schaden je Wunde gegen das Ziel (mit allen Schützen-Boni). */
@@ -142,8 +159,10 @@ export interface Flight {
   burrow?: { seconds: number; refreshes: number; maxSeconds: number; radius: number };
   /** Sprengladung (Myr-Sprengetopp): kein Verband, sondern eine Explosion am Ziel. */
   charge?: { target: number; damage: number; radius: number; weapon: WeaponDef };
-  /** Bluff (Schlussstein Katapult): wer geworfen hat. */
+  /** Wer geworfen hat. */
   thrower?: number;
+  /** Luftpost (Schlussstein Myr-Kanone): so viele frische Verbände sind im Paket. */
+  parcel?: number;
   /** Sprung der Myr-Brechstange: geschluckte Modelle, ihr Alter und der Leben-Anteil beim Absprung. */
   leap?: { models: number; ages: number[]; share: number };
 }
@@ -181,12 +200,11 @@ export interface PlayerStats {
   shaped: number;
   /** Terra-Former-KI (26.10.): Gelände-Käufe, die der Synergie-Zielhinweis ausgelöst hat. */
   synergyBuys: number;
-  /** Schlusssteine (26.10.): Auslösungen je Schlussstein-Einheit, Minute der fertigen Forschung, im Kampf geformte Kacheln. */
+  /** Schlusssteine (26.10.): Auslösungen je Schlussstein-Einheit, Minute der Wahl. */
   keystoneFires: Record<string, number>;
   /** Myr-Brechstange (28.10. abends): Fusionen, Abbrüche, Sprünge, Tode, Modelle, Schaden, freigelassene Drohnen. */
   breaker: Record<string, number>;
   keystoneAt: number[];
-  combatTiles: number;
   /** Terra-Former-Diagnose (26.10. abends): Gelände-Käufe für Terraformer mit Speicher; Terraformer je Fabrikstufe (Index 0 = Stufe I). */
   storerBuys: number;
   /** KI, Lage-Ruf der Terra-Former (31.10.): gekaufte Blöcke für das Wesen, das die Lane-Lage braucht. */
@@ -464,16 +482,13 @@ export class World {
    * weitere (Index p × Kacheln + Kachel; 0 = frei).
    */
   readonly tileCooldown: Uint32Array;
-  /** Schlusssteine (26.10.): im Kampf geformter Boden (Kachel → Tick) – zählt für die Lane sofort, für Rufe erst nach 4 × laneDelay. */
-  readonly combatGround = new Map<number, number>();
   /** Kacheln, die zuletzt über einen Gelände-Kauf entstanden sind (für die Messung „Kauf bestellt ein Wesen“). */
   readonly boughtTiles = new Set<number>();
-  /** Gerölltreppen (Spalt): Kachel → Besitzer und Ende. */
-  readonly stairs = new Map<number, { owner: PlayerId; until: number }>();
-  /** Rudel (Schlussstein Hund): je Spieler und Lane – bis zu diesem Tick heult das Rudel. */
-  pack: [Record<Route, number>, Record<Route, number>] = [{ top: 0, mid: 0, bottom: 0 }, { top: 0, mid: 0, bottom: 0 }];
-  /** Deckung hinter einem Steinwächter (Fels in der Brandung): Entity-IDs mit +1 Rüstung in diesem Tick. */
-  coverIds = new Set<number>();
+  /**
+   * Schlussstein-Uhren je Spieler und Lane (Ticks): nächster Orbitalschlag, Todeswut bis, nächste Brechstange, nächstes Paket.
+   * Höchstens ein Ereignis je Lane, egal wie viele Träger dort leben.
+   */
+  ksLane: [Record<Route, LaneClocks>, Record<Route, LaneClocks>] = [laneClocks(), laneClocks()];
   /** Terra-Former (26.10.): Ödland – bis zu diesem Tick bleibt die Kachel Ödland (0 = kein Ödland); danach der Boden davor (wasteGround). */
   readonly wasteUntil: Uint32Array;
   /** Ödland aus eigenem Ruf (28.10.): Besitzer + 1 und der Boden davor (Terrain-Index + 1) – zählt für den Lane-Bonus weiter und kehrt danach zurück. */
@@ -506,14 +521,12 @@ export class World {
     { top: { active: null, pending: null }, mid: { active: null, pending: null }, bottom: { active: null, pending: null } },
     { top: { active: null, pending: null }, mid: { active: null, pending: null }, bottom: { active: null, pending: null } },
   ];
-  /** Bodenfelder mit Schaden (Brandfeld der Batterie im Verbund). */
-  groundFields: { owner: PlayerId; pos: Vec2; radius: number; dps: number; until: number; src: string; by?: number; acid?: boolean }[] = [];
-  /** Sperrfeuer (Schlussstein Batterie): angekündigte Einschläge. */
-  barrages: { owner: PlayerId; points: Vec2[]; land: number; damage: number; src: string }[] = [];
-  /** Wiederaufbau (Schlussstein Nano-Heiler): Verbände, die zum Tick `at` zurückkehren. */
-  rebuilds: { owner: PlayerId; unit: UnitId; pos: Vec2; route: Route; at: number }[] = [];
-  /** Feldstellung (Schlussstein Technogunner): Sandsack-Wälle mit Ablauf und Erbauer. */
-  fieldWalls: { id: number; by: number; until: number }[] = [];
+  /** Säurefelder am Boden (Säuregeschoss der Myr-Kanone). */
+  groundFields: { owner: PlayerId; pos: Vec2; radius: number; until: number }[] = [];
+  /** Orbitalschlag (Schlussstein Hover Scout): angekündigte Einschläge. */
+  strikes: Strike[] = [];
+  /** Wiederaufbau (Schlussstein Nano-Heiler): Bauplätze, in der Reihenfolge ihres Entstehens. */
+  rebuilds: RebuildSite[] = [];
   /** Elite-Späher je Spieler (Weitsicht als Elite): entdecken Getarnte in ihrer Sicht. Jede Sekunde neu. */
   detectors: [{ x: number; y: number; r: number }[], { x: number; y: number; r: number }[]] = [[], []];
   /** Terra-Former: laufende Verschmelzungen des Landformers (dort zählt jeder Boden als eigener). */
@@ -646,6 +659,7 @@ export class World {
     updateSlits(this);
     updateTargeting(this);
     updateMovement(this);
+    updateTechnoclan(this);
     updateFlank(this);
     updateCombat(this);
     updateMud(this);
@@ -730,7 +744,7 @@ export class World {
   /** Sieht Spieler p diese Entity gerade? (Eigene sieht man immer.) */
   isVisibleTo(p: PlayerId, e: Entity): boolean {
     if (e.owner === p) return true;
-    if (revealedTo(this, e, p)) return true; // Peilsender, Witterung (v2)
+    if (revealedTo(this, e, p)) return true; // Witterung (v2)
     const vision = this.players[p].vision;
     // Getarnt (Borkenschützen im Wald): nur sichtbar, wenn eine gegnerische Einheit ganz nah ist.
     const camo = e.kind === 'unit' ? camouflageRange(this, e) : null;
@@ -985,7 +999,7 @@ export class World {
    */
   private onUnitDeath(e: Entity, killer: PlayerId): void {
     const def = UNITS[e.defId as UnitId];
-    keystoneDeath(this, e, killer); // Schlusssteine: Bluff, Nachzünder
+    keystoneDeath(this, e); // Schlussstein Drohnen: Brechstange fällt vor dem Sprung
     if (e.armor === 'heavy') {
       const st = this.players[e.owner].stats;
       const lv = mudLevel(e);
@@ -1173,7 +1187,6 @@ export class World {
         keystoneFires: {},
         breaker: {},
         keystoneAt: [],
-        combatTiles: 0,
         storerBuys: 0,
         formersByLevel: [0, 0, 0],
         summonsByGround: {},

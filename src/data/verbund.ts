@@ -46,8 +46,6 @@ export interface TechMods {
   guard?: { near: UnitId; radius: number; damageTaken: number };
   /** Sperrfeuer: Treffer bremsen das Ziel `seconds` lang auf Tempo ×`factor`. */
   slowHit?: { seconds: number; factor: number };
-  /** Brandfeld: Einschläge hinterlassen `seconds` lang ein Feld (Radius, Schaden je Sekunde). */
-  burnField?: { seconds: number; radius: number; dps: number };
 }
 
 export interface VerbundDef {
@@ -82,7 +80,7 @@ const DEFS: Omit<VerbundDef, 'key' | 'special'>[] = [
   { units: ['sniper', 'gunner'], name: 'Panzerriss', text: 'Treffer auf Schwere senken deren Rüstung 4 s um 1', mods: { sniper: { crack: { seconds: 4, level: 1 } }, gunner: { crack: { seconds: 4, level: 1 } } } },
   { units: ['sniper', 'colossus'], name: 'Deckungsfeuer', text: 'Scharfschützen nahe (3 Kacheln) einem Koloss nehmen −20 % Schaden', mods: { sniper: { guard: { near: 'colossus', radius: 3, damageTaken: 0.8 } } } },
   { units: ['plasma', 'hoverscout'], name: 'Sperrfeuer', text: 'Plasma-Treffer bremsen 1,5 s auf Tempo ×0,7', mods: { plasma: { slowHit: { seconds: 1.5, factor: 0.7 } } } },
-  { units: ['plasma', 'battery'], name: 'Brandfeld', text: 'Batterie-Einschläge brennen 4 s (Radius 1, 3 Schaden/s)', mods: { battery: { burnField: { seconds: 4, radius: 1, dps: 3 } } } },
+  { units: ['plasma', 'battery'], name: 'Brandfeld', text: 'Batterie-Einschläge brennen 4 s (Radius 1, 3 Schaden/s)', mods: {} },
   { units: ['plasma', 'gunner'], name: 'Splittergranate', text: 'Plasma-Fläche schlägt durch: Durchschlag +1', mods: { plasma: { ap: 1 } } },
   { units: ['plasma', 'colossus'], name: 'Flammenwalze', text: 'Koloss bekommt Fläche 0,6', mods: { colossus: { splash: 0.6 } } },
   { units: ['hoverscout', 'battery'], name: 'Späher-Link', text: 'Batterie Reichweite +1', mods: { battery: { range: 1 } } },

@@ -44,6 +44,7 @@ export const PROFILE_COLOR: Record<MoveProfileId, string> = {
   wheels: '#5cc8ff',
   tracks: '#e8b04a',
   hover: '#c9a2ff',
+  roller: '#e8b04a',
 };
 
 export function hpColor(share: number): string {

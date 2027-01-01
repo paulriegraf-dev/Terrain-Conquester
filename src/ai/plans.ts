@@ -8,7 +8,7 @@ import type { TerrainId } from '../data/terrain';
 import type { VerbundUnit } from '../data/verbund';
 import type { Route } from '../sim/types';
 
-/** Kartenart für die Plan-Tabellen: Korridor-Karten (Felsenpass) begünstigen das Wurzelnetz. */
+/** Kartenart für die Plan-Tabellen: Korridor-Karten (Felsenpass) begünstigen Wald. */
 export type MapKind = 'normal' | 'korridor';
 
 export function mapKind(mapId: string): MapKind {
@@ -24,7 +24,7 @@ export interface SynergyPlanDef {
 /**
  * synergyPlan[Gegner][Kartenart]: Pläne in Reihenfolge (der erste ist der Start, die weiteren der Ersatz bei
  * einem Planwechsel). Gegen Technoclan Matsch-Doppel (Sumpf, Moor) oder Geröll; gegen Myriaden Schnee- oder
- * Wiese-Doppel; auf Korridor-Karten Wald-Doppel (Wurzelnetz).
+ * Wiese-Doppel; auf Korridor-Karten Wald-Doppel.
  */
 export const SYNERGY_PLAN: Readonly<Record<FactionId, Readonly<Record<MapKind, readonly SynergyPlanDef[]>>>> = {
   technoclan: {

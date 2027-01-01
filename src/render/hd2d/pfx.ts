@@ -15,6 +15,8 @@ import muzzle_cyan from '../../../assets/hd2d/pfx/muzzle_cyan.webp';
 import heal_cyan from '../../../assets/hd2d/pfx/heal_cyan.webp';
 import heal_mag from '../../../assets/hd2d/pfx/heal_mag.webp';
 import dirt from '../../../assets/hd2d/pfx/dirt.webp';
+import dust from '../../../assets/hd2d/pfx/dust.webp';
+import smite_cyan from '../../../assets/hd2d/pfx/smite_cyan.webp';
 
 export interface PfxSheet {
   src: string;
@@ -41,6 +43,8 @@ export const PFX = {
   heal_cyan: { src: heal_cyan, fw: 136, fh: 115, n: 35, cols: 8, fps: 15, px: 68, py: 84 },
   heal_mag: { src: heal_mag, fw: 134, fh: 114, n: 35, cols: 8, fps: 15, px: 67, py: 82 },
   dirt: { src: dirt, fw: 101, fh: 187, n: 36, cols: 8, fps: 15, px: 47, py: 173 },
+  dust: { src: dust, fw: 135, fh: 41, n: 12, cols: 6, fps: 20, px: 69, py: 27 },
+  smite_cyan: { src: smite_cyan, fw: 180, fh: 174, n: 33, cols: 8, fps: 20, px: 90, py: 146 },
 } as const satisfies Record<string, PfxSheet>;
 
 export type PfxName = keyof typeof PFX;

@@ -77,7 +77,7 @@ function play(variant: string, map: string, foe: FactionId, side: 0 | 1, seed: n
       if (now && t !== TERRAIN_INDEX.wall && wasGround[i] !== TERRAIN_INDEX.wall) {
         const row = Math.floor(i / g.width);
         const from = wasGround[i] === TERRAIN_INDEX.waste ? 4 : world.boughtTiles.has(i) ? 1 : work.has(i) ? 2
-          : !world.combatGround.has(i) && Math.abs(row - Math.floor(world.map.waypoints[laneOfRow(world, row)].y)) <= 1 ? 3 : 5;
+          : Math.abs(row - Math.floor(world.map.waypoints[laneOfRow(world, row)].y)) <= 1 ? 3 : 5;
         tiles[from]!++;
       }
       wasOwn[i] = now;

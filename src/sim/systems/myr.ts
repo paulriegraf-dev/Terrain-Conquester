@@ -1,6 +1,6 @@
 import { sq } from '../math';
 import { TRICK, hasTrick } from './tricks';
-import { hasKeystone, secondThrow, underPressure, updatePack } from './keystone';
+import { landParcel, secondThrow, updateMyriadenStones } from './ksMyriaden';
 import { landLeap, updateBreakers } from './breaker';
 import type { BuildingId } from '../../data/buildings';
 import { MOVE_PROFILES } from '../../data/movement';
@@ -11,6 +11,7 @@ import type { PlayerId, Vec2 } from '../types';
 import type { Burrow, Flight, World } from '../world';
 import { aliveModels, applyHits, blastHit, currentModelWounds } from './combat';
 import type { Hit } from './combat';
+import { frailFactor } from './ksTerraformer';
 import { defenseOf, woundsPerShot } from './hitmath';
 import { lifeCap } from './lifespan';
 import { controllerAt } from './influence';
@@ -41,7 +42,7 @@ export function updateMyr(world: World): void {
       if (def.expires !== undefined && world.tick - e.bornTick >= def.expires * tps) world.destroy(e, null);
     }
   }
-  updatePack(world); // Rudel (Schlussstein Hund)
+  updateMyriadenStones(world); // Schlusssteine: Todeswut, Minen, Luftpost
   if (world.flights.length > 0) landFlights(world);
   updateBreakers(world); // Myr-Brechstange (Schlussstein Drohnen)
   if (world.burrows.length > 0) breakBurrows(world);
@@ -126,18 +127,6 @@ export function initLauncher(world: World, e: Entity, launch: LaunchDef): void {
 function regenerate(world: World, e: Entity): void {
   const l = e.launcher!;
   const def = UNITS[e.defId as UnitId].launch!;
-  // Doppelwurf (Schlussstein Katapult): zwei Verspotter, beide zusammen alle dwRegen s.
-  if (e.defId === 'catapult' && hasKeystone(world, e.owner, 'catapult')) {
-    const r = world.rules.keystone;
-    if (l.load >= r.dwMax) {
-      l.nextRegen = world.tick + Math.round(r.dwRegen * world.tps);
-      l.load = Math.min(l.load, r.dwMax);
-    } else if (world.tick >= l.nextRegen) {
-      l.load = r.dwMax;
-      l.nextRegen = world.tick + Math.round(r.dwRegen * world.tps);
-    }
-    return;
-  }
   if (l.load >= def.max) {
     l.nextRegen = world.tick + Math.round(def.regen * world.tps);
     return;
@@ -165,9 +154,7 @@ export function tryLaunch(world: World, e: Entity, t: Entity, consumed: Map<Enti
   if (!l || !launchTarget(def, t)) return false;
   const full = def.models ?? UNITS[def.unit].models;
   let models = full;
-  if (underPressure(world, e)) {
-    // Hochdruck: die eingezogenen Drohnen reichen für die ganze Zeit – kein Vorrat nötig.
-  } else if (l.load > 0) {
+  if (l.load > 0) {
     l.load--;
   } else if (def.take) {
     const squad = nearestSquad(world, e, def.unit, def.take.radius, consumed);
@@ -194,7 +181,7 @@ export function tryLaunch(world: World, e: Entity, t: Entity, consumed: Map<Enti
   };
   world.flights.push(flight);
   world.emit({ type: 'launch', owner: e.owner, unit: def.unit, from: flight.from, to: flight.to, land: flight.land });
-  secondThrow(world, e, t); // Doppelwurf (Schlussstein Katapult)
+  secondThrow(world, e, t, flight); // Doppelwurf (Schlussstein Katapult)
   return true;
 }
 
@@ -238,6 +225,10 @@ function landFlights(world: World): void {
       landLeap(world, f);
       continue;
     }
+    if (f.parcel) {
+      landParcel(world, f);
+      continue;
+    }
     const def = UNITS[f.unit];
     const profile = MOVE_PROFILES[def.move];
     let pos = f.to;
@@ -264,7 +255,7 @@ function impact(world: World, owner: PlayerId, pos: Vec2, imp: { radius: number;
     const dx = o.pos.x - pos.x;
     const dy = o.pos.y - pos.y;
     if (dx * dx + dy * dy > r2) continue;
-    o.hp -= Math.min(imp.damage, currentModelWounds(o));
+    o.hp -= Math.min(imp.damage * frailFactor(world, o), currentModelWounds(o));
     if (o.hp <= 1e-6) {
       o.hp = 0;
       world.destroy(o, owner);
@@ -272,7 +263,7 @@ function impact(world: World, owner: PlayerId, pos: Vec2, imp: { radius: number;
   }
 }
 
-function nearestPassable(world: World, pos: Vec2, profile: (typeof MOVE_PROFILES)[keyof typeof MOVE_PROFILES]): Vec2 | null {
+export function nearestPassable(world: World, pos: Vec2, profile: (typeof MOVE_PROFILES)[keyof typeof MOVE_PROFILES]): Vec2 | null {
   const cx = Math.floor(pos.x);
   const cy = Math.floor(pos.y);
   for (let r = 1; r <= 3; r++) {

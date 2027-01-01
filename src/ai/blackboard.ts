@@ -194,7 +194,7 @@ export function updateBoard(world: World, player: PlayerId, mem: BoardMemory, rn
     if (def?.former) continue; // Terraformer/Landformer kämpfen nicht
     const mine = e.owner === player;
     if (!mine && !world.isVisibleTo(player, e)) continue;
-    const k = powerOf(e);
+    const k = powerOf(e) * (e.mine ? 0.5 : 1); // Mine: wartet nur, zählt halb
     const t = progressOf(world, e);
     const r = laneAt(world, e.pos.y);
     powerSum += k;

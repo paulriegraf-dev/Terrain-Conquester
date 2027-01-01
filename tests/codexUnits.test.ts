@@ -35,9 +35,7 @@ describe('Übersicht: Einheiten-Ansicht', () => {
         assert.ok(s.gear.title, `${unit}: Fabrik-Feld ohne Titel`);
         assert.ok(s.gateHint.includes('10:00'), `${unit}: Zeit-Tor`);
         if (KEYSTONE_OF[unit]) {
-          assert.ok(s.keystone?.rule && s.keystone.rein && s.keystone.icon, `${unit}: Schlussstein`);
-          // Im Feld steht der Kurztext; ohne ihn stünde dort die volle Regel und könnte überlaufen.
-          assert.ok(s.keystone.short, `${unit}: Schlussstein ohne Kurztext (KEYSTONE_SHORT)`);
+          assert.ok(s.keystone?.rule && s.keystone.icon, `${unit}: Schlussstein`);
         }
       }
     }

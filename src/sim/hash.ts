@@ -1,3 +1,4 @@
+import { ROUTES } from './types';
 import type { World } from './world';
 
 /** Bereiche des Fingerabdrucks (Desync-Diagnose, 22.11.): weicht nur einer ab, steht dort die Ursache. */
@@ -56,7 +57,33 @@ export function hashParts(world: World): Record<HashPart, string> {
     mix(e.weapon ? e.weapon.targetId : 0);
     mix(e.weapon ? e.weapon.charges : 0);
     mix(e.net ? e.net.id * 16 + e.net.protocols.length : 0);
+    // Zustände der Schlusssteine (01.01.2027): eine Abweichung fiele sonst erst über Leben oder Ort auf.
+    if (e.mud) mixFloat(e.mud.n);
+    mix((e.root?.until ?? 0) ^ (e.frail?.until ?? 0) * 3 ^ (e.burn?.until ?? 0) * 5 ^ (e.rolledAt ?? 0) * 7 ^ (e.stunnedUntil ?? 0) * 11);
+    if (e.facing) {
+      mixFloat(e.facing.x);
+      mixFloat(e.facing.y);
+    }
+    if (e.mine) mix('dig idle fuse rise'.indexOf(e.mine.state) * 16384 + e.mine.until);
+    mix((e.charges ?? 0) ^ (e.launcher?.load ?? 0) * 8 ^ (e.fuse ?? 0) * 64 ^ (e.ks?.sprint ?? 0) * 7 ^ (e.breaker?.models ?? 0) * 1024 ^ (e.ks?.follow ? 1 << 20 : 0));
+    mix((e.mud?.sink ? 1 : 0) + (e.rebuilt ? 2 : 0) + (e.ks?.retreat ? 4 : 0) + (e.ks?.half ? 8 : 0));
+    mix((e.root?.immuneUntil ?? 0) ^ (e.root?.grip ? 1 : 0) ^ (e.ks?.retreat === 'heal' ? 2 : 0));
   }
+  for (const p of world.ksLane) for (const r of ROUTES) mix(p[r].orbit ^ p[r].rage * 3 ^ p[r].breaker * 5 ^ p[r].parcel * 7);
+  for (const s of world.strikes) {
+    mix(s.land * 2 + s.owner);
+    mixFloat(s.pos.x);
+    mixFloat(s.pos.y);
+  }
+  for (const s of world.rebuilds) {
+    mix(s.healer);
+    mix(s.start);
+    mixStr(s.unit);
+    mixFloat(s.pos.x);
+    mixFloat(s.pos.y);
+  }
+  for (const f of world.fusions) mix(f.id * 65536 + f.end);
+  for (const f of world.flights) mix(f.land * 8 + f.owner);
   const einheiten = take();
 
   for (const e of world.entities) {

@@ -1299,18 +1299,12 @@ export class Renderer {
       ctx.textAlign = 'center';
       ctx.fillText(e.ks?.retreat ? '↩' : ks.icon, x, y - r * 1.9);
     }
-    // Myr-Brechstange: Modell-Zähler und Ring ihrer Uhr.
+    // Myr-Brechstange: Modell-Zähler.
     if (e.breaker) {
       ctx.fillStyle = withAlpha(PALETTE.player[e.owner], 0.95);
       ctx.font = `bold ${Math.max(9, Math.round(t * 0.42))}px ${MONO}`;
       ctx.textAlign = 'center';
       ctx.fillText(`×${e.breaker.models}`, x, y + r * 2.2);
-      const left = Math.max(0, Math.min(1, (e.breaker.until - tick) / (world.rules.breaker.loiterSeconds * world.tps)));
-      ctx.strokeStyle = withAlpha(PALETTE.player[e.owner], 0.6);
-      ctx.lineWidth = Math.max(1, t * 0.06);
-      ctx.beginPath();
-      ctx.arc(x, y, r * 1.35, -Math.PI / 2, -Math.PI / 2 + left * Math.PI * 2);
-      ctx.stroke();
     }
     if (e.stunnedUntil !== undefined && tick < e.stunnedUntil) {
       // Betäubt (Notfallverlegung): gelber Zickzack-Ring
@@ -1530,16 +1524,6 @@ export class Renderer {
         ctx.beginPath();
         ctx.arc(ev.pos.x * t, ev.pos.y * t, t * ev.radius * (0.3 + 0.7 * k), 0, Math.PI * 2);
         ctx.stroke();
-      } else if (ev.type === 'roots' && age <= 30) {
-        if (!seen(ev.from) && !seen(ev.to)) continue;
-        ctx.strokeStyle = withAlpha(PALETTE.player[ev.owner], 0.7 * (1 - age / 30));
-        ctx.lineWidth = Math.max(1, t * 0.08);
-        ctx.setLineDash([t * 0.15, t * 0.25]);
-        ctx.beginPath();
-        ctx.moveTo(ev.from.x * t, ev.from.y * t);
-        ctx.lineTo(ev.to.x * t, ev.to.y * t);
-        ctx.stroke();
-        ctx.setLineDash([]);
       } else if (ev.type === 'emergency' && age <= 40) {
         // Notfallverlegung: Druckwelle über dem aufgegebenen Abschnitt
         const k = age / 40;
@@ -1609,7 +1593,7 @@ export class Renderer {
         // Myr-Brechstange: Einschlag (bzw. Tod) – großer Ring
         if (!seen(ev.pos)) continue;
         const k = age / 18;
-        const r = ev.what === 'land' ? world.rules.breaker.leapRadius : world.rules.breaker.deathRadius;
+        const r = ev.what === 'land' ? world.rules.breaker.leapRadius : 0.6;
         ctx.strokeStyle = withAlpha(PALETTE.player[ev.owner], 0.95 * (1 - k));
         ctx.lineWidth = Math.max(2, t * 0.18);
         ctx.beginPath();

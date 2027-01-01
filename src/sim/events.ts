@@ -75,14 +75,28 @@ export type SimEventData =
   | { type: 'mudlings'; owner: PlayerId; count: number; pos: Vec2 }
   /** Terra-Former: Frostwelle eines Lawinenrufers. */
   | { type: 'frost'; owner: PlayerId; pos: Vec2; radius: number }
-  /** Terra-Former: Ein Hainhüter springt durchs Wurzelnetz. */
-  | { type: 'roots'; owner: PlayerId; from: Vec2; to: Vec2 }
   /** Terra-Former: Der Landformer verschmilzt Gelände oder kopiert eine Einheit. */
   | { type: 'landform'; owner: PlayerId; what: 'merge' | 'copy'; pos: Vec2 }
   /** Technoclan: Ein Verband tritt einem Netz bei (Linie zum nächsten Mitglied). */
   | { type: 'link'; owner: PlayerId; from: Vec2; to: Vec2 }
-  /** Sperrfeuer (Schlussstein Batterie): Einschläge angekündigt (Warnmarken bis `land`). */
-  | { type: 'barrage'; owner: PlayerId; points: Vec2[]; land: number }
+  /** Schienenschuss: Strahl bis zum Ende der Linie, `hits` = Orte der Getroffenen. */
+  | { type: 'rail'; owner: PlayerId; from: Vec2; to: Vec2; hits: Vec2[] }
+  /** Orbitalschlag angekündigt (Warnkreis bis `land`, dann Einschlag). */
+  | { type: 'orbit'; owner: PlayerId; pos: Vec2; radius: number; land: number }
+  /** Energieschild: Schuss aus `from` prallt an diesem Verband ab. */
+  | { type: 'deflect'; owner: PlayerId; entity: number; pos: Vec2; from: Vec2 }
+  /** Walze: Verband überrollt. */
+  | { type: 'rolled'; owner: PlayerId; entity: number; pos: Vec2 }
+  /** Wiederaufbau: beginnt / fertig / abgebrochen. */
+  | { type: 'rebuild'; owner: PlayerId; what: 'start' | 'done' | 'lost'; unit: UnitId; healer: number; pos: Vec2; until: number }
+  /** Sprengetopp mit Schlussstein: volle Explosion, Eingraben, Ausgraben, Mine zündet. */
+  | { type: 'mine'; owner: PlayerId; what: 'blast' | 'dig' | 'rise' | 'fuse'; entity: number; pos: Vec2; radius: number }
+  /** Todeswut setzt auf einer Lane ein. */
+  | { type: 'rage'; owner: PlayerId; route: Route; hound: number; pos: Vec2 }
+  /** Luftpost: Drohnen-Paket fliegt (Landepunkt blinkt bis `land`). */
+  | { type: 'parcel'; owner: PlayerId; from: Vec2; to: Vec2; land: number }
+  /** Battlesphäre teilt sich. */
+  | { type: 'split'; owner: PlayerId; pos: Vec2; halves: [number, number] }
   /** Technoclan: Ein Mitglied erbt ein Protokoll eines gefallenen Mitglieds (ascend = steigt dadurch auf). */
   | { type: 'protocol'; owner: PlayerId; protocol: ProtocolId; from: Vec2; to: Vec2; ascend: boolean }
   /** HQ-Zweig ausgebaut. */

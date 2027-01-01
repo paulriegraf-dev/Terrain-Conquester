@@ -9,7 +9,7 @@
  */
 import { ARMOR_STEPS, FACTIONS, FACTION_IDS, GEAR_STEPS, NATURE_STEPS, WEAPON_STEPS, buildingIds } from '../../data/factions';
 import type { FactionId } from '../../data/factions';
-import { KEYSTONES, KEYSTONE_OF, KEYSTONE_SHORT } from '../../data/keystones';
+import { KEYSTONES, KEYSTONE_OF } from '../../data/keystones';
 import { MOVE_PROFILES, MOVE_PROFILE_IDS } from '../../data/movement';
 import { RULES } from '../../data/rules';
 import { STATIONS, STATION_KINDS } from '../../data/stations';
@@ -115,7 +115,7 @@ function tree(): LexData['tree'] {
       const ids = units.map((x) => x.unit);
       const own = def.buildingUpgrades.filter((u: Any) => u.building === bid && !u.anyBuilding);
       const tricks = def.upgrades.filter((u: Any) => u.trick && ids.includes(u.unit)).map((u: Any) => ({ name: u.name, cost: u.cost, desc: u.description, unit: u.unit }));
-      const keys = def.upgrades.filter((u: Any) => u.keystone && ids.includes(u.unit)).map((u: Any) => ({ name: u.name.replace(/^Schlussstein:? ?/, ''), desc: (KEYSTONE_SHORT as Any)[u.unit] ?? u.description, unit: u.unit }));
+      const keys = def.upgrades.filter((u: Any) => u.keystone && ids.includes(u.unit)).map((u: Any) => ({ name: u.name.replace(/^Schlussstein:? ?/, ''), desc: u.description, unit: u.unit }));
       const levels = def.levelUpgrades.slice(0, Math.max(0, (fb.levels ?? fb.tiers.length) - 1)).map((l: Any) => l.cost);
       return { id: bid, name: fb.name, units, levels, chains: groupChains(own), tricks, keys };
     });
@@ -143,7 +143,7 @@ function land(): Any {
     laneMin: RULES.synergy.laneMin,
     blocks,
     net: RULES.network,
-    keys: KEYSTONES.map((k: Any) => ({ unit: k.unit, line: k.line, lineName: k.lineName, name: k.name, icon: k.icon, rule: k.rule, rein: k.rein, short: (KEYSTONE_SHORT as Any)[k.unit], faction: unitFac[k.unit] })),
+    keys: KEYSTONES.map((k: Any) => ({ unit: k.unit, line: k.line, lineName: k.lineName, name: k.name, icon: k.icon, rule: k.rule, faction: unitFac[k.unit] })),
   };
 }
 
@@ -258,7 +258,7 @@ function ups(): Record<string, Any> {
       const t = def.upgrades.find((x: Any) => x.trick && x.unit === id);
       if (t) r.trick = { name: t.name, text: t.description, stat: t.effect && Object.keys(t.effect).length ? stat(apply(u, add({}, t.effect))) : null, fx: t.effect };
       const k: Any = (KEYSTONE_OF as Any)[id];
-      if (k) r.keystone = { name: k.name, text: (KEYSTONE_SHORT as Any)[id] ?? k.rule, rule: k.rule };
+      if (k) r.keystone = { name: k.name, text: k.rule, rule: k.rule };
       out[id] = r;
     }
   }

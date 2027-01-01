@@ -25,7 +25,8 @@ function factionOf(unit: UnitId): FactionId {
 
 /** Schütze gegen ein unsterbliches, unbewaffnetes Ziel knapp in Reichweite; Rückgabe: angerichteter Schaden und Geschosse. */
 function duel(unit: UnitId, seconds: number, opts: { impact?: boolean; groups?: number; target?: UnitId; drain?: number } = {}): { dealt: number; shots: number; perSalvo: number[] } {
-  const rules = { ...calm, projectiles: { ...RULES.projectiles, impact: opts.impact ?? false } };
+  // Ohne Schlamm-Schaden: er läuft nach dem letzten Schuss weiter und gehört nicht zum Geschoss.
+  const rules = { ...calm, projectiles: { ...RULES.projectiles, impact: opts.impact ?? false }, mudStacks: { ...RULES.mudStacks, dps: 0 } };
   const world = new World({ map: felsenpass, seed: 1, rules, factions: [factionOf(unit), 'technoclan'] });
   const def = UNITS[unit];
   const shooter = world.addUnit(0, def, { x: 18.5, y: 13.5 }, 'mid');

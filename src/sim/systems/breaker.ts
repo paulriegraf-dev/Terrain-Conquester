@@ -1,30 +1,31 @@
-import { sq } from '../math';
+import { distToRect, sq } from '../math';
 /**
- * Myr-Brechstange (28.10. abends, Drohnen-Schlussstein statt „Letzter Flug“).
+ * Myr-Brechstange (Drohnen-Schlussstein, neu 01.01.2027; Zahlen: rules.breaker).
  *
- * - **Fusion:** Mindestens `minSquads` Drohnen-Verbände mit zusammen `minModels` Modellen stehen `stillSeconds` lang
- *   innerhalb von `gatherRadius` still (Halten oder kein Bewegungsziel) → 6 s Fusion. Die Verbände laufen in die Mitte
- *   und bleiben normal verwundbar; fällt die Summe unter die Schwelle, bricht die Fusion ab. Höchstens eine Brechstange
- *   (oder Fusion) je Spieler gleichzeitig, höchstens `maxModels` Modelle (der Rest bleibt Drohnen).
- * - **Brechstange:** kein Angriff, Tempo 0,7, Leben `hpPerModel` je Modell; folgt der Haltung ihrer Route. Das Altern der
- *   geschluckten Drohnen steht; die Brechstange hat eine eigene Uhr (`loiterSeconds`).
- * - **Sprung:** `leapDistance` vor dem gegnerischen Drittel (oder bei Ablauf der Uhr) `leapRange` Kacheln geradeaus auf die
- *   nächste begehbare Kachel – über Wälle und Schluchten, nie auf ein Gebäude, nie in eine Basiszone. Einschlag: Fläche
- *   `leapRadius`, je Modell `leapDamagePerModel` an Einheiten (Gebäude `buildingShare`), Zersetzung wie Drohnen. Danach
- *   erscheinen `max(leapMinShare, Leben-Anteil)` der Modelle als Drohnen in Verbänden zu 8 und greifen sofort an.
- * - **Tod vor dem Sprung:** Fläche `deathRadius` mit `deathDamagePerModel` je Modell; `deathShare` × verbleibende
- *   Lebensuhr der geschluckten Drohnen (mindestens `deathMinShare`) erscheinen an Ort und Stelle.
+ * - **Verschmelzen:** Auf Lanes im Vormarsch (Haltung „Front“) laufen `minSquads` Drohnen-Verbände ohne Ziel in Reichweite,
+ *   höchstens `gatherRadius` auseinander und zusammen `minModels` stark, in `fuseSeconds` ineinander – im Gehen. Sie bleiben
+ *   dabei verwundbar; fällt die Summe unter die Schwelle, bricht es ab. Höchstens eine Brechstange je Lane, die nächste
+ *   frühestens `every` Sekunden nach Sprung oder Tod.
+ * - **Brechstange:** kein Angriff, Leben `hpPerModel` je Modell, folgt der Haltung ihrer Lane. Das Altern der Drohnen steht.
+ * - **Sprung:** sobald in `leapRange` etwas Lohnendes liegt, auf die begehbare Kachel mit den meisten Treffern – über Wälle und
+ *   Schluchten, auch in die Basis. Einschlag: `leapDamagePerModel` je Modell in `leapRadius`, Gebäude und HQ voll. Danach kommen
+ *   `max(leapMinShare, Leben-Anteil)` der Drohnen frei und greifen sofort an.
+ * - **Tod vor dem Sprung:** `deathShare` der Drohnen kommen frei, ohne Explosion.
  */
 import { MOVE_PROFILES } from '../../data/movement';
 import { UNITS } from '../../data/units';
-import { BUILD_ZONE } from '../map';
 import type { Entity } from '../entity';
-import type { PlayerId, Vec2 } from '../types';
+import type { PlayerId, Route, Vec2 } from '../types';
+import { PLAYERS, ROUTES } from '../types';
 import type { Flight, World } from '../world';
 import { aliveModels, applyHits } from './combat';
 import type { Hit } from './combat';
 import { hasKeystone } from './keystone';
+import { worthOf } from './ksMyriaden';
+import { gripped } from './ksTerraformer';
 import { lifeCap } from './lifespan';
+import { unitOrder } from './movement';
+import { rangeTo } from './targeting';
 
 const forward = (world: World, p: PlayerId): number => (world.map.hq[p].x < world.map.width / 2 ? 1 : -1);
 
@@ -34,42 +35,53 @@ function bump(world: World, p: PlayerId, key: string, by = 1): void {
   b[key] = (b[key] ?? 0) + by;
 }
 
-/** Je Tick (aus updateMyr): Sprünge prüfen; einmal je Sekunde Fusionen beginnen, fortführen, abschließen. */
+/** Je Tick (aus updateMyr): Verschmelzungen fortführen; fünfmal je Sekunde Sprünge, zweimal je Sekunde neue Verschmelzungen prüfen. */
 export function updateBreakers(world: World): void {
-  for (const e of world.entities) if (e.alive && e.breaker) checkLeap(world, e);
-  if (world.tick % world.tps !== 0) return;
   for (const f of [...world.fusions]) updateFusion(world, f);
-  for (const p of [0, 1] as PlayerId[]) tryFuse(world, p);
+  if (world.tick % 4 === 0) for (const e of world.entities) if (e.alive && e.breaker) leap(world, e);
+  if (world.tick % 10 === 0) for (const p of PLAYERS) if (hasKeystone(world, p, 'drone')) for (const r of ROUTES) tryFuse(world, p, r);
 }
 
-/** Steht der Verband lange genug still? */
-function stillFor(world: World, e: Entity): number {
-  return world.tick - (e.movedTick ?? e.bornTick);
+/** Die nächste Brechstange dieser Lane frühestens `every` Sekunden ab jetzt. */
+function pauseLane(world: World, p: PlayerId, route: Route): void {
+  world.ksLane[p][route].breaker = world.tick + Math.round(world.rules.breaker.every * world.tps);
 }
 
-function tryFuse(world: World, p: PlayerId): void {
-  if (!hasKeystone(world, p, 'drone')) return;
-  if (world.fusions.some((f) => f.owner === p) || world.entities.some((e) => e.alive && e.owner === p && e.breaker)) return;
+/** Auf dem Vormarsch und frei (kein Gegner in Waffenreichweite)? */
+function marching(world: World, e: Entity): boolean {
+  if (e.fuse !== undefined || e.mover!.muster || gripped(world, e) || unitOrder(world, e) !== 'push') return false;
+  const t = e.weapon?.targetId ? world.get(e.weapon.targetId) : undefined;
+  return !t || !t.alive || rangeTo(e, t) > e.weapon!.def.range;
+}
+
+function tryFuse(world: World, p: PlayerId, route: Route): void {
+  if (world.tick < world.ksLane[p][route].breaker || world.fusions.some((f) => f.owner === p && f.route === route)) return;
+  if (world.entities.some((e) => e.alive && e.owner === p && e.breaker && e.mover!.route === route)) return;
   const r = world.rules.breaker;
-  const still = world.entities
-    .filter((e) => e.alive && e.owner === p && e.defId === 'drone' && e.fuse === undefined && stillFor(world, e) >= r.stillSeconds * world.tps)
-    .sort((a, b) => a.id - b.id);
-  if (still.length < r.minSquads) return;
-  const r2 = r.gatherRadius * r.gatherRadius;
-  for (const c of still) {
-    const group = still.filter((o) => sq(o.pos.x - c.pos.x) + sq(o.pos.y - c.pos.y) <= r2);
-    if (group.length < r.minSquads) continue;
-    const models = group.reduce((n, o) => n + aliveModels(o), 0);
-    if (models < r.minModels) continue;
-    const center = { x: group.reduce((s, o) => s + o.pos.x, 0) / group.length, y: group.reduce((s, o) => s + o.pos.y, 0) / group.length };
+  const free = world.entities.filter((e) => e.alive && e.owner === p && e.defId === 'drone' && e.mover!.route === route && marching(world, e));
+  if (free.length < r.minSquads) return;
+  for (const c of free) {
+    const d2 = (o: Entity): number => sq(o.pos.x - c.pos.x) + sq(o.pos.y - c.pos.y);
+    // Die nächsten Verbände, bis die Brechstange voll ist – wer übrig ist, bleibt Drohne.
+    const group: Entity[] = [];
+    let models = 0;
+    for (const o of free.filter((x) => d2(x) <= r.gatherRadius * r.gatherRadius).sort((a, b) => d2(a) - d2(b) || a.id - b.id)) {
+      if (group.length >= r.minSquads && models >= r.maxModels) break;
+      group.push(o);
+      models += aliveModels(o);
+    }
+    if (group.length < r.minSquads || models < r.minModels) continue;
     const id = ++world.fusionSeq;
     for (const o of group) o.fuse = id;
-    world.fusions.push({ id, owner: p, center, squads: group.map((o) => o.id), start: world.tick, end: world.tick + Math.round(r.fuseSeconds * world.tps), route: group[0]!.mover!.route });
+    const f = { id, owner: p, center: middle(group), squads: group.map((o) => o.id), start: world.tick, end: world.tick + Math.round(r.fuseSeconds * world.tps), route };
+    world.fusions.push(f);
     bump(world, p, 'fusions');
-    world.emit({ type: 'breaker', owner: p, what: 'fuse', pos: center, models });
+    world.emit({ type: 'breaker', owner: p, what: 'fuse', pos: { ...f.center }, models });
     return;
   }
 }
+
+const middle = (group: Entity[]): Vec2 => ({ x: group.reduce((s, o) => s + o.pos.x, 0) / group.length, y: group.reduce((s, o) => s + o.pos.y, 0) / group.length });
 
 function updateFusion(world: World, f: World['fusions'][number]): void {
   const r = world.rules.breaker;
@@ -85,8 +97,11 @@ function updateFusion(world: World, f: World['fusions'][number]): void {
     world.emit({ type: 'breaker', owner: f.owner, what: 'abort', pos: f.center, models });
     return;
   }
+  f.center = middle(squads); // wandert mit
   if (world.tick < f.end) return;
   end();
+  const at = world.grid.isPassable(Math.floor(f.center.x), Math.floor(f.center.y), MOVE_PROFILES.foot) ? f.center : squads[0]!.pos;
+  const like = squads[0]!.mover!;
   // Modelle mit ihrem Alter einsammeln (die jüngsten zuerst – sie leben nach dem Sprung am längsten).
   const ages: number[] = [];
   for (const o of squads.sort((a, b) => (a.lifespan?.age ?? 0) - (b.lifespan?.age ?? 0) || a.id - b.id)) {
@@ -97,72 +112,57 @@ function updateFusion(world: World, f: World['fusions'][number]): void {
     else o.hp -= take * o.modelWounds; // Rest bleibt ein (kleinerer) Drohnen-Verband
   }
   const take = ages.length;
-  const b = world.addUnit(f.owner, UNITS.breaker, f.center, f.route);
+  const b = world.addUnit(f.owner, UNITS.breaker, at, f.route);
   b.maxHp = take * r.hpPerModel;
   b.hp = b.maxHp;
   b.modelWounds = b.maxHp;
-  b.breaker = { models: take, ages, until: world.tick + Math.round(r.loiterSeconds * world.tps), formed: world.tick };
+  b.breaker = { models: take, ages, formed: world.tick };
+  b.mover!.committed = like.committed;
+  b.mover!.passedWaypoint = like.passedWaypoint;
   bump(world, f.owner, 'formed');
-  world.emit({ type: 'breaker', owner: f.owner, what: 'formed', pos: f.center, models: take });
+  world.emit({ type: 'breaker', owner: f.owner, what: 'formed', pos: { ...at }, models: take });
 }
 
-/** Grenze des gegnerischen Kartendrittels (x) aus Sicht von p. */
-function enemyThird(world: World, p: PlayerId): number {
-  return forward(world, p) > 0 ? (world.map.width * 2) / 3 : world.map.width / 3;
-}
-
-function checkLeap(world: World, e: Entity): void {
+/** Die begehbare Kachel in leapRange mit den meisten Treffern (ab `worth`); gleich viele: die nähere. null = nichts Lohnendes. */
+function leapTarget(world: World, e: Entity): Vec2 | null {
   const r = world.rules.breaker;
+  const reach = r.leapRange + r.leapRadius + 1;
+  const foes = world.entities.filter((o) => o.alive && o.owner !== e.owner && worthOf(o) > 0 && rangeTo(e, o) <= reach && world.isVisibleTo(e.owner, o));
+  if (foes.length === 0) return null;
   const dir = forward(world, e.owner);
-  const ahead = (enemyThird(world, e.owner) - e.pos.x) * dir;
-  const timeout = world.tick >= e.breaker!.until;
-  if (ahead > r.leapDistance && !timeout) return;
-  if (timeout) bump(world, e.owner, 'timeout');
-  leap(world, e);
-}
-
-/** Darf die Brechstange hier landen (begehbar zu Fuß, kein Gebäude, keine Basiszone)? */
-function landable(world: World, x: number, y: number): boolean {
-  const g = world.grid;
-  if (!g.inBounds(x, y)) return false;
-  const i = g.index(x, y);
-  if (g.structure[i] !== 0) return false;
-  if (world.map.buildZone[i] === BUILD_ZONE.base) return false;
-  return g.isPassable(x, y, MOVE_PROFILES.foot);
-}
-
-/** Landepunkt: 5 Kacheln geradeaus, sonst die nächste erlaubte Kachel drumherum, sonst kürzer. */
-function leapTarget(world: World, e: Entity): Vec2 {
-  const r = world.rules.breaker;
-  const dir = forward(world, e.owner);
-  for (let reach = r.leapRange; reach >= 1; reach--) {
-    const cx = Math.floor(e.pos.x + reach * dir);
-    const cy = Math.floor(e.pos.y);
-    for (let ring = 0; ring <= 2; ring++) {
-      let best: Vec2 | null = null;
-      let bestD = Infinity;
-      for (let dy = -ring; dy <= ring; dy++) {
-        for (let dx = -ring; dx <= ring; dx++) {
-          if (Math.max(Math.abs(dx), Math.abs(dy)) !== ring) continue;
-          if (!landable(world, cx + dx, cy + dy)) continue;
-          // Gespiegelt gleich: Abstand zum Wunschpunkt, dann y, dann x in Laufrichtung.
-          const d = dx * dx + dy * dy + Math.abs(dy) * 1e-3 + dx * dir * 1e-6;
-          if (d < bestD) {
-            bestD = d;
-            best = { x: cx + dx + 0.5, y: cy + dy + 0.5 };
-          }
-        }
+  const R = Math.ceil(r.leapRange);
+  const cx = Math.floor(e.pos.x);
+  const cy = Math.floor(e.pos.y);
+  let best: Vec2 | null = null;
+  let bestScore = -Infinity;
+  for (let y = cy - R; y <= cy + R; y++) {
+    for (let x = cx - R; x <= cx + R; x++) {
+      const at = { x: x + 0.5, y: y + 0.5 };
+      const d2 = sq(at.x - e.pos.x) + sq(at.y - e.pos.y);
+      if (d2 > r.leapRange * r.leapRange || !world.grid.isPassable(x, y, MOVE_PROFILES.foot)) continue;
+      const hit = foes.reduce((n, o) => n + (inBlast(at, o, r.leapRadius) ? worthOf(o) : 0), 0);
+      if (hit < r.worth) continue;
+      // Gleichstand gespiegelt gleich: näher, dann oben, dann in Laufrichtung vorn.
+      const score = hit - d2 * 1e-3 - y * 1e-6 + x * dir * 1e-8;
+      if (score > bestScore) {
+        bestScore = score;
+        best = at;
       }
-      if (best) return best;
     }
   }
-  return { x: e.pos.x, y: e.pos.y };
+  return best;
+}
+
+/** Liegt o im Umkreis r um den Einschlag (Bauwerke ab ihrem Rand)? */
+function inBlast(at: Vec2, o: Entity, r: number): boolean {
+  return o.rect ? distToRect(at, o.rect) <= r : sq(o.pos.x - at.x) + sq(o.pos.y - at.y) <= sq(r + o.radius);
 }
 
 function leap(world: World, e: Entity): void {
   const r = world.rules.breaker;
   const br = e.breaker!;
-  const to = leapTarget(world, e);
+  const to = gripped(world, e) ? null : leapTarget(world, e); // der Wurzelgriff hält auch sie fest
+  if (!to) return;
   const share = Math.max(0, e.hp / Math.max(1, e.maxHp));
   const flight: Flight = {
     owner: e.owner,
@@ -180,6 +180,7 @@ function leap(world: World, e: Entity): void {
   bump(world, e.owner, 'leapModels', br.models);
   world.emit({ type: 'launch', owner: e.owner, unit: 'breaker', from: flight.from, to, land: flight.land });
   world.emit({ type: 'breaker', owner: e.owner, what: 'leap', pos: { x: e.pos.x, y: e.pos.y }, models: br.models });
+  pauseLane(world, e.owner, flight.route);
   e.breaker = undefined;
   world.destroy(e, null); // springt – kein Tod
 }
@@ -191,14 +192,10 @@ function burst(world: World, owner: PlayerId, pos: Vec2, radius: number, models:
   const corrode = UNITS.drone.corrode!;
   for (const o of world.entities) {
     if (!o.alive || o.owner === owner || o.kind === 'wall') continue;
+    if (!inBlast(pos, o, radius)) continue;
     if (o.rect) {
-      const nx = Math.max(o.rect.x, Math.min(pos.x, o.rect.x + o.rect.w));
-      const ny = Math.max(o.rect.y, Math.min(pos.y, o.rect.y + o.rect.h));
-      if (sq(nx - pos.x) + sq(ny - pos.y) > radius * radius) continue;
-      if (buildingShare <= 0) continue;
       hits.push({ target: o, wounds: models, damage: perModel * buildingShare, attacker: owner, src: 'breaker' });
     } else {
-      if (o.kind !== 'unit' || sq(o.pos.x - pos.x) + sq(o.pos.y - pos.y) > sq(radius + o.radius)) continue;
       hits.push({ target: o, wounds: models, damage: perModel, attacker: owner, src: 'breaker' });
       if (o.armor === 'heavy') {
         const c = o.corrosion && world.tick < o.corrosion.until ? o.corrosion : { shots: 0, level: 0, until: 0 };
@@ -255,19 +252,12 @@ export function landLeap(world: World, f: Flight): void {
   world.emit({ type: 'breaker', owner: f.owner, what: 'land', pos: { x: f.to.x, y: f.to.y }, models: made });
 }
 
-/** Tod der Brechstange vor dem Sprung (aus keystoneDeath). */
-export function breakerDeath(world: World, e: Entity, killer: PlayerId): void {
-  const br = e.breaker;
-  if (!br) return;
-  const r = world.rules.breaker;
-  burst(world, e.owner, e.pos, r.deathRadius, br.models, r.deathDamagePerModel, 0);
-  // „Leben-Prozent“ beim Tod: die verbleibende Lebensuhr der geschluckten Drohnen (die Brechstange selbst hat dann keins mehr).
-  const total = UNITS.drone.lifespan!.seconds * world.tps;
-  const life = br.ages.reduce((s, a) => s + Math.max(0, 1 - a / total), 0) / Math.max(1, br.ages.length);
-  const n = Math.ceil(br.models * Math.max(r.deathMinShare, r.deathShare * life) - 1e-9);
-  const made = release(world, e.owner, e.pos, e.mover!.route, br.ages, n, !!e.mover?.committed);
+/** Tod der Brechstange vor dem Sprung (aus keystoneDeath): ein Teil der Drohnen kommt frei, ohne Explosion. */
+export function breakerDeath(world: World, e: Entity): void {
+  const br = e.breaker!;
+  const made = release(world, e.owner, e.pos, e.mover!.route, br.ages, Math.ceil(br.models * world.rules.breaker.deathShare - 1e-9), !!e.mover!.committed);
+  pauseLane(world, e.owner, e.mover!.route);
   bump(world, e.owner, 'deaths');
   bump(world, e.owner, 'deathSpawned', made);
   world.emit({ type: 'breaker', owner: e.owner, what: 'burst', pos: { x: e.pos.x, y: e.pos.y }, models: made });
-  void killer;
 }

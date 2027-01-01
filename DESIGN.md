@@ -2289,8 +2289,44 @@ Befund (Nutzer): Nach „Sichern“ unten liefen Verbände der unteren Lane quer
 - **Vorgabe und Boden sind getrennt:** Die Vorgabe der Lane (Menü „Boden“) bestimmt nur das gerufene Wesen, ohne Vorgabe entscheidet wie bisher der Block. Terraformer und Streifen legen den führenden Boden. Liegt in der Lane nichts Eigenes, legen Terraformer die Vorgabe, sonst den Boden ihrer Fabrik, und Streifen immer den ihrer Fabrik. Eigene Kacheln werden nicht mehr umgeformt.
 - **Ödland** kehrt nach 150 s als der vorherige eigene Boden zurück. Steht ein Erdwall darauf, erst wenn der Wall fällt. `formed` und `wasteGround` stehen in der Prüfsumme (Bereich „gelaende“).
 - **Natürlicher Boden:** Terra-Former können Boden, der schon die gewünschte Art hat, zum normalen Preis als eigenen kaufen oder vorbereiten. Sie bauen bis zu acht Flächen gleichzeitig um (`terraform.maxParallel`), die anderen Fraktionen weiter vier.
-- **Entfallen:** wachsender Schneesturm, Geröllhagel, Heilung der Blühenden Wiese, schnellere Gelege, längere Leine, längere Schwächung, größere Frostwelle, Durchsetzen der Linie ab Fabrikstufe III, Wartezeit für im Kampf geformten Boden. Der Sprung des Hainhüters in einer Wald-Lane bleibt bis zum Umbau der Schlusssteine.
+- **Entfallen:** wachsender Schneesturm, Geröllhagel, Heilung der Blühenden Wiese, schnellere Gelege, längere Leine, längere Schwächung, größere Frostwelle, Durchsetzen der Linie ab Fabrikstufe III, Wartezeit für im Kampf geformten Boden. Der Sprung des Hainhüters ist mit den neuen Schlusssteinen entfallen.
 - **Nicht vom Matsch-Bonus erfasst:** Schaden ohne direkten Schützen (Säure- und Brandfelder, Zeitschaden, Sprung und Tod der Brechstange, Nachzünder des Sprengetopfs).
 - **KI** (`AI_TUNING.lane`): Mit `prep` füllt sie in der Vorbereitung zwei Lanes mit ihrem Plan-Boden. Ab der dritten Fabrik kauft sie eine Lane nach der anderen auf die Schwelle, höchstens alle 4 s und 12 große Käufe je Lane. Die Vorgabe setzt sie nach bestätigtem Konter (`COUNTER_LINE`), sonst ab 2:00 nach Lage (`tfGround`). Hat eine Lane einen Bonus, kauft sie dort keinen anderen Bremsboden mehr.
 - **Messen:** `scripts/lanelauf.ts` (`run <Name> <alle|ohne|snow|mud|meadow|forest|rubble> <Teil> <Teile> [Startwerte]`, `sum <Name...>`).
 - Tests: `tests/laneBonus.test.ts`, `tests/kiPlaene.test.ts`.
+
+## Schlusssteine neu (01.01.2027, Nutzer-GO, Ausbau-Umbau Teil B)
+
+Ersetzt die Schlusssteine vom 26.10. samt „Zügeln“, Türen und der alten Brechstange. Herleitung: `docs/ausbau/vorschlag-b1…b3`, Entscheidungen B0–B18: `docs/ausbau/entscheidungen.md`. Zeit-Tor unverändert (`rules.keystoneGate`).
+
+**Grundregel:** Jeder Stein ist eine starke Regel in einem Satz, passiv und dauerhaft. Erlaubt sind eine Dauereigenschaft, ein Zustand am Ziel oder höchstens ein Ereignis je Lane, nie etwas je Einheit oder je Schuss. Karten: `src/data/keystones.ts`, Werte: `rules.keystone.tc / .myr / .tf` und `rules.breaker`.
+
+| Fraktion | Stein | Regel |
+|---|---|---|
+| Technoclan | Schienenschuss (Scharfschützen) | Linie von 9 Kacheln, voller Schaden an allem darin, auch durch Wälle |
+| | Schmelzbrand (Plasmawerfer) | 5 s Brand, 3 % des vollen Lebens je Sekunde, stapelt nicht |
+| | Orbitalschlag (Hover Scout) | je Lane mit Scout alle 20 s auf die dichteste Gruppe, 1 s Vorwarnung, nur Truppen |
+| | Ferngeschütz (Batterie) | Grundreichweite 15 statt 7,5; Weitsicht und Elite kommen dazu |
+| | Energieschild (Technogunner) | gezielte Schüsse von vorn prallen ab; Fläche, Artillerie und hinten wirken |
+| | Walze (Koloss) | rollt durch Infanterie und Wälle, Überrollte verlieren die Hälfte des vollen Lebens |
+| | Wiederaufbau (Nano-Heiler) | Kasernen schicken Heiler mit; Gefallene neben ihnen stehen einmal wieder auf |
+| Myriaden | Doppelwurf (Katapult) | zwei Verspotter je Wurf |
+| | Brechstange (Drohnen) | drei Verbände verschmelzen im Vorstoß und springen auf das lohnendste Ziel, je Lane alle 30 s |
+| | Ganz oder gar nicht (Sprengetopp) | volle Explosion bei lohnender Gruppe, sonst Mine, die mit der Front nachrückt |
+| | Todeswut (Hund) | alle Myriaden der Lane: Feuer ×1,5, Tempo ×1,3, 5 s Nachlauf |
+| | Luftpost (Myr-Kanone) | je Lane alle 30 s drei Drohnen-Verbände hinter die gegnerische Front |
+| | Teilung (Battlesphäre) | bei halbem Leben zwei kleinere Sphären |
+| Terra-Former | Heimkehr (Wiese) | unter halbem Leben zurück, voll heilen, wieder vor |
+| | Wurzelgriff (Wald) | Getroffene 2 s fest und ohne Feuer, danach 4 s frei |
+| | Versinken (Matsch) | voll Verschlammte verlieren 15 Leben je Sekunde, bis der Schlamm abfällt |
+| | Vereisung (Schnee) | Getroffene nehmen 5 s von allem 60 % mehr Schaden |
+| | Erschütterung (Geröll) | jeder Treffer ist Fläche, auch gegen Wälle, Gebäude und HQ |
+
+- **Zusammenspiel:** Abgeprallt heißt nicht getroffen (kein Wurzeln, Eis, Schlamm, Brand). Keine Ausnahmen für Große. Jede Fläche räumt Minen, gezieltes Feuer trifft sie nicht. „Lohnendes Ziel“ liegt einmal in `cluster.ts`.
+- **Genauer beim Bau festgelegt:** Die Walze lenkt bei Haltung „Front“ auf anvisierte Infanterie vor sich; die erste Überfahrt tötet nie. Luftpost fliegt nur, wenn ein Gegner höchstens 15 Kacheln entfernt ist. Minen graben sich nur bei „Front“ wieder aus, beanspruchen kein Gebiet und halten die Kartenmitte nicht; Schienenschuss und Walze gehen über sie hinweg. Der Wiederaufbau wartet bei vollem Einheitenlimit.
+- **Terra-Former:** je Linie eine Karte für Wächter und Gerufenen. Der Sprung des Hainhüters ist entfallen; „Harzborke“ schützt ihn jetzt wie den Borkenschützen.
+- **Heiler und Hund** bleiben im Vorstoß 1,5 Kacheln hinter dem vordersten bewaffneten Verband ihrer Lane.
+- **KI:** Punkte je Karte nach den eigenen lebenden Verbänden (`src/ai/ksPick.ts`).
+- **Anzeige:** In der Standardansicht erscheinen die Karten nur bei offener Wahl (Zelle „1 Stein · K“). Effekte: `src/render/hd2d/ksFx*.ts`, die klassische Grafik zeigt sie nicht.
+- **Werte sind Startwerte.** Das Balancing macht der Nutzer über eigene Partien.
+- Tests: `tests/schlusssteinGrundlage.test.ts`, `steineTechnoclan`, `steineMyriaden`, `steineTerraformer`, `steineZusammen` (alle 18 gegeneinander), `kiSchlussstein`.

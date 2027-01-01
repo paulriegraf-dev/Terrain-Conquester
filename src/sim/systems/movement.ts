@@ -1,5 +1,5 @@
 import { sq } from '../math';
-import { immovable, packSpeed } from './keystone';
+import { furyOf } from './ksMyriaden';
 import { MOVE_PROFILES } from '../../data/movement';
 import type { MoveProfile } from '../../data/movement';
 import { TERRAIN_LIST } from '../../data/terrain';
@@ -19,10 +19,10 @@ import { barrierSlow, secureAnchor, stationActive } from './sites';
 import { assignSlots, cellX, updateDeployment } from './formation';
 import { waveLeader } from './hero';
 import type { Slot } from './formation';
-import { frenzyOf } from './lifespan';
 import { synergyMarch } from './synergy';
 import { groundSpeedFactor } from './terraform';
 import { rushFactor } from './myr';
+import { rollDirection, rollsPast, rollsThrough } from './ksTechnoclan';
 
 /** Wie stark sich überlappende Einheiten auseinanderschieben (0..1). */
 const SEPARATION = 0.5;
@@ -56,49 +56,53 @@ export function updateMovement(world: World): void {
     if (!e.alive || !e.mover) continue;
     if (e.stunnedUntil !== undefined && world.tick < e.stunnedUntil) continue; // betäubt (Notfallverlegung)
     if (e.root && world.tick < e.root.until) continue; // verwurzelt (Hainhüter)
+    if (e.mine) continue; // eingegraben (Mine des Sprengetopps)
     const m = e.mover;
     const profile = MOVE_PROFILES[m.profile];
     if (unitOrder(world, e) === 'push') updateDeployment(world, e);
     // Tempo hängt vom Gelände UND vom Bewegungsprofil ab (Eigenheit der Truppenart).
     const aura = m.boostTick === world.tick ? 1 + m.boost : 1; // Tempo-Aura des Myriaden-Hunds
-    const rage = e.lifespan ? (frenzyOf(world, e)?.speed ?? 1) : 1; // Todeswut (Lebensuhr)
+    const rage = furyOf(world, e)?.speed ?? 1; // Todeswut (Lebensuhr, Schlussstein Hund)
     const ground = groundSpeedFactor(world, e); // Terra-Former: Boden, Bremsen, Schwächung, Synergien
     const target = e.weapon && e.weapon.targetId ? world.get(e.weapon.targetId) : undefined;
     // Welle: auf dem Marsch im Tempo des Commanders (im Kampf frei).
-    const lead = escortLeader(world, e);
+    const home = e.ks?.retreat; // Heimkehr (Schlussstein Wiese): allein und in eigenem Tempo zurück
+    const lead = home ? null : escortLeader(world, e);
     const base = lead && !(target && target.alive) ? escortSpeed(world, e, lead)
       // Warten auf die Front gilt auf dem Marsch UND beim Heranlaufen an ein noch nicht erreichbares Ziel (dort überholten
       // die Fernkämpfer bisher ihre Tanks); in Reichweite bleibt ohnehin jeder stehen.
-      : !m.goal && !m.muster && (!(target && target.alive) || rangeTo(e, target) > e.weapon!.def.range) ? tankWait(world, e, near) : m.speed;
+      : !home && !m.goal && !m.muster && (!(target && target.alive) || rangeTo(e, target) > e.weapon!.def.range) ? tankWait(world, e, near) : m.speed;
     const rush = rushFactor(world, e); // Myr-Drohnen: Nachschub nahe der Basis schneller, Ansturm
     // Stationen (25.10. abends): Windtal beschleunigt die eigene Lane, alle Tempo-Boni zusammen höchstens speedCap;
     // das Sperrwerk bremst Gegner, mit Gelände und Feldern aber nie unter barrier.floor.
     const sites = world.rules.sites;
     const wind = stationActive(world, e.owner, m.route, 'windvale') ? sites.windvale : 1;
     const ref = e.tech ? e.tech.base.speed : m.speed;
-    const pack = packSpeed(world, e); // Rudel (Schlussstein Hund)
-    const boost = Math.min(sites.speedCap, ((base / ref) || 1) * aura * rage * rush * wind * pack * Math.max(1, ground));
-    const here = grid.index(cellX(world, e.owner, e.pos.x), Math.floor(e.pos.y));
-    // Gerölltreppe (Schlussstein Frontbrecher): eigene Fußtruppen laufen auf ihr wie auf Wiese.
-    const stair = m.profile === 'foot' ? world.stairs.get(here) : undefined;
-    const terrainSpeed = stair && stair.owner === e.owner && world.tick < stair.until ? 1 : grid.speedFor(cellX(world, e.owner, e.pos.x), Math.floor(e.pos.y), profile) || 1;
+    const boost = Math.min(sites.speedCap, ((base / ref) || 1) * aura * rage * rush * wind * Math.max(1, ground));
+    const terrainSpeed = grid.speedFor(cellX(world, e.owner, e.pos.x), Math.floor(e.pos.y), profile) || 1;
     const slow = Math.min(1, ground) * terrainSpeed;
     const barrier = barrierSlow(world, e);
     const slowed = barrier < 1 ? Math.max(slow * barrier, Math.min(slow, sites.barrier.floor)) : slow;
-    const retreatBoost = e.tf?.retreat && world.tick < e.tf.retreat.until ? world.rules.terraform.retreatSpeed : 1; // 27.10.: auf dem Rückzug schneller
+    const retreatBoost = e.tf?.retreat && world.tick < e.tf.retreat.until ? world.rules.terraform.retreatSpeed : home ? world.rules.keystone.tf.homeSpeed : 1; // 27.10.: auf dem Rückzug schneller
     const speed = ref * boost * slowed * retreatBoost * synergyMarch(world, e); // Lane-Bonus Wiese: außerhalb des Deckels
 
     let dir: Vec2 = { x: 0, y: 0 };
     let chasing = false;
     // 27.10.: Ein Terraformer auf dem Rückzug rennt nicht dem Ziel nach – und jagt auch sonst keinem Gegner hinterher.
     const retreating = !!e.tf && !!e.tf.retreat && world.tick < e.tf.retreat.until;
-    // Myr-Brechstange (28.10. abends): fusionierende Drohnen laufen in die Mitte der Fusion (schießen weiter, jagen nicht).
+    // Myr-Brechstange: verschmelzende Drohnen laufen weiter vor und dabei zusammen (schießen weiter, jagen nicht).
     const fusion = e.fuse !== undefined ? world.fusions.find((f) => f.id === e.fuse) : undefined;
     if (fusion) {
-      dir = dist(e.pos, fusion.center) > 0.35 ? steer(e, fusion.center) : { x: 0, y: 0 };
+      const flow = flowDirection(world, e, profile, slots.get(e.id), near);
+      dir = normalize(flow.x + (fusion.center.x - e.pos.x) * 1.5, flow.y + (fusion.center.y - e.pos.y) * 1.5);
+    } else if (home) {
+      dir = home === 'back' ? homeStep(world, e) : { x: 0, y: 0 };
     } else if (target && target.alive && !retreating && ignoresOffLaneTarget(world, e, target)) {
       // Spurführung (7.11.): Gegner einer anderen Lane werden unterwegs nicht verfolgt – weitermarschieren, nebenbei schießen.
       dir = flowDirection(world, e, profile, slots.get(e.id), near);
+    } else if (target && target.alive && rollsPast(world, e, target)) {
+      // Walze (Schlussstein Koloss): Infanterie und Wälle halten ihn nicht auf.
+      dir = rollDirection(world, e, target, flowDirection(world, e, profile, slots.get(e.id), near));
     } else if (target && target.alive && !retreating) {
       // Mit den Positionen vom Tick-Anfang rechnen (prev) – sonst hätte die Seite, die später
       // drankommt, einen Vorteil, weil sie schon die neuen Positionen der anderen sieht.
@@ -167,7 +171,7 @@ export function updateMovement(world: World): void {
     const space = world.rules.formation.squadSpace;
     const mySpace = space[unitArmor(e)];
     near.forEachNear(nx, ny, reach, (o) => {
-      if (o === e || !o.alive || !o.mover) return;
+      if (o === e || !o.alive || !o.mover || o.mine || rollsThrough(e, o)) return;
       let minD = e.radius + o.radius;
       if (o.owner === e.owner) {
         if (advancing && (o.weapon?.def.range ?? 0) > myRange) return; // durchlassen: der Fernkämpfer weicht aus
@@ -196,11 +200,6 @@ export function updateMovement(world: World): void {
       px += (dx / d) * push;
       py += (dy / d) * push;
     });
-    // Fels in der Brandung (Schlussstein Steinwächter): auf eigenem Geröll unverdrängbar.
-    if (immovable(world, e)) {
-      px = 0;
-      py = 0;
-    }
     const pushLen = Math.sqrt(px * px + py * py);
     if (pushLen > MAX_PUSH) {
       px = (px / pushLen) * MAX_PUSH;
@@ -219,8 +218,9 @@ export function updateMovement(world: World): void {
     const moved = Math.sqrt(mx * mx + my * my);
     if (dir.x !== 0 || dir.y !== 0) {
       if (moved > 1e-6) m.heading = { x: mx / moved, y: my / moved };
+      if (moved > 0.01 && m.profile === 'roller') m.rolling = world.tick;
     }
-    if (moved > 0.01) e.movedTick = world.tick; // Grasnarbe: seit wann steht er still?
+    if (moved > 0.01) e.movedTick = world.tick; // seit wann steht er still (Brechstange)?
 
     // Beim Verfolgen festgefahren (z. B. Ziel hinter einer Schlucht)? Dann weiter marschieren.
     if (chasing && moved < speed * 0.3) {
@@ -280,6 +280,11 @@ function flowStep(world: World, e: Entity, field: FlowField): Vec2 {
 /** Feld zum eigenen HQ – mit Spurführung über das Band der eigenen Lane (11.11.). */
 function homeField(world: World, e: Entity, profile: MoveProfile): FlowField {
   return world.fields.get(world.rules.laneGuide.enabled ? laneHomeKey(e.owner, e.mover!.route) : hqKey(e.owner), profile);
+}
+
+/** Ein Schritt heim über die eigene Lane, egal welche Haltung gilt ({0, 0} = weiter geht es nicht). */
+export function homeStep(world: World, e: Entity): Vec2 {
+  return flowStep(world, e, homeField(world, e, MOVE_PROFILES[e.mover!.profile]));
 }
 
 /** Einheit im Band der eigenen Lane oder im Umkreis des eigenen HQs (Basis)? Nur von dort geht es per Luftlinie zum Platz. */
@@ -368,6 +373,8 @@ function flowDirection(world: World, e: Entity, profile: MoveProfile, slot: Slot
       if (next >= 0 && controllerAt(world, next) !== e.owner) return { x: 0, y: 0 };
     }
   } else {
+    // Heiler und Hund haben keine Waffe und damit nie ein Ziel, vor dem sie stehen bleiben: Sie warten hinter der Front.
+    if (!e.weapon && e.support && aheadOfFront(world, e)) return { x: 0, y: 0 };
     // Front: erst zum Routen-Wegpunkt (Kartenmitte), dann zum gegnerischen HQ.
     if (!m.passedWaypoint) {
       const wp = world.map.waypoints[m.route];
@@ -377,7 +384,7 @@ function flowDirection(world: World, e: Entity, profile: MoveProfile, slot: Slot
     if (m.passedWaypoint) m.committed = true;
     // Welle: Wer zurückliegt, schließt direkt zum Commander auf (das Tempo regelt escortSpeed).
     const lead = escortLeader(world, e);
-    if (lead && !lead.breaker && dist(e.pos, lead.prev) > ESCORT_GAP && lineClear(world, e.pos, lead.prev, profile, e.owner)) return steer(e, lead.prev);
+    if (lead && dist(e.pos, lead.prev) > ESCORT_GAP && lineClear(world, e.pos, lead.prev, profile, e.owner)) return steer(e, lead.prev);
     const enemyHq = hqKey(otherPlayer(e.owner));
     next = world.fields.get(m.passedWaypoint ? enemyHq : waypointKey(m.route), profile).next(cx, cy, e.owner === 1);
     if (next < 0 && !m.passedWaypoint) {
@@ -425,34 +432,10 @@ const ESCORT_GAP = 3;
 /** Wer weiter als das vor dem Commander ist, geht langsamer, bis er wieder auf einer Höhe ist. */
 const ESCORT_LEAD = 1;
 
-/** Lebende Myr-Brechstangen (je Tick einmal gesammelt). */
-const breakerCache = new WeakMap<World, { tick: number; list: Entity[] }>();
-function breakersOf(world: World): Entity[] {
-  let c = breakerCache.get(world);
-  if (!c || c.tick !== world.tick) {
-    c = { tick: world.tick, list: world.entities.filter((o) => o.alive && !!o.breaker) };
-    breakerCache.set(world, c);
-  }
-  return c.list;
-}
-
-/**
- * Die Brechstange führt ihre Lane an (4.11., Nutzer): Eigene Einheiten auf ihrer Route, die nicht gerade kämpfen, gehen im Tempo
- * der Brechstange – wer zurückliegt, holt mit vollem Tempo auf, wer vor ihr ist, geht halb so schnell, bis sie auf gleicher Höhe ist.
- * Gilt für alle eigenen Verbände der Route, auch für später gebaute (kein Marschbefehl nötig).
- */
-function breakerLead(world: World, e: Entity): Entity | null {
-  if (!world.rules.breaker.leadsLane || e.breaker || e.kind !== 'unit' || e.fuse !== undefined) return null;
-  const m = e.mover!;
-  if (m.deployed) return null;
-  for (const b of breakersOf(world)) if (b.owner === e.owner && b.mover!.route === m.route && !b.mover!.deployed) return b;
-  return null;
-}
-
 /** Commander, den diese Einheit begleitet (lebend, beide noch nicht ausgeschwärmt) – sonst null. */
 function escortLeader(world: World, e: Entity): Entity | null {
   const m = e.mover!;
-  if (!m.escortId) return breakerLead(world, e);
+  if (!m.escortId) return null;
   const lead = world.get(m.escortId);
   if (!lead?.alive || lead.mover!.deployed || m.deployed) {
     m.escortId = 0; // Welle aufgelöst: ab jetzt jeder für sich
@@ -470,8 +453,6 @@ function escortSpeed(world: World, e: Entity, lead: Entity): number {
   const enemyHq = rectCenter(world.map.hq[otherPlayer(e.owner)]);
   const ahead = dist(lead.prev, enemyHq) - dist(e.pos, enemyHq);
   const pace = Math.min(m.speed, lead.mover!.speed);
-  // Brechstange: wer vor ihr ist, geht auch weit vor ihr langsamer (sie führt an); wer zurückliegt, holt auf.
-  if (lead.breaker && ahead > ESCORT_LEAD) return pace * 0.5;
   if (dist(e.pos, lead.prev) > ESCORT_GAP) return m.speed;
   return ahead > ESCORT_LEAD ? pace * 0.5 : pace;
 }
@@ -499,6 +480,20 @@ function tankWait(world: World, e: Entity, near: SpatialGrid): number {
   if (!front || mine >= frontD + W.lead) return m.speed;
   m.waitTick = world.tick;
   return Math.min(m.speed, (front as Entity).mover!.speed * W.factor);
+}
+
+/** So weit (Kacheln) bleiben waffenlose Unterstützer hinter dem vordersten bewaffneten Verband ihrer Lane. */
+const SUPPORT_GAP = 1.5;
+
+/** Steht dieser Unterstützer schon auf Höhe der eigenen Front (oder davor)? Ohne bewaffnete Kameraden auf der Lane: nein. */
+function aheadOfFront(world: World, e: Entity): boolean {
+  const enemyHq = rectCenter(world.map.hq[otherPlayer(e.owner)]);
+  let front = Infinity;
+  for (const o of world.entities) {
+    if (!o.alive || o.owner !== e.owner || !o.weapon || !o.mover || o.mover.route !== e.mover!.route) continue;
+    front = Math.min(front, dist(o.prev, enemyHq));
+  }
+  return front < Infinity && dist(e.pos, enemyHq) < front + SUPPORT_GAP;
 }
 
 /** Tank im Sinne der Warte-Regel: schwer, kein Held, Reichweite höchstens rules.formation.wait.tankRange. */

@@ -1,10 +1,10 @@
 import { sq } from '../math';
-import { TRICK, hasTrick, noteJump, onTerraHit, trickSpeed } from './tricks';
+import { TRICK, hasTrick, onTerraHit, trickSpeed } from './tricks';
 import { sensorCovers } from './sites';
 import { TERRAIN_INDEX, TERRAIN_LIST } from '../../data/terrain';
 import type { TerrainId } from '../../data/terrain';
 import { UNITS } from '../../data/units';
-import { combatGroundOk, fireKeystone, hasKeystone, onOwn, rootGrip, setCombatGround, updateKeystones } from './keystone';
+import { updateTerraKeystones } from './ksTerraformer';
 import type { GroundBonus, UnitDef, UnitId } from '../../data/units';
 import type { Entity } from '../entity';
 import { BUILD_ZONE } from '../map';
@@ -20,7 +20,7 @@ import { RING16 } from '../math';
 import { lineClear } from './movement';
 import { assess } from './emergency';
 import {
-  laneOfRow, laneSynergy, synergySpeedFactor, synergyTick, updateSynergy,
+  laneOfRow, synergySpeedFactor, synergyTick, updateSynergy,
 } from './synergy';
 
 /**
@@ -48,7 +48,7 @@ export function updateTerraform(world: World): void {
   updateSynergy(world);
   updateGround(world);
   expireWaste(world);
-  updateKeystones(world);
+  updateTerraKeystones(world);
   updateStripes(world);
   for (const e of world.entities) {
     if (!e.alive || !e.tf) continue;
@@ -57,15 +57,11 @@ export function updateTerraform(world: World): void {
     if (def.leash) updateLeashed(world, e, def);
     const gb = e.tf.gb;
     if (gb?.frostWave) frostWave(world, e, gb.frostWave);
-    const roots = rootsFor(world, e);
-    if (roots) rootsJump(world, e, roots);
     if (def.landformer) landformer(world, e, def);
   }
   updateMudNests(world);
   synergyTick(world);
 }
-
-const other = (p: PlayerId): PlayerId => (p === 0 ? 1 : 0);
 
 // ------------------------------------------------------------------ Eigener Boden
 
@@ -108,7 +104,6 @@ export function onOwnGround(world: World, e: Entity): boolean {
  * Tempo, Rüstung, Tarnung, Hinterhalt und Treffer lesen `tf.gb` an ihrer Stelle.
  */
 function updateGround(world: World): void {
-  const mudFields = new Map<Entity, number>();
   for (const e of world.entities) {
     if (!e.alive || !e.tf) continue;
     const def = UNITS[e.defId as UnitId];
@@ -117,36 +112,21 @@ function updateGround(world: World): void {
     const prevRange = e.tf.rangeAdd ?? 0;
     e.tf.gb = gb;
     e.tf.onGround = gb !== null;
-    // Wipfelschuss (Schlussstein Borkenschützen): aus eigenem Wald +treeRange.
-    const tree = e.defId === 'wardForest' && hasKeystone(world, e.owner, 'wardForest') && onOwn(world, e, TERRAIN_INDEX.forest) ? world.rules.keystone.treeRange : 0;
-    const range = (gb?.range ?? 0) + tree;
+    const range = gb?.range ?? 0;
     e.tf.rangeAdd = range;
     if (range !== prevRange && e.weapon) e.weapon.def = range ? { ...e.weapon.baseDef, range: e.weapon.baseDef.range + range } : e.weapon.baseDef;
     if (!gb) continue;
     const aura = gb.slowAura ?? gb.pullAura;
     if (!aura) continue;
     const r2 = aura.radius * aura.radius;
-    // Schlammgrund (Schlussstein Schlammwerfer): Bremsfelder von eigenem Matsch zählen je Ziel.
-    const grip = gb.slowAura && e.defId === 'wardMud' && hasKeystone(world, e.owner, 'wardMud') && onOwn(world, e, TERRAIN_INDEX.mud);
     for (const o of world.entities) {
       if (!o.alive || o.kind !== 'unit' || o.owner === e.owner || !o.mover) continue;
       const dx = o.pos.x - e.pos.x;
       const dy = o.pos.y - e.pos.y;
       if (dx * dx + dy * dy > r2) continue;
-      if (grip) mudFields.set(o, (mudFields.get(o) ?? 0) + 1);
       slowDown(world, o, world.tick + 2, aura.factor);
       if (gb.pullAura) o.pull = { x: e.pos.x, y: e.pos.y, until: world.tick + 2, speed: gb.pullAura.pull / world.tps };
     }
-  }
-  // Schlammgrund: zwei Bremsfelder auf demselben Ziel → kurz bewegungsunfähig (je Ziel alle mudEvery s).
-  const r = world.rules.keystone;
-  for (const [o, n] of mudFields) {
-    if (n < 2) continue;
-    const ks = (o.ks ??= {});
-    if (world.tick < (ks.mudLockUntil ?? 0)) continue;
-    o.stunnedUntil = Math.max(o.stunnedUntil ?? 0, world.tick + Math.round(r.mudStun * world.tps));
-    ks.mudLockUntil = world.tick + Math.round(r.mudEvery * world.tps);
-    fireKeystone(world, other(o.owner), 'wardMud');
   }
 }
 
@@ -222,7 +202,6 @@ export function endWaste(world: World, i: number): void {
   world.wasteUntil[i] = 0;
   world.wasteOwner[i] = 0;
   world.wasteGround[i] = 0;
-  world.combatGround.delete(i);
 }
 
 /** Naturspeicher eines neuen Terraformers (26.10.): nach Fabrikstufe der Linie, dazu die Einheiten-Upgrades „Naturspeicher“. Füllt sich nie nach. */
@@ -391,7 +370,7 @@ function readyBlock(world: World, r: CellRect, p: PlayerId, ground: number): boo
   const any = world.rules.terraform.anyLineBlock;
   return blockCells(world, r).every((i) =>
     (any ? world.formed[i] === p + 1 && LINE_GROUNDS.has(world.grid.terrain[i]!) : ownGroundTile(world, i, p, ground)) &&
-    !cooling(world, i, p) && !world.combatGround.has(i) && world.map.buildZone[i] !== BUILD_ZONE.base);
+    !cooling(world, i, p) && world.map.buildZone[i] !== BUILD_ZONE.base);
 }
 
 /** Böden der fünf Linien (eigene Kacheln dieser Arten tragen einen Ruf). */
@@ -861,7 +840,6 @@ function updateFormer(world: World, e: Entity, def: UnitDef): void {
       world.formed[i] = p + 1;
       world.boughtTiles.delete(i);
       if (!filling) tf.work = (tf.work ?? 0) + 1; // Arbeit: selbst geformte Kacheln seit dem letzten Ruf
-      world.combatGround.delete(i);
       if (filling) world.dug[i] = 0;
       world.players[p].vision.learn(i);
       tf.workCell = -1;
@@ -999,7 +977,7 @@ function updateMudNests(world: World): void {
         for (let y = cy * NEST; y < Math.min(g.height, cy * NEST + NEST); y++) {
           for (let x = cx * NEST; x < Math.min(g.width, cx * NEST + NEST); x++) {
             const i = g.index(x, y);
-            if (world.formed[i] === p + 1 && g.terrain[i] === mud && (world.rules.keystone.bedNests || !world.combatGround.has(i))) n++;
+            if (world.formed[i] === p + 1 && g.terrain[i] === mud) n++;
           }
         }
         const key = cy * cols + cx;
@@ -1081,7 +1059,6 @@ function frostWave(world: World, e: Entity, f: { every: number; radius: number; 
   const radius = f.radius + (hasTrick(world, e.owner, 'coldCore') ? TRICK.coldCore.waveRadius : 0);
   const r2 = radius * radius;
   const snow = TERRAIN_INDEX.snow;
-  const whiteDeath = e.defId === 'specialSnow' && hasKeystone(world, e.owner, 'specialSnow');
   let hit = 0;
   for (const o of world.entities) {
     if (!o.alive || o.kind !== 'unit' || o.owner === e.owner) continue;
@@ -1091,74 +1068,11 @@ function frostWave(world: World, e: Entity, f: { every: number; radius: number; 
     const t = world.grid.terrain[world.grid.index(Math.floor(o.pos.x), Math.floor(o.pos.y))];
     if (t !== snow) continue;
     o.stunnedUntil = Math.max(o.stunnedUntil ?? 0, world.tick + Math.round(f.stun * world.tps));
-    // Weißer Tod: wer auf eigenem Schnee des Lawinenrufers erstarrt, nimmt mehr Schaden.
-    const oi = world.grid.index(Math.floor(o.pos.x), Math.floor(o.pos.y));
-    if (whiteDeath && world.formed[oi] === e.owner + 1) o.frail = { until: o.stunnedUntil, factor: world.rules.keystone.frostBonus };
     hit++;
   }
   if (hit === 0) return; // Welle nur, wenn sie jemanden trifft – sonst bereit bleiben
-  if (whiteDeath) {
-    const ks = (e.ks ??= {});
-    ks.waves = (ks.waves ?? 0) + 1;
-    const i = world.grid.index(Math.floor(e.pos.x), Math.floor(e.pos.y));
-    if (ks.waves % world.rules.keystone.frostEvery === 0 && combatGroundOk(world, i, e.owner) && world.formed[i] !== e.owner + 1) {
-      setCombatGround(world, i, e.owner, snow);
-      fireKeystone(world, e.owner, 'specialSnow');
-    }
-  }
   tf.nextAbility = world.tick + Math.round(f.every * world.tps);
   world.emit({ type: 'frost', owner: e.owner, pos: { x: e.pos.x, y: e.pos.y }, radius });
-}
-
-/** Wurzelnetz (Hainhüter) – nur in einer Lane mit Wald-Bonus. */
-function rootsFor(world: World, e: Entity): { every: number; chance: number; cooldown: number } | null {
-  // v2 (16.11.): nur in einer Wald-Lane, Sprung innerhalb derselben Lane.
-  if (e.defId !== 'specialForest' || !laneSynergy(world, e.owner, e.pos.y, 'forest')) return null;
-  return { every: 20, chance: 0.3, cooldown: 20 };
-}
-
-/**
- * Wurzelnetz: sofort zu einer eigenen Waldfläche auf einer anderen Lane, wenn dort Gegner stehen (Hilferuf) oder
- * die eigene Lane übervoll ist (Gedränge) – sonst mit einer Chance im Takt `every`. Ziel: eigene Waldkachel im
- * eigenen oder umkämpften Gebiet.
- */
-function rootsJump(world: World, e: Entity, r: { every: number; chance: number; cooldown: number }): void {
-  const tf = e.tf!;
-  if (world.tick < tf.nextAbility || world.tick % world.tps !== 0) return;
-  const route = e.mover!.route;
-  const forest = TERRAIN_INDEX.forest;
-  const patches: { cell: number; route: Route; call: boolean }[] = [];
-  const g = world.grid;
-  for (let i = 0; i < world.formed.length; i++) {
-    if (world.formed[i] !== e.owner + 1 || g.terrain[i] !== forest || g.structure[i] !== 0) continue;
-    if (world.contested[i] !== 1 && controllerAt(world, i) !== e.owner) continue;
-    const y = Math.floor(i / g.width);
-    const r2 = laneOfRow(world, y);
-    if (r2 !== laneOfRow(world, Math.floor(e.pos.y))) continue; // v2: Wurzelnetz nur innerhalb der eigenen Lane
-    if (sq(i % g.width + 0.5 - e.pos.x) + sq(y + 0.5 - e.pos.y) < 9) continue; // kein Hüpfer auf der Stelle
-    const x = i % g.width;
-    const call = world.entities.some((o) => o.alive && o.kind === 'unit' && o.owner !== e.owner && Math.abs(o.pos.x - x - 0.5) <= 2 && Math.abs(o.pos.y - y - 0.5) <= 2);
-    patches.push({ cell: i, route: r2, call });
-  }
-  if (patches.length === 0) return;
-  // Gedränge: mehr als 8 eigene Verbände in der eigenen Lane nah beieinander
-  const crowd = world.entities.filter((o) => o.alive && o.owner === e.owner && o.kind === 'unit' && o.mover?.route === route && (o.pos.x - e.pos.x) * (o.pos.x - e.pos.x) + (o.pos.y - e.pos.y) * (o.pos.y - e.pos.y) <= 16).length > 8;
-  const calls = patches.filter((p) => p.call);
-  let target: { cell: number; route: Route } | null = null;
-  if (calls.length > 0) target = calls[0]!;
-  else if (crowd || ((world.tick / world.tps) % r.every === 0 && world.rng.chance(r.chance))) target = patches[world.rng.int(patches.length)]!;
-  if (!target) return;
-  const from = { x: e.pos.x, y: e.pos.y };
-  e.pos = { x: (target.cell % g.width) + 0.5, y: Math.floor(target.cell / g.width) + 0.5 };
-  e.prev = { x: e.pos.x, y: e.pos.y };
-  e.mover!.route = target.route;
-  e.mover!.committed = false;
-  e.mover!.passedWaypoint = false;
-  if (e.weapon) e.weapon.targetId = 0;
-  tf.nextAbility = world.tick + Math.round(r.cooldown * world.tps);
-  world.emit({ type: 'roots', owner: e.owner, from, to: { x: e.pos.x, y: e.pos.y } });
-  noteJump(world, e); // Harzborke (v2)
-  rootGrip(world, e); // Wurzelgriff (Schlussstein Hainhüter)
 }
 
 /**
@@ -1233,30 +1147,6 @@ export function onHit(world: World, shooter: Entity, target: Entity): void {
         world.emit({ type: 'mudHit', owner: shooter.owner, pos: { x: Math.floor(target.pos.x) + 0.5, y: Math.floor(target.pos.y) + 0.5 } });
       }
     }
-  }
-  const ti = world.grid.index(Math.floor(target.pos.x), Math.floor(target.pos.y));
-  // Schlammbett (Schlussstein Schlammschleuder): Einschlag auf Wiese oder Geröll → eine Matschkachel (je Verband alle bedEvery s).
-  if (shooter.defId === 'specialMud' && hasKeystone(world, shooter.owner, 'specialMud')) {
-    const ks = (shooter.ks ??= {});
-    const t = world.grid.terrain[ti];
-    if (world.tick >= (ks.nextBed ?? 0) && (t === TERRAIN_INDEX.meadow || t === TERRAIN_INDEX.rubble) && combatGroundOk(world, ti, shooter.owner)) {
-      setCombatGround(world, ti, shooter.owner, TERRAIN_INDEX.mud);
-      ks.nextBed = world.tick + Math.round(world.rules.keystone.bedEvery * world.tps);
-      fireKeystone(world, shooter.owner, 'specialMud');
-    }
-  }
-  // Spalt (Schlussstein Frontbrecher): Aufschlag auf eigenem Geröll → Gerölltreppe für eigene Fußtruppen.
-  if (shooter.defId === 'specialRubble' && hasKeystone(world, shooter.owner, 'specialRubble') && world.formed[ti] === shooter.owner + 1 && world.grid.terrain[ti] === TERRAIN_INDEX.rubble) {
-    const until = world.tick + Math.round(world.rules.keystone.stairSeconds * world.tps);
-    const g = world.grid;
-    const tx = Math.floor(target.pos.x);
-    const ty = Math.floor(target.pos.y);
-    for (let y = ty - 1; y <= ty + 1; y++) for (let x = tx - 1; x <= tx + 1; x++) {
-      if (!g.inBounds(x, y)) continue;
-      const i = g.index(x, y);
-      if (world.formed[i] === shooter.owner + 1 && g.terrain[i] === TERRAIN_INDEX.rubble) world.stairs.set(i, { owner: shooter.owner, until });
-    }
-    fireKeystone(world, shooter.owner, 'specialRubble');
   }
 }
 

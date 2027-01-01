@@ -1,4 +1,4 @@
-import { KEYSTONE_OF, KEYSTONE_SHORT } from '../data/keystones';
+import { KEYSTONE_OF } from '../data/keystones';
 import { STATIONS, STATION_KINDS } from '../data/stations';
 import { ARMOR_NAMES } from '../data/combat';
 import { FACTIONS, FACTION_IDS, buildingIds } from '../data/factions';
@@ -66,8 +66,7 @@ function trickLine(u: UpgradeDef): string {
 function keystoneLine(u: UpgradeDef): string {
   const k = KEYSTONE_OF[u.unit];
   const name = u.name.replace(/^Schlussstein:? ?/, '');
-  const short = [KEYSTONE_SHORT[u.unit], ...Object.values(KEYSTONE_OF).filter((x) => x && x.line === u.unit && x.unit !== u.unit).map((x) => KEYSTONE_SHORT[x!.unit])].filter(Boolean).join(' ');
-  return `<li title="${escapeHtml(u.description)}"><b>${escapeHtml(k?.icon ?? '◆')} ${escapeHtml(name)}</b><small>${escapeHtml(short || u.description)}</small></li>`;
+  return `<li title="${escapeHtml(u.description)}"><b>${escapeHtml(k?.icon ?? '◆')} ${escapeHtml(name)}</b><small>${escapeHtml(u.description)}</small></li>`;
 }
 
 function pilBlock(p: Pil, items: string): string {
@@ -557,13 +556,11 @@ function myrTraits(): string {
   ])}`;
 }
 
-/** Schlusssteine als Karten: Figur, Name, ein Satz (die volle Regel im Tooltip). */
+/** Schlusssteine als Karten: Figur, Name, die Regel in einem Satz. */
 function keystoneList(f: FactionId, bought: Record<string, number>): string {
-  const cards = FACTIONS[f].upgrades.filter((u) => u.keystone).flatMap((u) => {
+  const cards = FACTIONS[f].upgrades.filter((u) => u.keystone).map((u) => {
     const k = KEYSTONE_OF[u.unit]!;
-    const partner = Object.values(KEYSTONE_OF).find((x) => x && x.line === u.unit && x.unit !== u.unit);
-    const one = (x: typeof k): string => `<div class="cx-kcard${bought[u.id] ? ' got' : ''}" title="${escapeHtml(`${x.rule} (${x.rein})`)}">${portrait(x.unit, 40)}<div><b>${escapeHtml(x.icon)} ${escapeHtml(x.name)}</b><small>${escapeHtml(KEYSTONE_SHORT[x.unit] ?? x.rule)}</small></div></div>`;
-    return partner ? [one(k), one(partner)] : [one(k)];
+    return `<div class="cx-kcard${bought[u.id] ? ' got' : ''}">${portrait(k.unit, 40)}<div><b>${escapeHtml(k.icon)} ${escapeHtml(k.name)}${k.lineName ? ` (${escapeHtml(k.lineName)})` : ''}</b><small>${escapeHtml(k.rule)}</small></div></div>`;
   }).join('');
   return `<h3 class="cx-h3">Schlusssteine</h3>
     <p class="cx-lede">Ab ${Math.round(RULES.keystoneGate.first / 60)}:00 alle ${RULES.keystoneGate.every / 60} Minuten eine Wahl (Taste K).</p>

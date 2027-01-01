@@ -14,6 +14,7 @@ import { buildingUpgradeLevel } from './factory';
 import type { UnitId } from '../../data/units';
 import { becomeElite, refreshTech } from './verbund';
 import { eliteBirth } from './tricks';
+import { sendsMedic } from './ksTechnoclan';
 
 /** Erntezeit (v2): +25 % Tempo für Wächter und Terraformer. Brutofen: Schmelze 20 % kürzer (= ×1,25 Tempo). */
 const HARVEST = 0.25;
@@ -63,10 +64,8 @@ export function factorySpeed(world: World, e: Entity): number {
   const tempo = fb?.former ? 1 + HARVEST * buildingUpgradeLevel(world, e.owner, 'meadowhall', 'harvest') : 1;
   // Brutofen (Myriaden, v2): die Schmelze baut schneller.
   const kiln = e.defId === 'foundry' && buildingUpgradeLevel(world, e.owner, 'foundry', 'kiln') > 0 ? KILN : 1;
-  // Rudel (Schlussstein Hund): Bruten auf einer heulenden Lane füllen ihr Gelege schneller.
-  const pack = e.producer!.clutch && world.pack[e.owner][e.producer!.route] > world.tick ? 1 + world.rules.keystone.packClutch : 1;
   const line = world.rules.terraform.lineSpeed[e.defId] ?? 1; // Wiesenhof / Schlammgrube: +20 % (27.10.)
-  return line * surgeFactor(world, e.owner) * productionSpeed(world, e.owner, UNITS[e.producer!.unit].part) * settleFactor(world, e) * (e.producer!.super ? world.rules.superBrood.speed : 1) * workshop * tempo * pack * kiln;
+  return line * surgeFactor(world, e.owner) * productionSpeed(world, e.owner, UNITS[e.producer!.unit].part) * settleFactor(world, e) * (e.producer!.super ? world.rules.superBrood.speed : 1) * workshop * tempo * kiln;
 }
 
 /**
@@ -165,6 +164,16 @@ function producePlayer(world: World, owner: PlayerId): void {
         becomeElite(world, u);
         refreshTech(world, u);
         u.hp = u.maxHp;
+      }
+      // Wiederaufbau (Schlussstein Nano-Heiler): fehlt dieser Kaserne ihr Heiler, kommt er zusätzlich mit.
+      if (sendsMedic(world, building)) {
+        const mpos = spawnPoint(world, building, pr.route, MOVE_PROFILES[UNITS.nanomedic.move]);
+        if (mpos) {
+          const medic = world.addUnit(owner, UNITS.nanomedic, mpos, pr.route);
+          medic.fromBuilding = building.id;
+          setMuster(world, medic, building, pr.route);
+          units++;
+        }
       }
       if (extraFormer) {
         const fpos = spawnPoint(world, building, pr.route, MOVE_PROFILES[UNITS[mix!.unit].move]);

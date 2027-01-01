@@ -54,10 +54,9 @@ describe('Lane-Bonus: zählen und führen', () => {
     assert.equal(top(world).active, 'snow');
   });
 
-  it('jeder eigene Boden zählt gleich – auch im Kampf geformter, sofort', () => {
+  it('jeder eigene Boden zählt gleich – auch gekaufter, sofort', () => {
     const world = new World({ map: openMap, seed: 1, rules: smallBases, ...tf });
-    const [a, b] = lay(world, 'mud', 2);
-    world.combatGround.set(a!, world.tick);
+    const [, b] = lay(world, 'mud', 2);
     world.boughtTiles.add(b!);
     assert.equal(laneCounts(world, 0)[0]![SYNERGY_GROUNDS.indexOf('mud')], 2);
   });

@@ -5,7 +5,7 @@ import { energyCap } from './economy';
 import { TERRAIN_INDEX } from '../../data/terrain';
 import type { UnitDef, UnitId, WeaponDef } from '../../data/units';
 import type { Entity } from '../entity';
-import { dist } from '../math';
+import { dist, distToRect } from '../math';
 import type { PlayerId, Vec2 } from '../types';
 import type { FireStat, PendingProjectile, World } from '../world';
 import { controllerAt } from './influence';
@@ -13,12 +13,14 @@ import { homeAdvantage, siegeMultiplier } from './front';
 import { defenseOf, hitChance, woundsPerShot } from './hitmath';
 import { commandBonus } from './hero';
 import { aimPoint, rangeTo } from './targeting';
-import { frenzyOf } from './lifespan';
 import { ambushFactor, dugInFactor, onHit, slowDown } from './terraform';
 import { tryLaunch } from './myr';
 import { synergyApBonus, synergyDamageFactor } from './synergy';
-import { fireKeystone, hasKeystone, trySplit, tryPressure, underPressure } from './keystone';
-import { TRICK, acidField, glowFieldAllowed, hasTrick, onTrickShot, trickDamageTaken, warmupRate } from './tricks';
+import { hasKeystone, trySplit } from './keystone';
+import { bomberBlast, furyOf, throwsNothing } from './ksMyriaden';
+import { deflects, emitRail, hitTechnoclan, railVictims, shielded } from './ksTechnoclan';
+import { frailFactor, gripped, hitTerraformer, quakeWeapon } from './ksTerraformer';
+import { TRICK, acidField, hasTrick, onTrickShot, trickDamageTaken, warmupRate } from './tricks';
 
 export interface Hit {
   target: Entity;
@@ -29,6 +31,8 @@ export interface Hit {
   attacker: PlayerId;
   /** Wer geschossen hat (Einheitenart, Gebäude, HQ) – für die Schadens-Statistik nach der Runde. */
   src?: string;
+  /** Schaden am ganzen Verband: geht über Modelle hinweg, nichts verfällt (Orbitalschlag, Brand, Walze). */
+  whole?: boolean;
 }
 
 /**
@@ -56,10 +60,18 @@ export function updateCombat(world: World): void {
   for (const e of world.entities) {
     const w = e.weapon;
     if (!e.alive || !w) continue;
+    // Sprengetopp mit Schlussstein: geht am Ziel des Anlaufs oder als Mine mit voller Wucht hoch, nie an einem Einzelnen.
+    const stoneBomber = e.defId === 'bomber' && hasKeystone(world, e.owner, 'bomber');
+    const held = (e.stunnedUntil !== undefined && world.tick < e.stunnedUntil) || gripped(world, e);
+    if (stoneBomber && (e.mine || !held) && bomberBlast(world, e, hits)) {
+      sacrificed.push(e);
+      continue;
+    }
+    if (e.mine || e.ks?.sprint !== undefined) continue;
     if (w.ready > 0) w.ready--;
     if (w.ready > 0 || w.targetId === 0) continue;
-    if (e.stunnedUntil !== undefined && world.tick < e.stunnedUntil) {
-      // betäubt (Notfallverlegung) – nur gezählt, Ziel bleibt wie bisher
+    if (held) {
+      // betäubt (Notfallverlegung) oder im Wurzelgriff – nur gezählt, Ziel bleibt wie bisher
       const st = world.get(w.targetId);
       if (st && st.alive && rangeTo(e, st) <= w.def.range) fireStat(world, e).blockedTicks++;
       continue;
@@ -77,19 +89,20 @@ export function updateCombat(world: World): void {
     }
     // Werfer (Myr-Kanone, -Katapult): statt eines Schusses eigene Myrs werfen, solange eine Ladung da ist.
     const udef = e.kind === 'unit' ? UNITS[e.defId as UnitId] : undefined;
+    const fury = furyOf(world, e); // Todeswut: alte Drohnen und (Schlussstein Hund) die ganze Lane feuern und werfen schneller
+    const haste = fury ? fury.fireRate : 1;
     // Sprengetopp (25.10.): erst die Sprengladungen werfen, danach Kamikaze.
     if (udef?.charges && (e.charges ?? 0) > 0) {
       throwCharge(world, e, t, udef.charges);
-      w.ready = Math.max(1, Math.round(udef.charges.cooldown * world.tps));
+      w.ready = Math.max(1, Math.round((udef.charges.cooldown * world.tps) / haste));
       continue;
     }
+    if (stoneBomber) continue; // leer: gräbt sich gleich ein
     // Werfer (Myr-Kanone, -Katapult) – die Kanone im Stein-Modus wirft keine Drohnen.
     const launch = udef?.launch;
-    tryPressure(world, e, consumed); // Hochdruck (Schlussstein Myr-Kanone)
-    const pressure = underPressure(world, e) ? world.rules.keystone.pressureRate : 1;
     const launchRange = launch ? launch.range + (e.defId === 'catapult' && hasTrick(world, e.owner, 'longThrow') ? TRICK.longThrow.range : 0) : 0;
-    if (launch && !e.stoneMode && rangeTo(e, t) <= launchRange && tryLaunch(world, e, t, consumed)) {
-      w.ready = Math.max(1, Math.round((launch.cooldown * world.tps) / pressure));
+    if (launch && !e.stoneMode && !throwsNothing(world, e) && rangeTo(e, t) <= launchRange && tryLaunch(world, e, t, consumed)) {
+      w.ready = Math.max(1, Math.round((launch.cooldown * world.tps) / haste));
       acidField(world, e, aimPoint(e, t)); // Säuregeschoss (Kniff Myr-Kanone)
       continue;
     }
@@ -118,7 +131,7 @@ export function updateCombat(world: World): void {
     let factor = 1;
     let swarmAp = 0;
     if (def?.swarm && def.swarm.perNeighbor > 0) {
-      const sb = swarmBonus(world, e, def.swarm.perNeighbor, def.swarm.max, def.swarm.radius) * (e.ks?.half ? 0.5 : 1); // Teilung: Halbsphären halber Masse-Bonus
+      const sb = swarmBonus(world, e, def.swarm.perNeighbor, def.swarm.max, def.swarm.radius);
       factor *= 1 + sb;
       // Test-Schalter: Durchschlag im Schwarm – ab diesem Anteil des Höchstbonus +1 Durchschlag.
       if (world.rules.swarmAp > 0 && sb >= world.rules.swarmAp * def.swarm.max - 1e-9) swarmAp = 1;
@@ -138,10 +151,11 @@ export function updateCombat(world: World): void {
     const bonus = commandBonus(world, e) + techHit;
     const blast = rock ? undefined : w.def.blast; // Felsen: kein Explosiv-Bonus gegen Masse
     const apBonus = swarmAp + synergyApBonus(world, e); // Lane-Bonus Geröll
-    const wdef = apBonus > 0 ? { ...w.def, ap: w.def.ap + apBonus } : w.def;
+    const wdef = quakeWeapon(world, e, apBonus > 0 ? { ...w.def, ap: w.def.ap + apBonus } : w.def);
     const expected = (shots + blastShots(blast, t)) * woundsPerShot(wdef, defenseOf(world, t, e), bonus) * factor;
+    const bounced = shielded(world, t, e.pos, wdef); // Energieschild: auch keine Zustände beim Abfeuern
     // Zersetzung: Drohnen-Schüsse weichen die Rüstung schwerer Einheiten auf (zählt für die nächsten Schüsse).
-    const corrode = e.kind === 'unit' && t.kind === 'unit' && t.armor === 'heavy' ? UNITS[e.defId as UnitId].corrode : undefined;
+    const corrode = !bounced && e.kind === 'unit' && t.kind === 'unit' && t.armor === 'heavy' ? UNITS[e.defId as UnitId].corrode : undefined;
     if (corrode) {
       const c = t.corrosion && world.tick < t.corrosion.until ? t.corrosion : { shots: 0, level: 0, until: 0 };
       c.shots += shots;
@@ -150,7 +164,7 @@ export function updateCombat(world: World): void {
       t.corrosion = c;
     }
     // Myr-Kanone im Stein-Modus (25.10.): Steintreffer auf Schwere zersetzen – voll nur mit Geröll in der Nähe.
-    const sm = e.stoneMode && t.kind === 'unit' && t.armor === 'heavy' ? def?.stoneMode : undefined;
+    const sm = !bounced && e.stoneMode && t.kind === 'unit' && t.armor === 'heavy' ? def?.stoneMode : undefined;
     if (sm) {
       const rubble = nearTerrain(world, e, RUBBLE, sm.rubbleRadius);
       const c = t.corrosion && world.tick < t.corrosion.until ? t.corrosion : { shots: 0, level: 0, until: 0 };
@@ -159,8 +173,8 @@ export function updateCombat(world: World): void {
       c.until = world.tick + Math.round(sm.seconds * world.tps);
       t.corrosion = c;
     }
-    // Technoclan-Verbund/Elite (25.10.): Panzerriss, Sperrfeuer, Brandfeld, Zielmarkierung für alle.
-    if (tech) {
+    // Technoclan-Verbund/Elite (25.10.): Panzerriss, Sperrfeuer, Zielmarkierung für alle.
+    if (tech && !bounced) {
       const m = tech.mods;
       if (m.crack && t.kind === 'unit' && t.armor === 'heavy') {
         const c = t.corrosion && world.tick < t.corrosion.until ? t.corrosion : { shots: 0, level: 0, until: 0 };
@@ -169,15 +183,10 @@ export function updateCombat(world: World): void {
         t.corrosion = c;
       }
       if (m.slowHit && t.kind === 'unit') slowDown(world, t, world.tick + Math.round(m.slowHit.seconds * world.tps), m.slowHit.factor);
-      if (m.burnField && glowFieldAllowed(world, e)) {
-        const at = aimPoint(e, t);
-        world.groundFields.push({ owner: e.owner, pos: { x: at.x, y: at.y }, radius: m.burnField.radius, dps: m.burnField.dps, until: world.tick + Math.round(m.burnField.seconds * world.tps), src: e.defId, by: e.id });
-        fireKeystone(world, e.owner, 'plasma');
-      }
       if (tech.eliteFx?.mark && t.kind === 'unit') t.mark = { owner: e.owner, until: world.tick + 2 * world.tps };
     }
-    // Hainhüter (25.10.): anhaltender Beschuss verwurzelt Schwere.
-    if (def?.root && t.kind === 'unit' && t.armor === 'heavy') addRoot(world, t, def.root, w.cooldownTicks / world.tps);
+    // Hainhüter (25.10.): anhaltender Beschuss verwurzelt Schwere (mit Schlussstein Wald: jeder Treffer, siehe hitTerraformer).
+    if (def?.root && !bounced && t.kind === 'unit' && t.armor === 'heavy' && !hasKeystone(world, e.owner, e.defId)) addRoot(world, t, def.root, w.cooldownTicks / world.tps);
     // Schlammmonster: Wer sie aus kurzer oder mittlerer Reichweite beschießt, den stürmen sie an.
     const charge = t.kind === 'unit' && e.kind === 'unit' ? UNITS[t.defId as UnitId].charge : undefined;
     if (charge && w.def.range <= charge.maxRange) t.charge = { target: e.id, until: world.tick + Math.round(charge.seconds * world.tps) };
@@ -192,8 +201,8 @@ export function updateCombat(world: World): void {
     const salvoStart = hits.length;
     // Schaden beim Einschlag (Standard seit 05.11.): Ziel, Fläche und Durchschuss werden erst beim Einschlag bestimmt.
     const impact = world.rules.projectiles.impact && !def?.kamikaze;
-    if (!def?.kamikaze && !impact) collect(w.acc, t, expected, damage, e.owner, hits, e.defId);
-    if (w.def.splash && !impact) splashHits(world, e, t, wdef, shots, factor, bonus, hits, blast);
+    if (!def?.kamikaze && !impact && !bounced) collect(w.acc, t, expected, damage, e.owner, hits, e.defId);
+    if (wdef.splash && !impact) splashHits(world, e, t, wdef, shots, factor, bonus, hits, blast);
     // Durchschuss: der nächste Gegner hinter dem Ziel bekommt einen Teil der Schüsse ab.
     if (w.def.pierce && t.kind === 'unit' && !impact) {
       const behind = nextBehind(world, e, t);
@@ -203,14 +212,13 @@ export function updateCombat(world: World): void {
       }
     }
     trimAccumulator(w.acc, t.id);
-    // Todeswut (Lebensuhr): alte Verbände feuern schneller.
-    const rage = e.lifespan ? frenzyOf(world, e) : null;
     // Netz-Aufstieg (Technoclan): kurz schnelleres Feuer.
-    const rate = pressure * (rage ? rage.fireRate : 1) * warmupRate(world, e, t) * (e.net && world.tick < e.net.ascendUntil ? world.rules.network.ascendFireRate : 1) * (e.stoneMode && def?.stoneMode ? def.stoneMode.rate : 1);
+    const rate = haste * warmupRate(world, e, t) * (e.net && world.tick < e.net.ascendUntil ? world.rules.network.ascendFireRate : 1) * (e.stoneMode && def?.stoneMode ? def.stoneMode.rate : 1);
     w.ready = rate !== 1 ? Math.max(1, Math.round(w.cooldownTicks / rate)) : w.cooldownTicks;
     e.combatTick = world.tick;
-    if (e.tf) onHit(world, e, t); // Terra-Former: letzter Schuss, Frost-Treffer
-    onTrickShot(world, e, t); // Kniffe (v2): Zielfunk, Peilsender, Kältekern
+    if (e.tf && bounced) e.tf.lastShot = world.tick;
+    else if (e.tf) onHit(world, e, t); // Terra-Former: letzter Schuss, Frost-Treffer
+    if (!bounced) onTrickShot(world, e, t); // Kniffe (v2): Zielfunk, Kältekern
     if (def?.launch) acidField(world, e, aimPoint(e, t));
     const heavy = e.kind === 'hq' || w.def.damage >= 30;
     if (def?.kamikaze) world.emit({ type: 'shot', owner: e.owner, from: { x: e.pos.x, y: e.pos.y }, to: aimPoint(e, t), heavy });
@@ -307,6 +315,7 @@ function fireSalvo(world: World, e: Entity, t: Entity, hits: Hit[], from: number
         src: e.defId,
         shooter: e.id,
         target: t.id,
+        from: { x: e.pos.x, y: e.pos.y },
         point: { x: at.x, y: at.y },
         expected: expected * wt,
         damage,
@@ -359,6 +368,8 @@ interface SalvoPayload {
  */
 function landProjectiles(world: World, hits: Hit[]): void {
   const keep: PendingProjectile[] = [];
+  /** Schützen, deren Strahl schon gemeldet ist (eine Salve = mehrere Feuergruppen = ein Strahl). */
+  const rails = new Set<number>();
   for (const p of world.projectiles) {
     if (p.land > world.tick) {
       keep.push(p);
@@ -369,10 +380,12 @@ function landProjectiles(world: World, hits: Hit[]): void {
     const acc = live ? live.weapon!.acc : new Map<number, number>();
     const fire = world.players[p.attacker].stats.fire[p.src];
     const target = world.get(p.target);
-    let struck: Entity | undefined = target && target.alive ? target : undefined;
+    // Wer sich inzwischen eingegraben hat (Mine), dem fliegt gezieltes Feuer über den Kopf.
+    let struck: Entity | undefined = target && target.alive && (!target.mine || p.wdef.splash) ? target : undefined;
     let expected = p.expected;
     let damage = p.damage;
-    if (!struck) {
+    const line = railVictims(world, p); // Schienenschuss: alle auf der Linie, das Ziel immer
+    if (!struck && !line) {
       struck = catchTarget(world, p.attacker, p.point);
       if (struck) {
         // Nachrücker: Verwunden/Rüstung und Schaden je Wunde gegen das neue Ziel umrechnen.
@@ -382,28 +395,60 @@ function landProjectiles(world: World, hits: Hit[]): void {
         if (fire) fire.caught += expected * damage;
       } else if (fire) fire.lostInFlight += p.expected * p.damage;
     }
-    if (struck && damage > 0 && expected > 0) collect(acc, struck, expected, damage, p.attacker, hits, p.src);
+    const bounced = !!struck && deflects(world, struck, p.from, p.wdef);
+    if (bounced) expected = 0; // Energieschild: abgeprallt heißt nicht getroffen
+    if (struck && damage > 0 && expected > 0) {
+      collect(acc, struck, expected, damage, p.attacker, hits, p.src);
+      keystoneHit(world, p.attacker, p.src, struck);
+    }
+    for (const o of line ?? []) {
+      if (o === struck || deflects(world, o, p.from, p.wdef)) continue;
+      const dmg = live && p.dpw0 > 0 ? (p.damage * damagePerWound(world, live, o)) / p.dpw0 : p.damage;
+      collect(acc, o, p.shots * woundsPerShot(p.wdef, defenseOf(world, o, live), p.bonus), dmg, p.attacker, hits, p.src);
+      keystoneHit(world, p.attacker, p.src, o);
+    }
+    if (line && !rails.has(p.shooter)) {
+      rails.add(p.shooter);
+      emitRail(world, p, line);
+    }
     if (live && p.wdef.splash) {
       for (const o of world.entities) {
-        if (o === struck || !o.alive || o.kind !== 'unit' || o.owner === p.attacker) continue;
-        if (dist(o.pos, p.point) - o.radius > p.wdef.splash) continue;
+        if (o === struck || line?.includes(o) || !o.alive || o.owner === p.attacker || !inSplash(world, p.wdef, p.point, o)) continue;
         const dmg = damagePerWound(world, live, o);
         if (dmg <= 0) continue;
         const n = (p.shots + blastShots(p.blast, o) * p.share) * (live.tech?.eliteFx?.splashFull ? 1 : 0.5);
         collect(acc, o, n * woundsPerShot(p.wdef, defenseOf(world, o, live), p.bonus), dmg, p.attacker, hits, p.src);
+        keystoneHit(world, p.attacker, p.src, o);
         world.players[p.attacker].stats.splashHits++;
       }
     }
-    if (live && p.wdef.pierce && struck && struck.kind === 'unit') {
+    if (live && p.wdef.pierce && struck && struck.kind === 'unit' && !line && !bounced) {
       const behind = nextBehind(world, live, struck);
-      if (behind) {
+      if (behind && !deflects(world, behind, p.from, p.wdef)) {
         const dmg = damagePerWound(world, live, behind);
-        if (dmg > 0) collect(acc, behind, p.shots * p.wdef.pierce * woundsPerShot(p.wdef, defenseOf(world, behind, live), p.bonus), dmg, p.attacker, hits, p.src);
+        if (dmg > 0) {
+          collect(acc, behind, p.shots * p.wdef.pierce * woundsPerShot(p.wdef, defenseOf(world, behind, live), p.bonus), dmg, p.attacker, hits, p.src);
+          keystoneHit(world, p.attacker, p.src, behind);
+        }
       }
     }
     if (live) trimAccumulator(acc, struck?.id ?? -1);
   }
   world.projectiles = keep;
+}
+
+/** Steht o in der Fläche dieser Waffe um `at`? Bauwerke trifft nur die Erschütterung, der Bauschutz gilt auch dort. */
+function inSplash(world: World, w: WeaponDef, at: Vec2, o: Entity): boolean {
+  if (o.kind === 'unit') return dist(o.pos, at) - o.radius <= w.splash!;
+  if (!w.quake || !o.rect || (o.shieldUntil !== undefined && world.tick < o.shieldUntil)) return false;
+  return distToRect(at, o.rect) <= w.splash!;
+}
+
+/** Zustände der Schlusssteine am Getroffenen (Brand, Wurzeln, Eis). */
+function keystoneHit(world: World, attacker: PlayerId, src: string, t: Entity): void {
+  if (t.kind !== 'unit') return;
+  hitTechnoclan(world, attacker, src, t);
+  hitTerraformer(world, attacker, src, t);
 }
 
 /** Nachrücker am Einschlagpunkt: nächster lebender Gegner-Verband im Fangradius (bei Gleichstand die kleinere ID). */
@@ -413,7 +458,7 @@ function catchTarget(world: World, attacker: PlayerId, point: Vec2): Entity | un
   let best: Entity | undefined;
   let bestD = Infinity;
   for (const o of world.entities) {
-    if (!o.alive || o.kind !== 'unit' || o.owner === attacker) continue;
+    if (!o.alive || o.kind !== 'unit' || o.owner === attacker || o.mine) continue; // Minen räumt nur Fläche
     const d = dist(o.pos, point) - o.radius;
     if (d > r) continue;
     if (d < bestD || (d === bestD && best && o.id < best.id)) {
@@ -430,17 +475,11 @@ export function applyHits(world: World, hits: Hit[]): void {
     const t = h.target;
     if (!t.alive) continue;
     t.combatTick = world.tick;
-    // Eispanzer: einmal je Leben schluckt der Frostwächter-Verband einen Treffer ganz.
-    if (t.defId === 'wardSnow' && hasKeystone(world, t.owner, 'wardSnow') && (t.ks?.shieldUsed ?? 0) < world.rules.keystone.iceHits) {
-      const ks = (t.ks ??= {});
-      ks.shieldUsed = (ks.shieldUsed ?? 0) + 1;
-      fireKeystone(world, t.owner, 'wardSnow');
-      continue;
-    }
     const fire = h.src ? world.players[h.attacker].stats.fire[h.src] : undefined;
-    if (fire) fire.potential += h.wounds * h.damage;
+    const damage = h.damage * frailFactor(world, t); // Vereisung: von allem mehr, auch von Schlamm und Brand
+    if (fire) fire.potential += h.wounds * damage;
     for (let k = 0; k < h.wounds && t.alive; k++) {
-      let dealt = Math.min(h.damage, currentModelWounds(t));
+      let dealt = Math.min(damage, h.whole ? t.hp : currentModelWounds(t));
       // Schild des Schildgenerators fängt zuerst ab.
       if (t.stationShield) {
         const absorbed = Math.min(t.stationShield, dealt);
@@ -537,7 +576,7 @@ function nextBehind(world: World, shooter: Entity, target: Entity): Entity | nul
   let best: Entity | null = null;
   let bestAlong = Infinity;
   for (const o of world.entities) {
-    if (o === target || !o.alive || o.kind !== 'unit' || o.owner === shooter.owner) continue;
+    if (o === target || !o.alive || o.kind !== 'unit' || o.owner === shooter.owner || o.mine) continue;
     const ox = o.pos.x - target.pos.x;
     const oy = o.pos.y - target.pos.y;
     const along = ox * ux + oy * uy;
@@ -603,7 +642,7 @@ export function currentModelWounds(e: Entity): number {
 }
 
 /** Schaden pro durchgekommener Wunde – mit allen Zu- und Abschlägen (0 = darf dieses Ziel nicht angreifen). */
-function damagePerWound(world: World, e: Entity, t: Entity): number {
+export function damagePerWound(world: World, e: Entity, t: Entity): number {
   const w = e.weapon!;
   let damage = w.def.damage * synergyDamageFactor(world, e); // Lane-Bonus Matsch
   if (t.kind === 'unit' && w.def.vs) damage *= w.def.vs[t.armor] ?? 1; // Schadensfaktor gegen diese Panzerung
@@ -625,10 +664,6 @@ function damagePerWound(world: World, e: Entity, t: Entity): number {
     if (e.mover && world.phaseIndex >= 1 && stationActive(world, e.owner, e.mover.route, 'siegeTower')) damage *= world.rules.sites.siegeTower;
   }
   if (t.kind === 'hq') damage *= world.hqDamageMult;
-  // Spalt (Schlussstein Frontbrecher): Erdwälle doppelt so schnell.
-  if (t.kind === 'wall' && e.defId === 'specialRubble' && hasKeystone(world, e.owner, 'specialRubble')) damage *= world.rules.keystone.wallFactor;
-  // Weißer Tod: auf eigenem Schnee des Lawinenrufers erstarrt.
-  if (t.frail && world.tick < t.frail.until) damage *= t.frail.factor;
   // Schild-Aura (Frostwächter in der Nähe des Ziels)
   const shield = shields.get(t.id);
   if (shield !== undefined) damage *= shield;
@@ -657,16 +692,13 @@ function shieldMap(world: World): Map<number, number> {
     if (!s.alive || s.kind !== 'unit') continue;
     const aura = UNITS[s.defId as UnitId].shieldAura;
     if (!aura) continue;
-    // Eispanzer (Schlussstein Frostwächter): auf Schnee wirkt der Schild doppelt.
-    const ice = s.defId === 'wardSnow' && hasKeystone(world, s.owner, 'wardSnow') && world.grid.terrain[world.grid.index(Math.floor(s.pos.x), Math.floor(s.pos.y))] === TERRAIN_INDEX.snow;
-    const factor = ice ? world.rules.keystone.iceShield : aura.factor;
     const r2 = aura.radius * aura.radius;
     for (const o of world.entities) {
       if (!o.alive || o.kind !== 'unit' || o.owner !== s.owner || o === s) continue;
       const dx = o.pos.x - s.pos.x;
       const dy = o.pos.y - s.pos.y;
       if (dx * dx + dy * dy > r2) continue;
-      out.set(o.id, Math.min(out.get(o.id) ?? 1, factor));
+      out.set(o.id, Math.min(out.get(o.id) ?? 1, aura.factor));
     }
   }
   return out;
@@ -748,8 +780,7 @@ function splashHits(world: World, shooter: Entity, target: Entity, wdef: WeaponD
   const w = shooter.weapon!;
   const center = aimPoint(shooter, target);
   for (const o of world.entities) {
-    if (o === target || !o.alive || o.kind !== 'unit' || o.owner === shooter.owner) continue;
-    if (dist(o.pos, center) - o.radius > w.def.splash!) continue;
+    if (o === target || !o.alive || o.owner === shooter.owner || !inSplash(world, wdef, center, o)) continue;
     const damage = damagePerWound(world, shooter, o);
     if (damage <= 0) continue;
     const n = (shots + blastShots(blast, o)) * factor * (shooter.tech?.eliteFx?.splashFull ? 1 : 0.5); // Elite-Fläche: alle Schüsse

@@ -291,28 +291,6 @@ describe('Terra-Former: eigener Boden', () => {
     assert.ok(world.events.some((e) => e.type === 'frost'));
   });
 
-  it('Wurzelnetz (v2): in einer Wald-Lane springt der Hainhüter zu eigenem Wald derselben Lane, an dem Gegner stehen', () => {
-    const jumped = (enough: boolean): boolean => {
-      const world = new World({ map: openMap, seed: 1, rules: { synergy: { ...RULES.synergy, laneMin: 12 } }, ...tf });
-      // Eigene, geformte Waldflächen in der unteren Lane – genug für die Synergie oder zu wenig.
-      const rows = enough ? [7, 8] : [8];
-      for (const y of rows) {
-        for (let x = 2; x <= 9; x++) {
-          if (world.grid.structure[world.grid.index(x, y)] !== 0) continue;
-          setTerrain(world, x, y, 'forest');
-          world.formed[world.grid.index(x, y)] = 1;
-        }
-      }
-      const keeper = unit(world, 0, 'specialForest', 2.5, 7.5);
-      const enemy = unit(world, 1, 'gunner', 8.5, 8.5);
-      enemy.weapon = undefined;
-      keeper.mover!.speed = 0;
-      stepTimes(world, 6 * world.tps + 1);
-      return keeper.pos.x > 5;
-    };
-    assert.equal(jumped(true), true, 'mit Synergie: gesprungen');
-    assert.equal(jumped(false), false, 'ohne: kein Wurzelnetz');
-  });
   it('Naturkraft gilt für Gerufene, Wächterkraft für alle Wächter (v2)', () => {
     const world = new World({ map: openMap, seed: 1, ...tf });
     world.players[0].research.push('meadowhall-nature-1');

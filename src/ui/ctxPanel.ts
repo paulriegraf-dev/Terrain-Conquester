@@ -6,7 +6,7 @@
 import type { BuildingId } from '../data/buildings';
 import { UNITS } from '../data/units';
 import type { UnitId } from '../data/units';
-import { KEYSTONE_OF, KEYSTONE_SHORT } from '../data/keystones';
+import { KEYSTONE_OF } from '../data/keystones';
 import type { Entity } from '../sim/entity';
 import { portraitStyle } from './unitPortrait';
 import { factorySpeed } from '../sim/systems/production';
@@ -143,7 +143,7 @@ export function factoryCard(world: World, e: Entity, extra: CommandButton[], _sh
     if (p.research.includes(x.id)) { doneOf.ks.push(name); continue; }
     const g = p.gate;
     const state = g.credits > 0 ? 'Fenster offen – jetzt wählen (Taste K)' : `nächstes Fenster in ${Math.max(0, Math.ceil((g.next - world.tick) / world.tps / 60 * 10) / 10).toLocaleString('de-DE')} min`;
-    rows.ks.push(`<div class="fc-ks${g.credits > 0 ? ' open' : ''}" title="${esc(`${KEYSTONE_SHORT[x.unit] ?? x.description}`)}"><span class="fc-port fc-port-s" style="${portraitStyle(x.unit, 26)}"></span><span class="fc-ut"><b>${esc(k?.icon ?? '◆')} ${esc(name)}</b><span class="fc-for">für ${esc(lineName(x.unit))}</span><small>${esc(KEYSTONE_SHORT[x.unit] ?? '')} · ${esc(state)}</small></span></div>`);
+    rows.ks.push(`<div class="fc-ks${g.credits > 0 ? ' open' : ''}" title="${esc(x.description)}"><span class="fc-port fc-port-s" style="${portraitStyle(x.unit, 26)}"></span><span class="fc-ut"><b>${esc(k?.icon ?? '◆')} ${esc(name)}</b><span class="fc-for">für ${esc(lineName(x.unit))}</span><small>${esc(x.description)} · ${esc(state)}</small></span></div>`);
   }
   const slots = `${p.labs.length}/${world.rules.researchSlots} laufen`;
   html += `<div class="fc-sec">Verbessern <span>${slots}</span></div><div class="fc-pils">`;

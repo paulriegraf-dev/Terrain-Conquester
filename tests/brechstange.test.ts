@@ -1,148 +1,146 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { RULES } from '../src/data/rules';
+import { BUILDINGS } from '../src/data/buildings';
 import { TERRAIN_INDEX } from '../src/data/terrain';
 import { UNITS } from '../src/data/units';
 import { applyHits } from '../src/sim/systems/combat';
 import type { Entity } from '../src/sim/entity';
+import type { Route } from '../src/sim/types';
 import { World } from '../src/sim/world';
-import { openMap, smallBases } from './fixtures';
+import { openMap, smallBases, stepTimes } from './fixtures';
 
-const myr = { factions: ['myriaden', 'technoclan'] as ['myriaden', 'technoclan'] };
-
-function drones(world: World, at: { x: number; y: number }[]): Entity[] {
-  return at.map((p) => {
-    const d = world.addUnit(0, UNITS.drone, p, 'mid');
-    d.mover!.speed = 0;
-    d.weapon = undefined;
-    return d;
-  });
+function game(stone = true): World {
+  const world = new World({ map: openMap, seed: 1, rules: smallBases, factions: ['myriaden', 'technoclan'] });
+  if (stone) world.players[0].research.push('drone-keystone');
+  for (const r of ['top', 'mid', 'bottom'] as const) world.players[0].stance[r] = 'push';
+  return world;
 }
+
+const drones = (world: World, at: [number, number][], route: Route = 'mid'): Entity[] => at.map(([x, y]) => world.addUnit(0, UNITS.drone, { x, y }, route));
+const TRIO: [number, number][] = [[4.5, 7.5], [5.5, 7.5], [4.5, 8.3]];
 
 function breakerAt(world: World, x: number, y: number, models: number): Entity {
   const b = world.addUnit(0, UNITS.breaker, { x, y }, 'mid');
   b.maxHp = models * world.rules.breaker.hpPerModel;
   b.hp = b.maxHp;
   b.modelWounds = b.maxHp;
-  b.breaker = { models, ages: Array.from({ length: models }, () => 0), until: world.tick + 90 * world.tps, formed: world.tick };
+  b.breaker = { models, ages: Array.from({ length: models }, () => 0), formed: world.tick };
+  b.mover!.speed = 0;
   return b;
 }
 
-describe('Myr-Brechstange (28.10. abends)', () => {
-  it('3 stillstehende Drohnen-Verbände (24 Modelle) verschmelzen nach 8 s + 6 s zur Brechstange mit 25 Leben je Modell', () => {
-    const world = new World({ map: openMap, seed: 1, rules: smallBases, ...myr });
-    world.players[0].research.push('drone-keystone');
-    const ds = drones(world, [{ x: 4.5, y: 7.5 }, { x: 5.5, y: 7.5 }, { x: 4.5, y: 8.3 }]);
-    for (let k = 0; k < 9 * world.tps; k++) world.step();
-    assert.equal(world.fusions.length, 1, 'Fusion läuft');
-    assert.ok(ds.every((d) => d.fuse !== undefined));
-    for (let k = 0; k < 7 * world.tps; k++) world.step();
-    const b = world.entities.find((e) => e.alive && e.breaker);
+/** Gegner, der nur dasteht. */
+function dummy(world: World, unit: keyof typeof UNITS, x: number, y: number): Entity {
+  const u = world.addUnit(1, UNITS[unit], { x, y }, 'mid');
+  u.mover!.speed = 0;
+  u.weapon = undefined;
+  return u;
+}
+
+const breakers = (world: World): Entity[] => world.entities.filter((e) => e.alive && !!e.breaker);
+
+describe('Myr-Brechstange (neu 01.01.2027)', () => {
+  it('drei Drohnen-Verbände im Vormarsch verschmelzen in 2 s, ohne stehen zu bleiben, zur Brechstange mit 25 Leben je Modell', () => {
+    const world = game();
+    const ds = drones(world, TRIO);
+    stepTimes(world, 1);
+    assert.equal(world.fusions.length, 1, 'verschmilzt');
+    const from = world.fusions[0]!.center.x;
+    stepTimes(world, 1.5 * world.tps);
+    assert.ok(world.fusions[0]!.center.x > from + 1, 'läuft dabei weiter');
+    stepTimes(world, world.tps);
+    const [b] = breakers(world);
     assert.ok(b, 'Brechstange steht');
-    assert.equal(b!.breaker!.models, 24);
-    assert.equal(b!.maxHp, 600);
+    assert.equal(b.breaker!.models, 24);
+    assert.equal(b.maxHp, 600);
     assert.ok(ds.every((d) => !d.alive), 'Drohnen geschluckt');
-    assert.equal(world.players[0].stats.breaker.formed, 1);
   });
 
-  it('ohne Schlussstein keine Fusion; zu wenige Modelle auch nicht', () => {
-    const world = new World({ map: openMap, seed: 1, rules: smallBases, ...myr });
-    drones(world, [{ x: 4.5, y: 7.5 }, { x: 5.5, y: 7.5 }, { x: 4.5, y: 8.3 }]);
-    for (let k = 0; k < 10 * world.tps; k++) world.step();
-    assert.equal(world.fusions.length, 0, 'ohne Schlussstein');
-    world.players[0].research.push('drone-keystone');
-    for (const d of world.entities.filter((e) => e.defId === 'drone')) d.hp = 5 * d.modelWounds; // 15 Modelle
-    for (let k = 0; k < 10 * world.tps; k++) world.step();
-    assert.equal(world.fusions.length, 0, 'unter 16 Modellen');
+  it('nicht ohne Schlussstein, nicht beim Halten, nicht unter 16 Modellen', () => {
+    for (const change of ['stein', 'halten', 'modelle'] as const) {
+      const world = game(change !== 'stein');
+      if (change === 'halten') world.players[0].stance.mid = 'hold';
+      const ds = drones(world, TRIO);
+      if (change === 'modelle') for (const d of ds) d.hp = 5 * d.modelWounds;
+      stepTimes(world, 2 * world.tps);
+      assert.equal(world.fusions.length, 0, change);
+    }
   });
 
-  it('Flächenschaden während der Fusion bricht sie ab, wenn die Schwelle unterschritten wird', () => {
-    const world = new World({ map: openMap, seed: 1, rules: smallBases, ...myr });
-    world.players[0].research.push('drone-keystone');
-    const ds = drones(world, [{ x: 4.5, y: 7.5 }, { x: 5.5, y: 7.5 }, { x: 4.5, y: 8.3 }]);
-    for (let k = 0; k < 9 * world.tps; k++) world.step();
-    assert.equal(world.fusions.length, 1);
-    applyHits(world, [{ target: ds[0]!, wounds: 8, damage: 20, attacker: 1 }]);
-    for (let k = 0; k < 2 * world.tps; k++) world.step();
+  it('höchstens eine je Lane, die nächste frühestens 30 s nach dem Sprung – andere Lanes unabhängig', () => {
+    const world = game();
+    drones(world, [...TRIO, [5.5, 8.3], [6.2, 7.5], [6.2, 8.3]]);
+    drones(world, [[4.5, 0.5], [5.5, 0.5], [4.5, 1.3]], 'top');
+    stepTimes(world, 2.8 * world.tps);
+    assert.deepEqual(breakers(world).map((b) => b.mover!.route).sort(), ['mid', 'top']);
+    const b = breakers(world).find((x) => x.mover!.route === 'mid')!;
+    dummy(world, 'sniper', b.pos.x + 3, b.pos.y);
+    dummy(world, 'sniper', b.pos.x + 3, b.pos.y + 0.6);
+    stepTimes(world, 4);
+    assert.equal(b.alive, false, 'springt');
+    assert.ok(world.ksLane[0].mid.breaker >= world.tick + 29 * world.tps);
     assert.equal(world.fusions.length, 0);
-    assert.equal(world.players[0].stats.breaker.aborted, 1);
-    assert.ok(!world.entities.some((e) => e.alive && e.breaker));
   });
 
-  it('Sprung vor dem gegnerischen Drittel: 5 Kacheln über die Schlucht, Einschlag trifft, Drohnen erscheinen', () => {
-    const world = new World({ map: openMap, seed: 1, rules: smallBases, ...myr });
-    // Schlucht quer vor dem Landepunkt
+  it('fällt die Summe unter 16 Modelle, bricht die Verschmelzung ab', () => {
+    const world = game();
+    const ds = drones(world, TRIO);
+    stepTimes(world, 11);
+    applyHits(world, [{ target: ds[0]!, wounds: 8, damage: 20, attacker: 1 }]);
+    stepTimes(world, 1);
+    assert.equal(world.players[0].stats.breaker.aborted, 1);
+    stepTimes(world, 3 * world.tps);
+    assert.equal(breakers(world).length, 0);
+  });
+
+  it('springt über die Schlucht auf zwei Verbände, nicht auf einen einzelnen; die Drohnen greifen sofort an', () => {
+    const world = game();
     for (let y = 0; y < world.map.height; y++) world.grid.setTerrain(world.grid.index(11, y), TERRAIN_INDEX.gorge);
     const b = breakerAt(world, 8.9, 4.5, 24);
-    b.mover!.speed = 0;
-    const foe = world.addUnit(1, UNITS.sniper, { x: 13.5, y: 4.5 }, 'mid');
-    foe.mover!.speed = 0;
-    foe.weapon = undefined;
+    const foe = dummy(world, 'sniper', 12.5, 4.5);
+    stepTimes(world, 8);
+    assert.ok(b.alive, 'ein Verband allein lohnt nicht');
     const hp = foe.hp;
-    world.step();
+    dummy(world, 'sniper', 12.5, 5.5);
+    stepTimes(world, 4);
     assert.equal(b.alive, false, 'abgesprungen');
-    assert.equal(world.flights.length, 1);
-    const to = world.flights[0]!.to;
-    assert.ok(to.x >= 12 && to.x < 14, `landet vor der Basiszone (${to.x})`);
-    for (let k = 0; k < 2 * world.tps; k++) world.step();
+    stepTimes(world, 1.3 * world.tps);
     assert.ok(foe.hp < hp || !foe.alive, 'Einschlag trifft');
-    const out = world.entities.filter((e) => e.alive && e.owner === 0 && e.defId === 'drone');
-    assert.equal(world.players[0].stats.breaker.spawned, 24, 'volle Leben: alle 24 Modelle (das HQ daneben schießt sofort)');
-    assert.ok(out.every((e) => e.mover!.committed), 'greifen sofort an');
-    assert.equal(world.players[0].stats.breaker.leaps, 1);
+    assert.equal(world.players[0].stats.breaker.spawned, 24, 'volles Leben: alle 24 Modelle');
+    assert.ok(world.entities.filter((e) => e.alive && e.owner === 0 && e.defId === 'drone').every((e) => e.mover!.committed));
+  });
+
+  it('trifft Gebäude und HQ voll, auch in der Basis', () => {
+    const world = game();
+    const house = world.addBuilding(1, BUILDINGS.barracks, { x: 15, y: 6, w: 2, h: 2 });
+    house.shieldUntil = undefined;
+    const b = breakerAt(world, 12.5, 7.5, 24);
+    stepTimes(world, 1.5 * world.tps);
+    assert.equal(b.alive, false);
+    const hq = world.hq(1)!;
+    const lost = Math.max(house.maxHp - house.hp, hq.maxHp - hq.hp);
+    assert.ok(lost >= 24 * 18 - 1, `24 × 18 Schaden am Bauwerk (${lost})`);
   });
 
   it('Leben-Anteil beim Sprung zählt, mindestens 40 %', () => {
-    const world = new World({ map: openMap, seed: 1, rules: smallBases, ...myr });
+    const world = game();
     const b = breakerAt(world, 8.9, 4.5, 20);
-    b.mover!.speed = 0;
     b.hp = b.maxHp * 0.1;
-    for (let k = 0; k < 2 * world.tps; k++) world.step();
+    dummy(world, 'gunner', 11.5, 4.5); // ein Schwerer lohnt allein
+    stepTimes(world, 1.5 * world.tps);
     assert.equal(world.players[0].stats.breaker.spawned, 8, 'ceil(20 × 0,4)');
   });
 
-  it('stirbt sie vor dem Sprung: kleine Explosion, ein Teil der Drohnen kommt frei', () => {
-    const world = new World({ map: openMap, seed: 1, rules: smallBases, ...myr });
+  it('fällt sie vorher, kommen 40 % der Drohnen frei – ohne Explosion', () => {
+    const world = game();
     const b = breakerAt(world, 4.5, 4.5, 24);
-    b.mover!.speed = 0;
-    const foe = world.addUnit(1, UNITS.sniper, { x: 5.2, y: 4.5 }, 'mid');
-    foe.mover!.speed = 0;
-    foe.weapon = undefined;
+    const foe = dummy(world, 'sniper', 5.2, 4.5);
     const hp = foe.hp;
     applyHits(world, [{ target: b, wounds: 1, damage: 10000, attacker: 1 }]);
     assert.equal(b.alive, false);
-    assert.ok(foe.hp < hp, 'Explosion trifft');
-    const out = world.entities.filter((e) => e.alive && e.owner === 0 && e.defId === 'drone');
-    const models = out.reduce((n, e) => n + Math.ceil(e.hp / e.modelWounds - 1e-9), 0);
-    assert.equal(models, Math.ceil(24 * 0.4), 'frische Drohnen: 40 %');
-    assert.equal(world.players[0].stats.breaker.deaths, 1);
-  });
-
-  it('eigene Uhr: nach 90 s springt sie, wo sie steht', () => {
-    const world = new World({ map: openMap, seed: 1, rules: smallBases, ...myr });
-    const b = breakerAt(world, 3.5, 7.5, 16);
-    b.mover!.speed = 0;
-    b.breaker!.until = world.tick + 2;
-    for (let k = 0; k < 3; k++) world.step();
-    assert.equal(b.alive, false);
-    assert.equal(world.players[0].stats.breaker.timeout, 1);
-  });
-
-  it('Brechstange führt ihre Lane an (4.11.): Drohnen der Route gehen in ihrem Tempo, wer vorn ist, wartet', () => {
-    const run = (leads: boolean): { ahead: number; breaker: number } => {
-      const rules = { ...smallBases, breaker: { ...RULES.breaker, leadsLane: leads } };
-      const world = new World({ map: openMap, seed: 1, rules, ...myr });
-      const b = breakerAt(world, 1.5, 1.5, 24);
-      b.mover!.route = 'mid';
-      world.players[0].stance.mid = 'push';
-      const ahead = world.addUnit(0, UNITS.drone, { x: 3.5, y: 1.5 }, 'mid');
-      ahead.weapon = undefined;
-      for (let k = 0; k < 2 * world.tps; k++) world.step();
-      return { ahead: ahead.pos.x - 3.5, breaker: b.pos.x - 1.5 };
-    };
-    const free = run(false);
-    const led = run(true);
-    assert.ok(led.ahead < free.ahead * 0.6, `vorne ${led.ahead.toFixed(2)} gegen frei ${free.ahead.toFixed(2)}`);
-    assert.ok(led.breaker > 0.5, 'Brechstange marschiert');
+    assert.equal(foe.hp, hp, 'kein Schaden');
+    const models = world.entities.filter((e) => e.alive && e.defId === 'drone').reduce((n, e) => n + Math.ceil(e.hp / e.modelWounds - 1e-9), 0);
+    assert.equal(models, Math.ceil(24 * 0.4));
+    assert.ok(world.ksLane[0].mid.breaker > world.tick, 'auch der Tod startet die Pause der Lane');
   });
 });

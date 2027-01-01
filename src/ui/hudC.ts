@@ -445,7 +445,8 @@ export class HudC {
     set(this.el.units, `${Math.ceil(world.unitCount(me))}/${world.rules.unitCap} Einheiten`);
     set(this.el.clock, clock(world.seconds));
     const g = p.gate;
-    set(this.el.gate, g.credits > 0 ? `${g.credits} offen · K` : `nächstes ${clock(g.next / world.tps)}`);
+    set(this.el.gate, g.credits > 0 ? `${g.credits === 1 ? '1 Stein' : `${g.credits} Steine`} · K` : `nächstes ${clock(g.next / world.tps)}`);
+    this.el.gate.parentElement!.classList.toggle('open', g.credits > 0); // nur dann steht die Zelle im Bild
     this.root.querySelector('.c-ks')!.classList.toggle('open', g.credits > 0);
     // Lanes: Gebietsanteil im Band der Lane (eigene Farbe von der eigenen Seite her), Haltung, Umstellung
     const share = laneShares(world, me);

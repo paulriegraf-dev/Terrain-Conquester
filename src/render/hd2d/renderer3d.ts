@@ -17,7 +17,7 @@ import type { ProtocolId, UnitId } from '../../data/units';
 import type { Entity } from '../../sim/entity';
 import { aliveModels, fireGroupWeights } from '../../sim/systems/combat';
 import { apparentBuilding } from '../../sim/systems/visibility';
-import type { Route, Vec2 } from '../../sim/types';
+import type { PlayerId, Route, Vec2 } from '../../sim/types';
 import type { World } from '../../sim/world';
 import type { ViewState } from '../../ui/view';
 import { Renderer } from '../renderer';
@@ -35,6 +35,11 @@ import { PROTOCOL_COLOR } from '../palette';
 import { FACTION_SPARK, PFX, SHOT_PFX, type PfxName, type PfxUse } from './pfx';
 import { projectileTexture } from './textures';
 import { LaneWeather } from './weather';
+import { StateLayer } from './ksFx';
+import type { KsEffects, KsStage, SquadView } from './ksFx';
+import { technoclanEffects } from './ksFxTc';
+import { myriadenEffects } from './ksFxMyr';
+import { terraformerEffects } from './ksFxTf';
 import { deathSound, hitSound, shotSound } from '../../ui/sfx';
 import type { SoundKind } from '../../ui/sfx';
 
@@ -46,6 +51,8 @@ const zoomToCam = (zoom: number): number => Math.max(0, Math.min(1, 0.42 + Math.
 /** Geländehöhe je Bodenart (Index wie TERRAIN_LIST: Wiese, Wald, Matsch, Schnee, Gebirge, Schlucht, Geröll, Erdwall, Ödland). */
 /** Darstellungsgröße der Figuren (06.11.: 0,88 statt 1 gegen Pixelbrei im Nah-Gefecht). */
 const FIGURE_SCALE = 0.88;
+/** Hälften einer geteilten Battlesphäre (Schlussstein). */
+const HALF_SCALE = 0.7;
 const HEIGHT = [0, 0, -0.05, 0.02, 1.1, -0.75, 0.04, 0.65, 0];
 /**
  * Erdwall-Optik (15.11.): eigene Wandkörper je Wall-Kachel statt hochgezogenem, verzerrtem Boden. Seiten nur dort
@@ -102,6 +109,8 @@ interface Squad {
   badgeKey: string;
   /** Elite-Effekt je Figur (dominantes Protokoll, eliteFx.ts). */
   fx: THREE.Sprite[];
+  /** Bildort für die Schlussstein-Effekte (ksFx.ts); fehlt in der Kartenansicht. */
+  view?: SquadView;
 }
 
 interface Shot {
@@ -180,6 +189,9 @@ export class Hd2dRenderer {
   private readonly fx: Fx[] = [];
   private readonly pfxFrames = new Map<PfxName, THREE.Texture[]>();
   private readonly weather: LaneWeather;
+  /** Schlussstein-Effekte (ksFx.ts): je Fraktion Zustände und Ereignisse. */
+  private readonly ksEffects: KsEffects[];
+  private readonly ksStates: StateLayer;
   private tps = 20;
   private readonly flights = new Map<World['flights'][number], THREE.Sprite>();
   private lastSeq = 0;
@@ -207,6 +219,20 @@ export class Hd2dRenderer {
       return d;
     };
     this.weather = new LaneWeather(this.scene, this.camera, canvas);
+    const stage: KsStage = {
+      scene: this.scene,
+      camera: this.camera,
+      tps: () => this.tps,
+      squad: (id) => this.squads.get(id)?.view,
+      height: (world, x, y) => this.heightAt(world, x, y),
+      figures: (world, owner, unit, elite) => this.stillFigures(world, owner, unit, elite),
+      pfx: (use, world, x, y, now, h = 0, flip = false) => void this.playPfx(use, new THREE.Vector3(x, this.heightAt(world, x, y) + h, y), flip, now),
+      sound: (kind, world, x, y, heavy = false) => this.emitSound(kind as SoundKind, new THREE.Vector3(x, this.heightAt(world, x, y), y), heavy),
+      glide: (id, dx, dy) => void this.sepOff.set(id, { x: dx, y: dy }),
+      visible: (world, x, y) => this.humanRef === null || !this.fogOn || world.players[this.humanRef].vision.isVisible(Math.floor(x), Math.floor(y)),
+    };
+    this.ksEffects = [technoclanEffects(stage), myriadenEffects(stage), terraformerEffects(stage)];
+    this.ksStates = new StateLayer(this.scene, this.ksEffects.flatMap((k) => k.looks));
     this.loadPfx();
     this.tiltTop = strip(true);
     this.tiltBottom = strip(false);
@@ -486,6 +512,8 @@ export class Hd2dRenderer {
   private readonly attacked = new Map<number, number>();
   private readonly edgeMarks = new Map<number, HTMLElement>();
   private humanRef: number | null = null;
+  /** Nebel an? (aus der letzten Ansicht, für Schlussstein-Effekte) */
+  private fogOn = true;
   private pan: Record<string, [number, number]> = {};
 
   /** game.ts: darf die linke Maustaste gerade verschieben? (nicht beim Gelände-Malen) */
@@ -585,13 +613,17 @@ export class Hd2dRenderer {
       this.overlay.draw(world, alpha, view);
       this.overlayTex.needsUpdate = true;
     }
-    const visibleTo = (e: Entity): boolean => !view.fog || view.human === null || world.isVisibleTo(view.human, e);
+    const visibleTo = (e: Entity): boolean => !view.fog || view.human === null || world.isVisibleTo(view.human, e) || !!e.mine; // Minen sieht jeder (Schlussstein Sprengetopp)
     this.updateFogMap(world, view);
+    this.fogOn = view.fog;
     this.processEvents(world, now);
     this.drawStructures(world, view, visibleTo);
     this.updateFootprints(world, visibleTo);
     this.humanRef = view.human;
+    this.ksStates.begin(now, world.tps);
     this.drawUnits(world, alpha, now, visibleTo, view);
+    this.ksStates.end();
+    for (const k of this.ksEffects) k.update?.(world, now, this.zoomLevel() !== 'map');
     this.updateEdgeWarnings(world, now);
     this.drawFlights(world, alpha);
     this.updateShots(now, view);
@@ -1611,7 +1643,7 @@ export class Hd2dRenderer {
         if (walking && walkDir === enemyDir) {
           sq.dir = walkDir;
           sq.back = 0;
-        } else if (walking && sq.away > 2 * world.tps) {
+        } else if (walking && (sq.away > 2 * world.tps || (sq.away > 0 && e.ks?.retreat))) { // Heimkehr: sofort umdrehen
           sq.dir = walkDir;
           sq.back = 0;
         } else if (inRange && Math.abs(tdx) > 0.05) {
@@ -1635,8 +1667,13 @@ export class Hd2dRenderer {
       const right = this.startsRight(world, e.owner);
       const team = mirror && right ? MIRROR_COLORS[world.players[e.owner].faction.id] : null;
       // Figuren etwas kleiner (Nutzer 06.11., Nah-Gefecht): weniger Überdeckung im Gedränge.
-      const size = (spr.cell / 32) * spr.scale * FIGURE_SCALE;
+      const size = (spr.cell / 32) * spr.scale * FIGURE_SCALE * (e.ks?.half ? HALF_SCALE : 1);
       const spread = e.models > 1 ? Math.max(0.45, e.radius * 1.6) * figureGlobal() : 0;
+      const drawn = OFFSETS.slice(0, n);
+      const cx = x - ((right ? -1 : 1) * spread * drawn.reduce((a, o) => a + Math.abs(o[0]), 0)) / Math.max(1, n);
+      const front = y + Math.max(0, ...drawn.map((o) => o[1])) * spread * 0.8;
+      sq.view = asIcons ? undefined : { x, y, cx, front, ground: this.heightAt(world, x, y), size, n, spread, fly: spr.fly, dir: sq.dir !== 0 ? sq.dir : right ? -1 : 1 };
+      const state = sq.view ? this.ksStates.place(world, e, sq.view, now) : null;
       sq.walk += moving ? 0.016 * 60 * (UNITS[e.defId as UnitId]?.speed ?? 1) * 0.15 : 0;
       for (let i = 0; i < sq.sprites.length; i++) {
         const s = sq.sprites[i]!;
@@ -1652,7 +1689,7 @@ export class Hd2dRenderer {
         const fwd = right ? -1 : 1;
         const mx = x - Math.abs(o[0]) * spread * fwd;
         const my = y + o[1] * spread * 0.8;
-        const h = this.heightAt(world, mx, my) + spr.fly;
+        const h = this.heightAt(world, mx, my) + spr.fly - (state?.sink ?? 0) * size;
         s.position.set(mx, h, my);
         sh.position.set(mx, this.heightAt(world, mx, my) + 0.02, my);
         if (team) (sh.material as THREE.MeshBasicMaterial).color.set(team);
@@ -1682,7 +1719,8 @@ export class Hd2dRenderer {
           (s.material as THREE.SpriteMaterial).map = tex;
           (s.material as THREE.SpriteMaterial).needsUpdate = true;
         }
-        s.scale.set(size, size, 1);
+        s.scale.set(size * (1 + 0.25 * (state?.flat ?? 0)), size * (1 - 0.65 * (state?.flat ?? 0)), 1);
+        if (state) (s.material as THREE.SpriteMaterial).color.copy(state.tint);
         const proto = e.elite ? e.tech?.eliteFx?.dominant : undefined;
         if (proto && level !== 'map') this.placeEliteFx(sq, i, s, proto, size, dir, now / world.tps + e.id * 0.37 + i * 0.9);
       }
@@ -1735,7 +1773,11 @@ export class Hd2dRenderer {
    */
   private pose(e: Entity, sq: Squad, spr: UnitSprite, i: number, n: number, now: number, tps: number): { attacking: boolean; t: number } {
     const w = e.weapon;
-    if (!w || spr.attack.hits.length === 0) return { attacking: false, t: 0 };
+    if (!w) {
+      const t = this.ksEffects.reduce<number | null>((a, k) => a ?? k.pose?.(e, now) ?? null, null);
+      return t !== null && t < spr.attack.dur ? { attacking: true, t } : { attacking: false, t: 0 };
+    }
+    if (spr.attack.hits.length === 0) return { attacking: false, t: 0 };
     const groups = fireGroupWeights(e.models, n, w.def.fireGroups ?? 1);
     const size = groups.length >= n ? 1 : Math.max(1, Math.round(n / groups.length));
     const cd = w.cooldownTicks / tps;
@@ -1751,6 +1793,23 @@ export class Hd2dRenderer {
     const tl = returnTimeline(spr.attack);
     const t = attackTime(tl.anim, interval, myTurn || q === 0 ? untilNext : untilNext, since, next);
     return t === null ? { attacking: false, t: 0 } : { attacking: true, t: tl.toFrame(t) };
+  }
+
+  /** Standbilder eines Verbands wie in drawUnits (Größe, Versatz, Blick zum Gegner) – für Hologramme (Schlussstein Wiederaufbau). */
+  private stillFigures(world: World, owner: PlayerId, unit: UnitId, elite: boolean): { tex: THREE.Texture; size: number; fly: number; dx: number; dy: number }[] | null {
+    const spr = spriteFor(unit, elite);
+    const sheet = spr && UNIT_SHEETS[spr.sheet];
+    if (!spr || !sheet) return null;
+    const right = this.startsRight(world, owner);
+    const away = right && world.players[0].faction.id === world.players[1].faction.id;
+    const base = this.frame(sheet, 0, 0, spr.cell, liftFor(spr), away);
+    if (!base) return null;
+    const def = UNITS[unit];
+    const tex = (right ? -1 : 1) * (spr.flip ? -1 : 1) < 0 ? this.mirrored(base) : base;
+    const size = (spr.cell / 32) * spr.scale * FIGURE_SCALE;
+    const spread = def.models > 1 ? Math.max(0.45, def.radius * 1.6) * figureGlobal() : 0;
+    return OFFSETS.slice(0, Math.min(def.models, world.players[owner].faction.id === 'terraformer' ? 3 : 2))
+      .map((o) => ({ tex, size, fly: spr.fly, dx: Math.abs(o[0]) * spread * (right ? 1 : -1), dy: o[1] * spread * 0.8 }));
   }
 
   private makeSquad(): Squad {
@@ -1937,7 +1996,7 @@ export class Hd2dRenderer {
       if (!e.alive || e.kind !== 'unit' || !visibleTo(e)) continue;
       const spr = spriteFor(e.defId, !!e.elite);
       if (!spr) continue;
-      const size = (spr.cell / 32) * spr.scale * FIGURE_SCALE;
+      const size = (spr.cell / 32) * spr.scale * FIGURE_SCALE * (e.ks?.half ? HALF_SCALE : 1);
       const spread = e.models > 1 ? Math.max(0.45, e.radius * 1.6) * figureGlobal() : 0;
       const r = e.defId === 'drone' ? 0.3 : Math.max(0.3, size * 0.28 + spread * 0.35);
       us.push({ e, x: e.prev.x + (e.pos.x - e.prev.x) * alpha, y: e.prev.y + (e.pos.y - e.prev.y) * alpha, r, tx: 0, ty: 0 });
@@ -2175,6 +2234,7 @@ export class Hd2dRenderer {
     for (const ev of world.events) {
       if (ev.seq <= this.lastSeq) continue;
       this.lastSeq = ev.seq;
+      for (const k of this.ksEffects) k.event?.(ev, world, now);
       if (ev.type === 'shot' && ev.target !== undefined && this.humanRef !== null && ev.owner !== this.humanRef) {
         const t = world.get(ev.target);
         if (t && t.kind === 'building' && t.owner === this.humanRef) {
@@ -2260,6 +2320,7 @@ export class Hd2dRenderer {
     obj.visible = false;
     this.scene.add(obj);
     this.shots.push({ obj, from, to, spawn, land, arc: look.arc ? (0.5 + from.distanceTo(to) * 0.06) * look.arc : 0, beam: !!look.beam, heavy: !!look.heavy || ev.heavy, color, impact, flip, muzzle: fxDef?.muzzle ?? null, snd: unit ?? '', fac: faction });
+    for (const k of this.ksEffects) k.shot?.(world, ev, this.shots[this.shots.length - 1]!);
   }
 
   private spawnHeal(from: Vec2, to: Vec2, now: number, tps: number): void {
@@ -2409,21 +2470,24 @@ export class Hd2dRenderer {
     const now = world.tick + alpha;
     const live = new Set<object>();
     for (const f of world.flights) {
+      if (f.parcel || now < f.start) continue; // Paket zeichnet ksFxMyr, der zweite Wurf folgt später
       live.add(f);
       let s = this.flights.get(f);
+      const spr = UNIT_SPRITES[f.unit];
       if (!s) {
-        const spr = UNIT_SPRITES[f.unit];
         const sheet = spr ? UNIT_SHEETS[spr.sheet] : undefined;
         const tex = f.charge ? projectileTexture('bomb', '#ff6ad5') : sheet && spr ? this.frame(sheet, 0, 0, spr.cell) : null;
         s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex ?? undefined, alphaTest: 0.4 }));
-        const size = f.charge ? 0.35 : spr ? (spr.cell / 32) * spr.scale * 0.7 : 0.6;
+        const size = f.charge ? 0.35 : spr ? (spr.cell / 32) * spr.scale * (f.leap ? FIGURE_SCALE : 0.7) : 0.6;
         s.scale.set(size, size, 1);
+        if (f.leap) s.center.set(0.5, 0.1);
         this.scene.add(s);
         this.flights.set(f, s);
       }
       const k = Math.max(0, Math.min(1, (now - f.start) / Math.max(1, f.land - f.start)));
       const d = Math.hypot(f.to.x - f.from.x, f.to.y - f.from.y);
       s.position.set(f.from.x + (f.to.x - f.from.x) * k, 0.4 + 4 * (1 + d * 0.08) * k * (1 - k), f.from.y + (f.to.y - f.from.y) * k);
+      if (f.leap && spr) s.material.map = this.frame(UNIT_SHEETS[spr.sheet]!, Math.min(spr.frames.attack - 1, Math.floor(k * spr.frames.attack)) * spr.cell, 2 * spr.cell, spr.cell) ?? s.material.map;
     }
     for (const [f, s] of this.flights) {
       if (live.has(f)) continue;
@@ -2620,6 +2684,8 @@ export class Hd2dRenderer {
   }
 
   private clearDynamic(): void {
+    this.ksStates.clear();
+    for (const k of this.ksEffects) k.clear?.();
     for (const b of this.bands.values()) {
       this.dropMesh(b.cur);
       this.dropMesh(b.pend);

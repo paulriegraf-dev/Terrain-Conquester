@@ -5,7 +5,7 @@ import type { Entity } from '../entity';
 import type { PlayerId, Route } from '../types';
 import { PLAYERS, ROUTES } from '../types';
 import type { World } from '../world';
-import { currentModelWounds } from './combat';
+import { applyHits } from './combat';
 
 /**
  * Terra-Former: Lane-Bonus (01.01.2027, Ausbau-Umbau Teil A; vorher Lane-Synergien). Liegen in einer Lane (oberes, mittleres,
@@ -20,8 +20,6 @@ import { currentModelWounds } from './combat';
  * | Wiese | eigene Einheiten schneller | meadowSpeed (außerhalb des Tempo-Deckels) |
  * | Wald | eigene Einheiten schwerer zu treffen | forestEvasion |
  * | Geröll | eigene Einheiten mehr Durchschlag | rubbleAp |
- *
- * Dazu noch bis zum Umbau der Schlusssteine: In einer Wald-Lane springt der Hainhüter (terraform.ts, rootsJump).
  */
 export interface SynergyState {
   /** Boden, dessen Bonus in der Lane wirkt (oben, Mitte, unten; auch im Nachlauf) – null = keiner. */
@@ -240,15 +238,6 @@ export function synergyEvasion(world: World, t: Entity): number {
 export function synergyTick(world: World): void {
   if (world.tick % world.tps !== 0) return;
   for (const e of world.entities) {
-    if (e.alive && e.kind === 'unit' && e.dot && world.tick < e.dot.until) hurt(world, e, e.dot.dps, e.dot.owner);
-  }
-}
-
-/** Schaden ohne Schütze (Schaden über Zeit): am angeschlagenen Modell, Überschuss verfällt. */
-function hurt(world: World, e: Entity, amount: number, by: PlayerId): void {
-  e.hp -= Math.min(amount, currentModelWounds(e));
-  if (e.hp <= 1e-6) {
-    e.hp = 0;
-    world.destroy(e, by);
+    if (e.alive && e.kind === 'unit' && e.dot && world.tick < e.dot.until) applyHits(world, [{ target: e, wounds: 1, damage: e.dot.dps, attacker: e.dot.owner, src: 'specialRubble' }]);
   }
 }

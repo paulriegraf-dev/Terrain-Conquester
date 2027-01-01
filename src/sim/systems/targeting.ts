@@ -12,9 +12,11 @@ import { UNITS, UNIT_IDS } from '../../data/units';
 import type { WeaponDef } from '../../data/units';
 import { SpatialGrid } from '../spatial';
 import { launchTarget } from './myr';
-import { camouflageRange, leashOk } from './terraform';
-import { hasKeystone, onOwn } from './keystone';
+import { leashOk } from './terraform';
+import { shootsThroughWalls } from './ksTechnoclan';
+import { quakeWeapon } from './ksTerraformer';
 import { mayBreakWall } from './abilities';
+import { throwsNothing } from './ksMyriaden';
 import type { World } from '../world';
 
 /** Größter Einheitenradius (für die grobe Rastersuche). */
@@ -33,6 +35,8 @@ const LEASH = 1;
  * befestigte Fabriken vor dem HQ eine Runde endlos hinziehen.
  */
 const PRIORITY: Record<EntityKind, number> = { unit: 0, hq: 1, building: 2, wall: 3 };
+/** Minen (Schlussstein Sprengetopp) räumt eine Flächenwaffe erst, wenn sonst nichts in Reichweite ist. */
+const MINE_RANK = 2.9;
 
 /**
  * Belagerung (automatisch, kein eigener Befehl): Waffen mit doppeltem Bauwerk-Schaden (Artillerie)
@@ -61,7 +65,7 @@ export function aimPoint(a: Entity, t: Entity): Vec2 {
   return t.rect ? closestPointInRect(a.pos, t.rect) : { x: t.pos.x, y: t.pos.y };
 }
 
-function canAttack(world: World, e: Entity, t: Entity): boolean {
+export function canAttack(world: World, e: Entity, t: Entity): boolean {
   // Erdwall (24.10.): nur schwere Einheiten, Artillerie und Sprengetopps brechen ihn – „weiche Sperre“.
   if (t.kind === 'wall' && !mayBreakWall(world, e, t)) return false;
   // In der Sturm-Phase halten Gebäude niemanden mehr auf – nur Einheiten und das HQ zählen.
@@ -71,7 +75,7 @@ function canAttack(world: World, e: Entity, t: Entity): boolean {
   // Manche Waffen greifen keine Gebäude an (z. B. das HQ).
   if (t.kind !== 'unit' && (e.weapon!.def.structureDamage ?? 1) <= 0) return false;
   if (!t.alive || t.owner === e.owner) return false;
-  if (treeShot(world, e, t)) return true; // Wipfelschuss: über Erdwälle hinweg
+  if (t.mine && !quakeWeapon(world, e, e.weapon!.def).splash) return false; // Mine: nur Flächenwaffen räumen sie (auch die Erschütterung)
   return world.isVisibleTo(e.owner, t) && !fireBlocked(world, e, t); // Nebel: nur Sichtbares ist angreifbar
 }
 
@@ -87,7 +91,7 @@ export function indirectFire(e: Entity): boolean {
  * Wall, wenn der Schütze direkt daran steht (bis SLIT Kacheln); Gebäude und HQ über alle eigenen Wälle.
  */
 export function fireBlocked(world: World, e: Entity, t: Entity): boolean {
-  if (world.wallCellCount === 0 || t.kind === 'wall' || indirectFire(e)) return false;
+  if (world.wallCellCount === 0 || t.kind === 'wall' || indirectFire(e) || shootsThroughWalls(world, e)) return false;
   const g = world.grid;
   const aim = aimPoint(e, t);
   let x0 = Math.floor(e.pos.x);
@@ -111,20 +115,6 @@ export function fireBlocked(world: World, e: Entity, t: Entity): boolean {
     return true;
   }
   return false;
-}
-
-/** Wipfelschuss (Schlussstein Borkenschützen): aus eigenem Wald über Erdwälle hinweg – Ziel in eigener Sichtweite. */
-function treeShot(world: World, e: Entity, t: Entity): boolean {
-  if (e.defId !== 'wardForest' || t.kind !== 'unit' || !hasKeystone(world, e.owner, 'wardForest') || !onOwn(world, e, TERRAIN_INDEX.forest)) return false;
-  if (camouflageRange(world, t) !== null) return false;
-  return sq(t.pos.x - e.pos.x) + sq(t.pos.y - e.pos.y) <= e.vision * e.vision;
-}
-
-/** Grasnarbe: Halmläufer mit Schlussstein steht seit mindestens 1 s still auf Wiese. */
-function grassCover(world: World, t: Entity): boolean {
-  if (!hasKeystone(world, t.owner, 'wardMeadow')) return false;
-  if (world.grid.terrain[world.grid.index(Math.floor(t.pos.x), Math.floor(t.pos.y))] !== TERRAIN_INDEX.meadow) return false;
-  return world.tick - (t.movedTick ?? 0) >= world.tps;
 }
 
 const ARMOR_INDEX: Record<string, number> = { infantry: 0, light: 1, heavy: 2, structure: 3 };
@@ -226,9 +216,9 @@ export function updateTargeting(world: World): void {
   for (const e of world.entities) {
     if (!e.alive || !e.weapon) continue;
     const w = e.weapon;
-    // Heimkehr (Schlussstein Steppenjäger): auf dem Rückzug kein Ziel.
-    if (e.ks?.retreat) {
-      w.targetId = 0;
+    // Heimkehr (Schlussstein Wiese): auf dem Rückzug und beim Heilen kein Ziel. Mine: keins; Anlauf des Sprengetopps: seine Gruppe.
+    if (e.ks?.retreat || e.mine || e.ks?.sprint !== undefined) {
+      w.targetId = e.mine || e.ks?.retreat ? 0 : e.ks!.sprint!;
       continue;
     }
     const range = w.def.range;
@@ -242,7 +232,7 @@ export function updateTargeting(world: World): void {
     // Myr-Kanone (25.10.): Stein-Modus, wenn rundum überwiegend Schwere stehen (mit Hysterese).
     if (udef?.stoneMode) updateStoneMode(e, udef.stoneMode, idx.units);
     const stone = !!e.stoneMode;
-    const canThrow = !stone && !!ld && !!e.launcher && (e.launcher.load > 0 || !!ld.take);
+    const canThrow = !stone && !throwsNothing(world, e) && !!ld && !!e.launcher && (e.launcher.load > 0 || !!ld.take);
     const softThrow = canThrow && !!ld!.soft;
     const throwReach = softThrow && canChase ? world.rules.launcherAdvance : 0;
     const focusReach = canChase && world.rules.focusReach > 0 ? world.rules.focusReach : 0;
@@ -267,6 +257,7 @@ export function updateTargeting(world: World): void {
      */
     const bf = world.rules.baseFocus;
     const priority = (t: Entity, d: number): number => {
+      if (t.mine) return MINE_RANK;
       if (!siege) {
         if (t.kind === 'unit' && e.kind === 'unit') {
           // 07.11.: Frisch gebaute Einheiten erst nach Gebäuden und HQ; Terraformer hinter allen Bewaffneten.
@@ -282,7 +273,7 @@ export function updateTargeting(world: World): void {
     /** Darf e das Ziel in Abstand d verfolgen (Reichweite der Suche, Gebietsregel beim Halten)? */
     const allowed = (t: Entity, d: number, slack: number): boolean => {
       if (d > (t.kind === 'unit' ? searchRange : structureRange) + slack) return false;
-      if (t.kind === 'wall') return d <= range + slack; // Wälle nur, was in Reichweite liegt – niemand jagt ihnen nach
+      if (t.kind === 'wall' || t.mine) return d <= range + slack; // Wälle und Minen nur, was in Reichweite liegt – niemand jagt ihnen nach
       if (d <= range || !holding) return true;
       // Sichern: Gegner an der Station der Lane (bis contestRadius + 2) dürfen gestellt werden.
       if (secureSite && sq(t.pos.x - secureSite.pos.x) + sq(t.pos.y - secureSite.pos.y) <= sq(world.rules.sites.contestRadius + 2)) return true;
@@ -309,8 +300,6 @@ export function updateTargeting(world: World): void {
       const d = rangeTo(e, t);
       if (d > (t.kind === 'unit' ? searchRange : structureRange)) return;
       if (!canAttack(world, e, t)) return;
-      // Grasnarbe (Schlussstein Halmläufer): still auf Wiese – Artillerie und Batterien nur aus der Nähe.
-      if (t.defId === 'wardMeadow' && (isSiege(w.def) || range >= 6) && d > world.rules.keystone.grassDistance && grassCover(world, t)) return;
       if (!allowed(t, d, 0)) return;
       const charging = !!e.charge && e.charge.target === t.id && world.tick < e.charge.until;
       if (udef?.leash && !leashOk(world, e, t, charging)) return; // Schlammmonster: nur nahe eigenem Matsch (beim Losstürmen weiter)
@@ -332,10 +321,6 @@ export function updateTargeting(world: World): void {
       const taunt = t.kind === 'unit' ? UNITS[t.defId as keyof typeof UNITS]?.taunt : undefined;
       if (taunt && dist(e.pos, t.pos) <= taunt.radius) score = rank * 1000 + (score - rank * 1000) * 0.25;
       if (charging) score = rank * 1000; // Losstürmen: genau dieser Gegner zuerst
-      // Heimkehr: der Steppenjäger auf dem Rückzug ist markiert – Fernkampf (ab 5 Reichweite) nimmt ihn bevorzugt.
-      if (t.ks?.retreat && range >= 5) score = rank * 1000 + (score - rank * 1000) * 0.4;
-      // Myr-Brechstange (28.10. abends): Flächenschaden nimmt fusionierende Drohnen in Reichweite bevorzugt.
-      if (t.fuse !== undefined && w.def.splash && world.rules.breaker.splashFocus && d <= range) score = rank * 1000 + (score - rank * 1000) * 0.3;
       // Gleichstand: kleinere ID gewinnt – unabhängig von der Suchreihenfolge.
       if (score < bestScore || (score === bestScore && best && t.id < best.id)) {
         bestScore = score;

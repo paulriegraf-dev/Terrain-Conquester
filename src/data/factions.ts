@@ -1,4 +1,4 @@
-import { KEYSTONES, KEYSTONE_OF, keystoneId } from './keystones';
+import { KEYSTONE_OF, keystoneId } from './keystones';
 import { BUILDING_IDS } from './buildings';
 import type { BuildingId } from './buildings';
 import type { UnitId } from './units';
@@ -284,15 +284,7 @@ function trick(unit: UnitId, id: TrickId, name: string, description: string, cos
  */
 function keystoneUpgrade(unit: UnitId): UpgradeDef[] {
   const k = KEYSTONE_OF[unit]!;
-  // Terra-Former: der Schlussstein der Linie gilt für Wächter UND Gerufenen (z. B. Wiese = Grasnarbe + Heimkehr).
-  const partner = KEYSTONES.find((x) => x.line === unit && x.unit !== unit);
-  if (partner) {
-    return [{
-      id: keystoneId(unit), unit, name: `Schlussstein ${k.lineName ?? ''}: ${k.name} + ${partner.name}`.replace('  ', ' '),
-      description: `${k.rule} (${k.rein}) – ${partner.rule} (${partner.rein})`, cost: 200, seconds: 20, effect: {}, keystone: true,
-    }];
-  }
-  return [{ id: keystoneId(unit), unit, name: `Schlussstein: ${k.name}`, description: `${k.rule} (${k.rein})`, cost: 200, seconds: 20, effect: {}, keystone: true }];
+  return [{ id: keystoneId(unit), unit, name: `Schlussstein: ${k.name}`, description: k.rule, cost: 200, seconds: 20, effect: {}, keystone: true }];
 }
 
 /** Ausrüstung I–III je Fabrikart (Säule Kampfwerte, v2): 120 / 180 / 240 Energie, 15 / 22 / 30 s. */
@@ -469,7 +461,7 @@ export const FACTIONS: Readonly<Record<FactionId, FactionDef>> = {
       ...weapons('wardRubble', ['S', 'AP', 'D']), ...armor('wardRubble', ['T', 'W', 'W']),
       // v2 (16.11.): Spezialisierung je Linie – wirkt auf Wächter und Gerufenen.
       trick('wardMeadow', 'meadowWay', 'Weidegang', 'Halmläufer und Steppenjäger auf eigener Wiese +20 % Tempo', 140),
-      trick('wardForest', 'resinBark', 'Harzborke', 'Borkenschützen auf eigenem Wald 25 % weniger Schaden; Hainhüter nach dem Sprung 3 s 30 % weniger', 140),
+      trick('wardForest', 'resinBark', 'Harzborke', 'Borkenschützen und Hainhüter nehmen auf eigenem Wald 25 % weniger Schaden', 140),
       trick('wardMud', 'toughMud', 'Zäher Schlamm', 'Einschlag der Schlammschleuder zieht Gegner 1 Kachel heran; Schlammwerfer bremsen 1 s länger', 140),
       trick('wardSnow', 'coldCore', 'Kältekern', 'wer einen Frostwächter trifft, ist 1 s langsamer; Frostwelle Radius +1', 140),
       trick('wardRubble', 'graniteCore', 'Granitkern', 'Steinwächter im Stillstand alle 5 s +1 Rüstung (bis +2); Frontbrecher-Aufschlag wirft Splitter', 140),

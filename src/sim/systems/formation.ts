@@ -51,7 +51,7 @@ export function assignSlots(world: World, order: (e: Entity) => Stance): Map<num
       const rallies = new Map<string, { at: Vec2; rows: [Entity[], Entity[]] }>();
       const site = secureAnchor(world, r);
       for (const e of world.entities) {
-        if (!e.alive || e.kind !== 'unit' || e.owner !== p || !e.mover || e.mover.route !== r) continue;
+        if (!e.alive || e.kind !== 'unit' || e.owner !== p || !e.mover || e.mover.route !== r || e.mine) continue;
         let o = order(e);
         if (o === 'push') continue;
         if (o === 'secure' && !site) o = 'hold'; // keine Station auf dieser Lane: wie Halten

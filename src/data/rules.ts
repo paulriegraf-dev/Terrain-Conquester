@@ -222,38 +222,53 @@ export interface Rules {
   keystoneGate: { first: number; every: number; maxCredits: number; cost: number; center: boolean; centerHold: number; centerDecay: number; centerSize: number; revealDelay: number; centerFrom: number; centerLead: number };
   keystone: {
     enabled: boolean; only: 'all' | 'wards' | 'summons';
-    homeThreshold: number; homeHeal: number; homeRadius: number;
-    gripSeconds: number; gripCooldown: number;
-    bedEvery: number; bedNests: boolean;
-    frostBonus: number; frostEvery: number;
-    stairSeconds: number; wallFactor: number;
-    grassDistance: number; treeRange: number;
-    mudStun: number; mudEvery: number;
-    iceShield: number; iceHits: number;
-    rockSave: number; laneDelay: number;
-    /** Myriaden: Doppelwurf, Bluff, Nachzünder, Rudel, Hochdruck, Teilung (Brechstange: rules.breaker). */
-    dwMax: number; dwRegen: number; dwMinDist: number; bluffCooldown: number;
-    afterShare: number; afterRadius: number;
-    packSpeed: number; packClutch: number; packLinger: number;
-    pressureSeconds: number; pressureCooldown: number; pressureRate: number;
+    /** Myriaden: Teilung der Battlesphäre (ab Leben, Leben je Hälfte); die übrigen fünf unter `myr`. */
     splitAt: number; splitHp: number;
+    /**
+     * Technoclan (01.01.2027): Schienenschuss (Länge, halbe Breite), Schmelzbrand (Dauer, Anteil am vollen Leben je s, Mindestwert),
+     * Orbitalschlag je Lane (Takt, erster, Umkreis, Schaden, Vorwarnung), Batterie-Grundreichweite, Schild (Kosinus des Winkels nach
+     * jeder Seite: 0 = 90°; Drehung je Tick),
+     * Walze (Anteil am vollen Leben, Schutzzeit), Wiederaufbau (Umkreis, Dauer, Leben).
+     */
+    tc: {
+      railLength: number; railWidth: number; burnSeconds: number; burnShare: number; burnMin: number;
+      orbitEvery: number; orbitFirst: number; orbitRadius: number; orbitDamage: number; orbitWarn: number;
+      batteryRange: number; shieldCos: number; shieldTurn: number; rollShare: number; rollGuard: number;
+      rebuildRadius: number; rebuildSeconds: number; rebuildHp: number;
+    };
+    /**
+     * Myriaden (01.01.2027): Doppelwurf (Abstand, Verzögerung), Sprengetopp (Anlauf ab, Umkreis der Explosion) und Mine (Auslöser,
+     * Zünder, rückt nach ab, Eingraben), Todeswut je Lane (Feuer, Tempo, Nachhall), Luftpost je Lane (Takt, Verbände, Sicht, Flug).
+     * Brechstange: rules.breaker.
+     */
+    myr: {
+      throwOffset: number; throwDelay: number; sprintRange: number; blastRadius: number;
+      mineTrigger: number; mineFuse: number; mineFollow: number; digSeconds: number;
+      rageFire: number; rageSpeed: number; rageLinger: number;
+      parcelEvery: number; parcelSquads: number; parcelSight: number; parcelFlight: number;
+    };
+    /**
+     * Terra-Former (01.01.2027): Heimkehr (ab Leben, Heildauer, so weit hinter der Front, Abstand zum Gegner, Tempo), Wurzelgriff (fest,
+     * danach frei), Versinken (Leben je s), Vereisung (Dauer, Schadensfaktor), Erschütterung (Umkreis Wächter und Gerufener).
+     */
+    tf: {
+      homeAt: number; homeHeal: number; homeBehind: number; homeSafe: number; homeSpeed: number;
+      gripSeconds: number; gripFree: number; sinkDps: number; iceSeconds: number; iceFactor: number;
+      quakeWard: number; quakeSummon: number;
+    };
   };
   /**
-   * Myr-Brechstange (28.10. abends, Drohnen-Schlussstein statt „Letzter Flug“): minSquads Drohnen-Verbände mit zusammen
-   * minModels Modellen stehen stillSeconds in gatherRadius still → Fusion fuseSeconds → Brechstange (hpPerModel Leben je
-   * Modell, höchstens maxModels). Springt leapDistance vor dem gegnerischen Drittel leapRange Kacheln weit (oder nach
-   * loiterSeconds), Einschlag leapRadius mit leapDamagePerModel je Modell (Gebäude buildingShare), dann erscheinen
-   * max(leapMinShare, Leben-Anteil) der Modelle als Drohnen. Tod vor dem Sprung: deathRadius/deathDamagePerModel, deathShare.
+   * Myr-Brechstange (Drohnen-Schlussstein, neu 01.01.2027): minSquads Drohnen-Verbände mit zusammen minModels Modellen in
+   * gatherRadius verschmelzen auf dem Vormarsch in fuseSeconds (hpPerModel Leben je Modell, höchstens maxModels). Springt auf
+   * das lohnendste Ziel in leapRange (ab `worth` Punkten: Verband 1, Schwerer 2, Gebäude 2, HQ 3), Einschlag leapRadius mit
+   * leapDamagePerModel je Modell (Gebäude buildingShare), dann erscheinen max(leapMinShare, Leben-Anteil) der Modelle als
+   * Drohnen. Tod vor dem Sprung: deathShare der Modelle. Je Lane die nächste frühestens `every` s nach Sprung oder Tod.
    */
   breaker: {
-    minSquads: number; minModels: number; stillSeconds: number; fuseSeconds: number; gatherRadius: number; maxModels: number;
-    hpPerModel: number; toughness: number; save: number; speed: number; loiterSeconds: number;
-    leapDistance: number; leapRange: number; leapSeconds: number; leapRadius: number; leapDamagePerModel: number; buildingShare: number; leapMinShare: number;
-    deathRadius: number; deathDamagePerModel: number; deathShare: number; deathMinShare: number;
-    /** Einheiten mit Flächenschaden beschießen bevorzugt fusionierende Drohnen in Reichweite. */
-    splashFocus: boolean;
-    /** Die Brechstange führt ihre Lane an (4.11.): eigene Verbände ihrer Route gehen in ihrem Tempo, wer vorn ist, wartet auf sie. */
-    leadsLane: boolean;
+    minSquads: number; minModels: number; fuseSeconds: number; gatherRadius: number; maxModels: number; every: number;
+    hpPerModel: number;
+    leapRange: number; worth: number; leapSeconds: number; leapRadius: number; leapDamagePerModel: number; buildingShare: number; leapMinShare: number;
+    deathShare: number;
   };
   /** Terra-Former (26.10.): Lane-Farbe und aktive Synergie bleiben so viele Sekunden, nachdem ihre Bedingung weggefallen ist. */
   laneHysteresis: number;
@@ -513,28 +528,30 @@ export const RULES: Rules = {
   keystoneGate: { first: 600, every: 120, maxCredits: 2, cost: 0, center: true, centerHold: 60, centerDecay: 10, centerSize: 5, revealDelay: 30, centerFrom: 480, centerLead: 30 },
   keystone: {
     enabled: true, only: 'all',
-    homeThreshold: 0.5, homeHeal: 5, homeRadius: 12,
-    gripSeconds: 2, gripCooldown: 20,
-    bedEvery: 8, bedNests: false,
-    frostBonus: 1.25, frostEvery: 2,
-    stairSeconds: 20, wallFactor: 2,
-    grassDistance: 4, treeRange: 1,
-    mudStun: 1, mudEvery: 6,
-    iceShield: 0.7, iceHits: 1,
-    rockSave: 1, laneDelay: 30,
-    dwMax: 2, dwRegen: 60, dwMinDist: 4, bluffCooldown: 30,
-    afterShare: 0.5, afterRadius: 3,
-    packSpeed: 0.1, packClutch: 0.2, packLinger: 5,
-    pressureSeconds: 20, pressureCooldown: 45, pressureRate: 4,
     splitAt: 0.5, splitHp: 0.4,
+    tc: {
+      railLength: 9, railWidth: 0.3, burnSeconds: 5, burnShare: 0.03, burnMin: 4,
+      orbitEvery: 20, orbitFirst: 5, orbitRadius: 2, orbitDamage: 90, orbitWarn: 1,
+      batteryRange: 15, shieldCos: 0, shieldTurn: 0.2, rollShare: 0.5, rollGuard: 3,
+      rebuildRadius: 4, rebuildSeconds: 8, rebuildHp: 0.5,
+    },
+    myr: {
+      throwOffset: 1.5, throwDelay: 0.25, sprintRange: 3.5, blastRadius: 2,
+      mineTrigger: 1, mineFuse: 0.5, mineFollow: 8, digSeconds: 0.6,
+      rageFire: 1.5, rageSpeed: 1.3, rageLinger: 5,
+      parcelEvery: 30, parcelSquads: 3, parcelSight: 10, parcelFlight: 1.5,
+    },
+    tf: {
+      homeAt: 0.5, homeHeal: 12, homeBehind: 6, homeSafe: 4, homeSpeed: 1.6,
+      gripSeconds: 2, gripFree: 4, sinkDps: 15, iceSeconds: 5, iceFactor: 1.6,
+      quakeWard: 1.6, quakeSummon: 2,
+    },
   },
   breaker: {
-    minSquads: 3, minModels: 16, stillSeconds: 8, fuseSeconds: 6, gatherRadius: 2.5, maxModels: 24,
-    hpPerModel: 25, toughness: 5, save: 5, speed: 0.7, loiterSeconds: 90,
-    leapDistance: 4.5, leapRange: 5, leapSeconds: 1.2, leapRadius: 1.5, leapDamagePerModel: 18, buildingShare: 0.25, leapMinShare: 0.4,
-    deathRadius: 1, deathDamagePerModel: 8, deathShare: 0.4, deathMinShare: 0.25,
-    splashFocus: true,
-    leadsLane: true,
+    minSquads: 3, minModels: 16, fuseSeconds: 2, gatherRadius: 3, maxModels: 24, every: 30,
+    hpPerModel: 25,
+    leapRange: 5, worth: 2, leapSeconds: 1.2, leapRadius: 1.5, leapDamagePerModel: 18, buildingShare: 1, leapMinShare: 0.4,
+    deathShare: 0.4,
   },
   laneHysteresis: 30,
   // Seit 22.10. gedrosselt: Bauzeiten ×5 (vorher ×1) – weniger, aber gewichtigere Verbände, damit Spionage,

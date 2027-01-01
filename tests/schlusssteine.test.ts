@@ -3,7 +3,6 @@ import { describe, it } from 'node:test';
 import { BUILDINGS } from '../src/data/buildings';
 import { MAPS } from '../src/data/maps';
 import { MOVE_PROFILES } from '../src/data/movement';
-import { TERRAIN_INDEX } from '../src/data/terrain';
 import { UNITS } from '../src/data/units';
 import { checkResearch } from '../src/sim/systems/factory';
 import { chooseKeystone, keystoneChoices, keystoneKnown, mapCenter, trySplit, updateGates } from '../src/sim/systems/keystone';
@@ -29,48 +28,6 @@ describe('Schlusssteine Terra-Former (26.10.)', () => {
     assert.equal(checkResearch(world, 0, 'wardRubble-keystone').ok, true, 'auch ohne Fabrik der Linie wählbar');
   });
 
-  it('Heimkehr: unter 50 % zurück auf eigene Wiese, dort voll geheilt – einmal je Leben', () => {
-    const world = new World({ map: openMap, seed: 1, rules: smallBases, ...tf });
-    world.players[0].research.push('specialMeadow-keystone');
-    for (let x = 2; x <= 4; x++) for (let y = 6; y <= 8; y++) {
-      const i = world.grid.index(x, y);
-      world.grid.setTerrain(i, TERRAIN_INDEX.meadow);
-      world.formed[i] = 1;
-    }
-    const j = world.addUnit(0, UNITS.specialMeadow, { x: 8.5, y: 7.5 }, 'mid');
-    j.hp = j.maxHp * 0.4;
-    world.step();
-    assert.ok(j.ks?.retreat, 'zieht sich zurück');
-    assert.equal(world.players[0].stats.keystoneFires.specialMeadow, 1);
-    for (let k = 0; k < 20 * world.tps && j.ks?.retreat; k++) world.step();
-    assert.ok(!j.ks?.retreat, 'Rückzug beendet');
-    assert.ok(j.hp >= j.maxHp - 1e-6, 'voll geheilt');
-    j.hp = j.maxHp * 0.3;
-    world.step();
-    assert.ok(!j.ks?.retreat, 'nur einmal je Leben');
-  });
-
-  it('Eispanzer: der Frostwächter-Verband schluckt einmal je Leben einen Treffer', () => {
-    const world = new World({ map: openMap, seed: 1, rules: smallBases, ...tf });
-    world.players[0].research.push('wardSnow-keystone');
-    const f = world.addUnit(0, UNITS.wardSnow, { x: 8.5, y: 7.5 }, 'mid');
-    const hp = f.hp;
-    applyHits(world, [{ target: f, wounds: 1, damage: 20, attacker: 1 }]);
-    assert.equal(f.hp, hp, 'erster Treffer geschluckt');
-    applyHits(world, [{ target: f, wounds: 1, damage: 20, attacker: 1 }]);
-    assert.ok(f.hp < hp, 'zweiter trifft');
-  });
-
-  it('Im Kampf geformter Boden zählt für die Lane wie jeder andere – sofort', async () => {
-    const { laneCounts } = await import('../src/sim/systems/synergy');
-    const world = new World({ map: openMap, seed: 1, rules: smallBases, ...tf });
-    const i = world.grid.index(5, 0);
-    world.grid.setTerrain(i, TERRAIN_INDEX.mud);
-    world.formed[i] = 1;
-    world.combatGround.set(i, world.tick);
-    const mud = 2; // Index in SYNERGY_GROUNDS: forest, snow, mud
-    assert.equal(laneCounts(world, 0)[0]![mud], 1);
-  });
 });
 
 describe('Schlusssteine Myriaden (26.10.)', () => {
@@ -101,17 +58,6 @@ describe('Schlusssteine Myriaden (26.10.)', () => {
     assert.equal(world.entities.filter((e) => e.alive && e.defId === 'sphere').length, 2, 'keine zweite Teilung');
   });
 
-
-  it('Rudel: drei Hunde auf einer Lane – Myriaden dort schneller, endet 5 s nach dem Fall eines Hundes', () => {
-    const world = new World({ map: openMap, seed: 1, rules: smallBases, ...myr });
-    world.players[0].research.push('hound-keystone');
-    const hounds = [0, 1, 2].map((k) => world.addUnit(0, UNITS.hound, { x: 5.5 + k, y: 7.5 }, 'mid'));
-    for (let k = 0; k < world.tps; k++) world.step();
-    assert.ok(world.pack[0].mid > world.tick);
-    world.destroy(hounds[0]!, 1);
-    for (let k = 0; k < 7 * world.tps; k++) world.step();
-    assert.ok(world.pack[0].mid <= world.tick, 'beendet');
-  });
 });
 
 describe('Schlussstein-Fenster (28.10. abends)', () => {

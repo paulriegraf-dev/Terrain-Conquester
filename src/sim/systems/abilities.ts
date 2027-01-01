@@ -487,7 +487,6 @@ export function updateSwaps(world: World): void {
     world.formed[s.index] = s.target === GORGE ? 0 : s.owner + 1;
     if (s.target !== GORGE) world.boughtTiles.add(s.index);
     else world.boughtTiles.delete(s.index);
-    world.combatGround.delete(s.index); // umgeformt von diesem Spieler (Terra-Former: eigener Boden)
     world.players[s.owner].vision.learn(s.index); // den eigenen Umbau kennt man
     return false;
   });

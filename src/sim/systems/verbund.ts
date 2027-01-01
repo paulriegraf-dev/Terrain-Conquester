@@ -4,8 +4,6 @@ import { UNITS } from '../../data/units';
 import type { ProtocolId, UnitId, WeaponDef } from '../../data/units';
 import type { Entity } from '../entity';
 import type { World } from '../world';
-import { applyHits } from './combat';
-import type { Hit } from './combat';
 import { withProtocols } from './network';
 import { TRICK, hasTrick, stillSeconds } from './tricks';
 import { hasKeystone } from './keystone';
@@ -14,13 +12,13 @@ import { hasKeystone } from './keystone';
  * Technoclan-Technik (v2, 16.11.): Der Verbund (Lane-Kombinationen wie „Plasma + Plasma“) ist aus dem Spiel genommen.
  * Geblieben (Nutzer 16.11.: „das Technonetz mit den Bausteinen bleibt drin“): Netze und Bausteine (systems/network.ts),
  * Elite ab `eliteAt` Bausteinen – reinrassig oder Hybrid – und zusätzlich über das Fabrik-Verhalten „Eliteprogramm“.
- * Dazu die Kniffe/Schlusssteine, die als Werte auf die Waffe wirken (Ruhige Hand, Plasmabrand, Rammbock, Glutfeld).
+ * Dazu die Kniffe/Schlusssteine, die als Werte auf die Waffe wirken (Ruhige Hand, Plasmabrand, Rammbock, Ferngeschütz).
  *
  * Alles läuft einmal je Sekunde; die Wirkung im Kampf lesen combat.ts und hitmath.ts aus `e.tech`.
  */
 export function updateVerbund(world: World): void {
   if (world.tick % world.tps !== 0) return;
-  burnFields(world);
+  acidFields(world);
   const detectors: [{ x: number; y: number; r: number }[], { x: number; y: number; r: number }[]] = [[], []];
   const heals: { e: Entity; amount: number }[] = [];
   for (const e of world.entities) {
@@ -114,7 +112,6 @@ function merge(into: TechMods, m: TechMods | undefined): void {
   if (m.still) into.still = m.still;
   if (m.guard) into.guard = m.guard;
   if (m.slowHit) into.slowHit = m.slowHit;
-  if (m.burnField) into.burnField = m.burnField;
   if (m.crack) into.crack = !into.crack || m.crack.level > into.crack.level ? m.crack : into.crack;
 }
 
@@ -158,7 +155,8 @@ export function refreshTech(world: World, e: Entity): void {
     merge(mods, { range: TRICK.calmHand.range });
   }
   if (e.defId === 'plasma' && hasTrick(world, e.owner, 'plasmaBurn')) merge(mods, { slowHit: { seconds: TRICK.plasmaBurn.seconds, factor: TRICK.plasmaBurn.factor } });
-  if (e.defId === 'plasma' && hasKeystone(world, e.owner, 'plasma')) merge(mods, { burnField: { seconds: TRICK.glow.seconds, radius: TRICK.glow.radius, dps: TRICK.glow.dps } });
+  const far = e.defId === 'battery' && hasKeystone(world, e.owner, 'battery'); // Ferngeschütz: nur der Grundwert steigt
+  if (far) merge(mods, { range: world.rules.keystone.tc.batteryRange - UNITS.battery.weapon!.range });
   if (e.defId === 'colossus' && hasTrick(world, e.owner, 'ram')) merge(mods, { wallBreak: TRICK.ram.wallBreak });
   // Elite
   let fx: NonNullable<typeof t.eliteFx> | null = null;
@@ -196,7 +194,7 @@ export function refreshTech(world: World, e: Entity): void {
   e.vision = t.base.vision + (mods.vision ?? 0);
   if (e.mover) e.mover.speed = t.base.speed * (mods.speed ?? 1);
   // Waffe nur neu bauen, wenn sich etwas geändert hat
-  const sig = `${protocols.join(',')}|${key}|${e.elite ? 1 : 0}|${calm ? 1 : 0}`;
+  const sig = `${protocols.join(',')}|${key}|${e.elite ? 1 : 0}|${calm ? 1 : 0}|${far ? 1 : 0}`;
   if (sig !== t.sig && e.weapon) {
     t.sig = sig;
     let w = withProtocols(e.weapon.baseDef, protocols);
@@ -211,26 +209,19 @@ export function refreshTech(world: World, e: Entity): void {
   }
 }
 
-/** Brandfelder: Gegner im Feld nehmen einmal je Sekunde Schaden; abgelaufene verschwinden. */
-function burnFields(world: World): void {
+/** Säurefelder (Myr-Kanone): 1 Rüstung weniger, solange man in der Säure steht; abgelaufene verschwinden. */
+function acidFields(world: World): void {
   if (world.groundFields.length === 0) return;
   world.groundFields = world.groundFields.filter((f) => world.tick < f.until);
-  const hits: Hit[] = [];
   for (const f of world.groundFields) {
     const r2 = f.radius * f.radius;
     for (const o of world.entities) {
       if (!o.alive || o.kind !== 'unit' || o.owner === f.owner) continue;
       if (sq(o.pos.x - f.pos.x) + sq(o.pos.y - f.pos.y) > r2) continue;
-      if (f.acid) {
-        // Säuregeschoss (Myr-Kanone): 1 Rüstung weniger, solange man in der Säure steht.
-        const c = o.corrosion && world.tick < o.corrosion.until ? o.corrosion : { shots: 0, level: 0, until: 0 };
-        c.level = Math.max(c.level, 1);
-        c.until = Math.max(c.until, world.tick + Math.round(1.2 * world.tps));
-        o.corrosion = c;
-        continue;
-      }
-      hits.push({ target: o, wounds: 1, damage: f.dps, attacker: f.owner, src: f.src });
+      const c = o.corrosion && world.tick < o.corrosion.until ? o.corrosion : { shots: 0, level: 0, until: 0 };
+      c.level = Math.max(c.level, 1);
+      c.until = Math.max(c.until, world.tick + Math.round(1.2 * world.tps));
+      o.corrosion = c;
     }
   }
-  if (hits.length) applyHits(world, hits);
 }

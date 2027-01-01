@@ -69,6 +69,8 @@ export interface WeaponDef {
   pierce?: number;
   /** Flächenschaden: Gegner in diesem Radius um das Ziel bekommen halb so viele Schüsse ab. */
   splash?: number;
+  /** Die Fläche trifft auch Wälle, Gebäude und das HQ (Schlussstein Erschütterung). */
+  quake?: boolean;
   /** Explosiv: gegen Verbände +1 Schuss je so viele lebende Modelle des Ziels (gut gegen dichte Masse). */
   blast?: number;
   /**
@@ -136,8 +138,6 @@ export interface GroundBonus {
   dugIn?: { damageTaken: number };
   /** Hinterhalt: Wer `idleSeconds` nicht geschossen hat, trifft mit dem ersten Schuss × `damage`. */
   ambush?: { idleSeconds: number; damage: number };
-  /** Wurzelnetz: springt zu einer eigenen Fläche dieses Bodens auf einer anderen Route (Chance je `every` s, sofort bei Hilferuf). */
-  roots?: { every: number; chance: number; cooldown: number };
 }
 
 /** Myriaden: Masse als Stärke – mehr Schaden, je mehr eigene Myrs in der Nähe sind. */
@@ -499,12 +499,12 @@ const RAW: Record<UnitId, UnitInput> = {
     field: { radius: 2, dps: 4, selfDps: 1 },
     shape: 'square', letter: 'V', role: 'Geworfen vom Katapult: Einschlag, dann Schadensfeld um ihn; zieht das Feuer auf sich (Verspotten), nach 60 s tot',
   },
-  // Myr-Brechstange (28.10. abends, Drohnen-Schlussstein): entsteht aus 3+ stillstehenden Drohnen-Verbänden, kein Angriff,
-  // springt vor dem gegnerischen Drittel 5 Kacheln weit und entlässt die Drohnen am Einschlag. Leben je Modell: rules.breaker.
+  // Myr-Brechstange (Drohnen-Schlussstein, neu 01.01.2027): entsteht auf dem Vormarsch aus drei Drohnen-Verbänden, kein Angriff,
+  // springt auf das lohnendste Ziel in 5 Kacheln und entlässt die Drohnen am Einschlag. Leben je Modell: rules.breaker.
   breaker: {
     id: 'breaker', name: 'Myr-Brechstange', armor: 'infantry', hp: 400, toughness: 5, save: 5,
-    speed: 0.7, move: 'foot', part: 'arms', binds: {}, radius: 0.6, vision: 5, spawnInterval: 0, supply: 0,
-    shape: 'circle', letter: 'B', role: 'Aus verschmolzenen Drohnen: marschiert ohne Angriff, springt vor dem gegnerischen Drittel über Wälle und Schluchten und entlässt die Drohnen am Einschlag',
+    speed: 1.4, move: 'foot', part: 'arms', binds: {}, radius: 0.6, vision: 5, spawnInterval: 0, supply: 0,
+    shape: 'circle', letter: 'B', role: 'Aus verschmolzenen Drohnen: marschiert ohne Angriff, springt mitten in den Gegner oder auf ein Gebäude und entlässt dort die Drohnen',
   },
 
 

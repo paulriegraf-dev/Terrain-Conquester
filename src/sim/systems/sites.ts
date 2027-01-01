@@ -57,7 +57,7 @@ function captureSites(world: World): void {
     const st = world.siteStates[i]!;
     const pres = [0, 0];
     for (const e of world.entities) {
-      if (!e.alive || e.kind !== 'unit') continue;
+      if (!e.alive || e.kind !== 'unit' || e.mine) continue;
       const dx = e.pos.x - site.pos.x;
       const dy = e.pos.y - site.pos.y;
       if (dx * dx + dy * dy <= r2) pres[e.owner] += UNITS[e.defId as UnitId].supply ?? 1;
@@ -157,7 +157,7 @@ function updateStations(world: World): void {
     let active = st.owner !== null;
     if (active) {
       for (const e of world.entities) {
-        if (!e.alive || e.kind !== 'unit' || e.owner === st.owner) continue;
+        if (!e.alive || e.kind !== 'unit' || e.owner === st.owner || e.mine) continue;
         if (sq(e.pos.x - site.pos.x) + sq(e.pos.y - site.pos.y) <= r2) {
           active = false;
           break;
@@ -217,7 +217,7 @@ function updateFlak(world: World): void {
     let best: Entity | null = null;
     let bestScore = Infinity;
     for (const e of world.entities) {
-      if (!e.alive || e.kind !== 'unit' || e.owner === owner || !e.mover) continue;
+      if (!e.alive || e.kind !== 'unit' || e.owner === owner || !e.mover || e.mine) continue;
       const d2 = sq(e.pos.x - site.pos.x) + sq(e.pos.y - site.pos.y);
       if (d2 > r2) continue;
       const score = (e.mover.profile === 'hover' ? 0 : 1000) + d2;

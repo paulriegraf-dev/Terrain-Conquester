@@ -35,7 +35,7 @@ for (let pi = 0; pi < 4; pi++) {
     }
     const st = world.players[side as 0 | 1].stats;
     const ks = world.players[side as 0 | 1].research.filter((r) => r.endsWith('-keystone'));
-    rows.push({ pair: pi, map: MAPS[g % 2], win: world.result?.winner === side, minutes: world.tick / world.tps / 60, ks, ksAt: st.keystoneAt, fires: st.keystoneFires, combatTiles: st.combatTiles });
+    rows.push({ pair: pi, map: MAPS[g % 2], win: world.result?.winner === side, minutes: world.tick / world.tps / 60, ks, ksAt: st.keystoneAt, fires: st.keystoneFires });
     console.log(`${stand} ${factions.join(' vs ')} #${g + 1} → ${world.result?.winner === side ? 'Sieg' : 'Niederlage'} ${Math.round(world.tick / world.tps / 60)} min · Schlusssteine ${ks.join(', ') || '–'}`);
   }
 }

@@ -1,4 +1,4 @@
-import { KEYSTONE_OF, KEYSTONES, KEYSTONE_CARD_STYLE } from '../data/keystones';
+import { KEYSTONE_OF, KEYSTONE_CARD_STYLE } from '../data/keystones';
 import { UNITS } from '../data/units';
 import type { UnitId } from '../data/units';
 import type { PlayerId } from '../sim/types';
@@ -6,6 +6,7 @@ import type { World } from '../sim/world';
 import { keystoneChoices, keystoneKnown } from '../sim/systems/keystone';
 import { escapeHtml } from './format';
 import { Portrait } from './portrait';
+import { portraitStyle } from './unitPortrait';
 
 /**
  * Schlussstein-Zone (28.10. abends) in der Hinweiszone der Konsole: der Soldat (Porträt aus dem Tutorial, Text rechts,
@@ -53,16 +54,18 @@ function soft(text: string): string {
   return text.replace(/[A-Za-zÄÖÜäöüß]{11,}/g, (w) => `${w.slice(0, 6)}\u00ad${w.slice(6)}`);
 }
 
+/** Bild der Einheit auf der Karte. Wächter der Terra-Former sind in ihrem Bild klein: vergrößert und mittig beschnitten. */
+function face(unit: UnitId): string {
+  if (!KEYSTONE_OF[unit]?.summon) return portraitStyle(unit, 52);
+  return `${portraitStyle(unit, 92)};background-position:-20px -34px`;
+}
+
 /** Anzeigename und Hover-Text einer Karte. */
 export function keystoneCardText(unit: UnitId): { name: string; sub: string; tip: string } {
   const k = KEYSTONE_OF[unit];
   if (!k) return { name: UNITS[unit].name, sub: '', tip: '' };
-  const partner = KEYSTONES.find((x) => x.line === unit && x.unit !== unit);
-  if (partner) {
-    return { name: k.lineName ?? k.name, sub: `${k.name} · ${partner.name}`, tip: `${k.name} (${UNITS[k.unit].name}): ${k.rule} Zügel: ${k.rein}\n${partner.name} (${UNITS[partner.unit].name}): ${partner.rule} Zügel: ${partner.rein}` };
-  }
-  if (k.doors) return { name: UNITS[unit].name, sub: 'zwei Türen', tip: `${k.doors.map((d) => `${d.name}: ${d.description}`).join('\n')}\nZügel: ${k.rein}` };
-  return { name: k.name, sub: UNITS[unit].name, tip: `${k.rule} Zügel: ${k.rein}` };
+  if (k.doors) return { name: UNITS[unit].name, sub: 'zwei Türen', tip: `${k.doors.map((d) => `${d.name}: ${d.description}`).join('\n')}` };
+  return { name: k.name, sub: k.lineName ?? UNITS[unit].name, tip: k.rule };
 }
 
 /** Name eines gewählten Schlusssteins (Lagebericht, Soldat). */
@@ -72,7 +75,7 @@ export function keystoneUpgradeName(world: World, p: PlayerId, upgradeId: string
   const k = KEYSTONE_OF[u.unit];
   if (k?.doors) return `${u.name.replace(/^Schlussstein:? ?/, '')} (${UNITS[u.unit].name})`;
   const t = keystoneCardText(u.unit);
-  return t.sub && k?.lineName ? `${t.name}: ${t.sub}` : `${t.name} (${UNITS[u.unit].name})`;
+  return `${t.name} (${t.sub})`;
 }
 
 export class KeystoneZone {
@@ -293,7 +296,7 @@ export class KeystoneZone {
         const doors = k.doors.map((d, i) => `<button type="button" class="ks-door" data-ks="${escapeHtml(c.upgrades[i]!)}" data-unit="${c.unit}" title="${escapeHtml(`${d.name}: ${d.description}`)}"${locked ? ' disabled' : ''}>${escapeHtml(d.name)}</button>`).join('');
         return `<div class="ks-card ks-has-doors" data-unit="${c.unit}" title="${escapeHtml(t.tip)}"><span class="ks-icon">${icon}</span><span class="ks-name">${escapeHtml(soft(t.name))}</span><span class="ks-doors">${doors}</span></div>`;
       }
-      return `<button type="button" class="ks-card" data-ks="${escapeHtml(c.upgrades[0]!)}" data-unit="${c.unit}" title="${escapeHtml(t.tip)}"${locked ? ' disabled' : ''}><span class="ks-icon">${icon}</span><span class="ks-name">${escapeHtml(soft(t.name))}</span>${t.sub ? `<span class="ks-sub">${escapeHtml(soft(t.sub))}</span>` : ''}</button>`;
+      return `<button type="button" class="ks-card" data-ks="${escapeHtml(c.upgrades[0]!)}" data-unit="${c.unit}" title="${escapeHtml(t.tip)}"${locked ? ' disabled' : ''}><span class="ks-face-u" style="${face(c.unit)}"></span><span class="ks-icon">${icon}</span><span class="ks-name">${escapeHtml(soft(t.name))}</span>${t.sub ? `<span class="ks-sub">${escapeHtml(soft(t.sub))}</span>` : ''}<span class="ks-rule">${escapeHtml(t.tip)}</span></button>`;
     };
     const more = !this.expanded && choices.length > 3 ? `<button type="button" class="ks-card ks-more" data-ks-more="1" title="Alle übrigen Schlusssteine zeigen"><span class="ks-icon">⋯</span><span class="ks-name">mehr …</span><span class="ks-sub">${choices.length - 3} weitere</span></button>` : '';
     this.cardsEl.innerHTML = shown.map(card).join('') + more;

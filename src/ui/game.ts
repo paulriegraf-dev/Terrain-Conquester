@@ -643,11 +643,6 @@ export class Game {
           if (ev.owner === human) this.hud.log(s, `${ev.name} gerufen`, 'good');
           else if (human !== null && world.players[human].vision.isVisible(Math.floor(ev.pos.x), Math.floor(ev.pos.y))) this.hud.log(s, `Der Gegner ruft: ${ev.name}`, 'warn');
           break;
-        case 'roots':
-          if (ev.owner !== human && human !== null && world.players[human].vision.isVisible(Math.floor(ev.to.x), Math.floor(ev.to.y))) {
-            this.hud.log(s, 'Ein Hainhüter springt in einen anderen Wald', 'warn');
-          }
-          break;
         case 'landform':
           if (ev.owner === human) this.hud.log(s, ev.what === 'merge' ? 'Landformer verschmilzt Gelände: jeder Boden zählt hier als eigener' : 'Landformer kopiert eine Einheit', 'good');
           break;
@@ -681,9 +676,9 @@ export class Game {
           const vis = mine || world.players[human].vision.isVisible(Math.floor(ev.pos.x), Math.floor(ev.pos.y));
           if (!vis) break;
           const text =
-            ev.what === 'fuse' ? (mine ? 'Drohnen verschmelzen zur Brechstange (6 s)' : 'Gegnerische Drohnen verschmelzen – jetzt Flächenschaden!') :
+            ev.what === 'fuse' ? (mine ? 'Drohnen verschmelzen zur Brechstange' : 'Gegnerische Drohnen verschmelzen zur Brechstange') :
             ev.what === 'formed' ? (mine ? `Brechstange steht (${ev.models} Modelle)` : `Gegnerische Brechstange (${ev.models} Modelle)`) :
-            ev.what === 'abort' ? (mine ? 'Fusion abgebrochen' : 'Gegnerische Fusion abgebrochen') :
+            ev.what === 'abort' ? (mine ? 'Verschmelzung abgebrochen' : 'Gegnerische Verschmelzung abgebrochen') :
             ev.what === 'leap' ? (mine ? 'Die Brechstange springt!' : 'Die gegnerische Brechstange springt!') :
             ev.what === 'land' ? (mine ? `Einschlag: ${ev.models} Drohnen greifen an` : `Brechstange schlägt ein – ${ev.models} Drohnen`) :
             mine ? `Brechstange gefallen – ${ev.models} Drohnen frei` : 'Gegnerische Brechstange zerstört';
@@ -1011,7 +1006,7 @@ export class Game {
     if (this.lobbyOpen) return;
     // Taste K (28.10. abends): Schlussstein-Karten öffnen/schließen – solange eine Wahl offen ist, vor dem Befehlsraster
     // (sonst „Umwidmen“ an der Fabrik).
-    if (key === 'k' && !this.hudC && this.session.mode === 'play' && this.keystones.toggle()) {
+    if (key === 'k' && this.session.mode === 'play' && this.keystones.toggle()) {
       ev.preventDefault();
       return;
     }

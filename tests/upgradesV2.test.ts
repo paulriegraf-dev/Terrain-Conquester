@@ -3,7 +3,6 @@ import { describe, it } from 'node:test';
 import { FACTIONS } from '../src/data/factions';
 import { BUILDINGS } from '../src/data/buildings';
 import { UNITS } from '../src/data/units';
-import { TERRAIN_INDEX } from '../src/data/terrain';
 import type { UnitId } from '../src/data/units';
 import { keystoneId } from '../src/data/keystones';
 import { World } from '../src/sim/world';
@@ -154,43 +153,5 @@ describe('Upgrade-Pfad v2: Fabrik-Verhalten', () => {
     const drones = world.entities.filter((e) => e.alive && e.defId === 'drone' && e.owner === 0);
     assert.equal(drones.length, 1);
     assert.ok(drones[0]!.hp <= drones[0]!.maxHp * 0.5 + 1e-9);
-  });
-});
-
-describe('Upgrade-Pfad v2: Technoclan-Schlusssteine', () => {
-  it('Schienenschuss: trifft alle Gegner auf der Linie', () => {
-    const world = new World({ map: openMap, seed: 1, rules: smallBases });
-    world.players[0].research.push(keystoneId('sniper'));
-    const s = unit(world, 0, 'sniper', 6.5, 7.5);
-    s.weapon!.cooldownTicks = 1e6; // nur der Schienenschuss
-    s.weapon!.ready = 1e6;
-    const a = dummy(world, 1, 'gunner', 8.5, 7.5);
-    const b = dummy(world, 1, 'gunner', 10.0, 7.5);
-    s.weapon!.targetId = a.id;
-    stepTimes(world, 5 * world.tps);
-    assert.ok(a.hp < a.maxHp && b.hp < b.maxHp, `${a.hp}/${a.maxHp} · ${b.hp}/${b.maxHp}`);
-  });
-
-  it('Feldstellung: der Technogunner baut im Stillstand einen Sandsack-Wall vor sich', () => {
-    const world = new World({ map: openMap, seed: 1, rules: smallBases });
-    world.players[0].research.push(keystoneId('gunner'));
-    const g = unit(world, 0, 'gunner', 6.5, 7.5);
-    const t = dummy(world, 1, 'colossus', 9.2, 7.5);
-    g.weapon!.targetId = t.id;
-    stepTimes(world, 5 * world.tps);
-    assert.equal(world.fieldWalls.length, 1);
-    assert.ok(world.entities.some((e) => e.alive && e.kind === 'wall' && e.owner === 0));
-  });
-
-  it('Walze: der Koloss bricht gegnerische Erdwälle bei Berührung sofort', () => {
-    const world = new World({ map: openMap, seed: 1, rules: smallBases });
-    world.players[0].research.push(keystoneId('colossus'));
-    const i = world.grid.index(9, 7);
-    const original = world.grid.terrain[i]!;
-    world.grid.setTerrain(i, TERRAIN_INDEX.wall);
-    const wall = world.addWall(1, [{ index: i, original }], 80, 6, 6);
-    unit(world, 0, 'colossus', 8.2, 7.5);
-    stepTimes(world, world.tps + 1);
-    assert.equal(wall.alive, false);
   });
 });

@@ -11,7 +11,8 @@ import type { TerrainId } from './terrain';
  * Schluchten gleiten (siehe `hover`: Hover Scout, Frostbringer, Lawinenrufer, seit 25.10. abends auch der Steppenjäger).
  */
 
-export type MoveProfileId = 'foot' | 'wheels' | 'tracks' | 'hover';
+/** `roller`: Ketten mit dem Schlussstein „Walze“ – nur im Spielzustand, keine Einheit startet damit (nicht in MOVE_PROFILE_IDS). */
+export type MoveProfileId = 'foot' | 'wheels' | 'tracks' | 'hover' | 'roller';
 
 export interface MoveProfile {
   id: MoveProfileId;
@@ -46,6 +47,12 @@ export const MOVE_PROFILES: Readonly<Record<MoveProfileId, MoveProfile>> = {
     hint: 'Gleitet über Schluchten; Matsch und Schnee bremsen nicht, im Wald langsamer.',
     speed: { meadow: 1, forest: 0.7, mud: 1, snow: 1, mountain: 0, gorge: 0.8, wall: 0.8, rubble: 0.9, waste: 1 },
   },
+  roller: {
+    id: 'roller',
+    name: 'Walze',
+    hint: 'Wie Ketten, fährt aber geradeaus durch Erdwälle.',
+    speed: { meadow: 1, forest: 0.6, mud: 0.85, snow: 0.75, mountain: 0, gorge: 0, wall: 0.9, rubble: 0.9, waste: 1 },
+  },
 };
 
 export const MOVE_PROFILE_IDS: readonly MoveProfileId[] = ['foot', 'wheels', 'tracks', 'hover'];
@@ -56,7 +63,7 @@ export const MOVE_PROFILE_IDS: readonly MoveProfileId[] = ['foot', 'wheels', 'tr
  * unpassierbar (Tempo 0), für Schweber 1,0. Schraube: diese Tabelle.
  */
 export type PathClass = 'foot' | 'ground' | 'hover';
-export const PATH_CLASS: Readonly<Record<MoveProfileId, PathClass>> = { foot: 'foot', wheels: 'ground', tracks: 'ground', hover: 'hover' };
+export const PATH_CLASS: Readonly<Record<MoveProfileId, PathClass>> = { foot: 'foot', wheels: 'ground', tracks: 'ground', hover: 'hover', roller: 'ground' };
 export const PATH_COST: Record<PathClass, Record<TerrainId, number>> = {
   foot: { meadow: 1, forest: 1, snow: 1, rubble: 1.4, mud: 1.7, waste: 1, mountain: 1, gorge: 1, wall: 1 },
   ground: { meadow: 1, forest: 1, snow: 1, rubble: 1, mud: 1.7, waste: 1, mountain: 1, gorge: 1, wall: 1 },
