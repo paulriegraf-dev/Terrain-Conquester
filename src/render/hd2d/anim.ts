@@ -131,8 +131,17 @@ export function facing(startsRight: boolean, opts: { targetDx?: number; moveDx?:
 export const AWAY_HUE = 0.42;
 export const MIRROR_COLORS = { technoclan: '#ff7f9d', myriaden: '#87ff6a', terraformer: '#917ae3' } as const;
 
-/** Auswärtsfarben (Spiegel-Duell): farbige Bildpunkte im Farbton drehen, Grau, Umriss und Helligkeit bleiben; `from` = Sättigung, ab der ein Punkt farbig ist. */
-export function awayColors(g: CanvasRenderingContext2D, w: number, h: number, from = 0.22): void {
+/**
+ * So trägt ein Effekt Auswärtsfarben: true = Farbton gedreht wie bei den Figuren, Zahl = alles in diesem Farbton (0 … 1),
+ * etwas blasser, damit Violett auf dunklem Boden nicht versinkt. false = nicht umgefärbt.
+ */
+export type Away = boolean | number;
+/** Farbton der rechten Seite für Effekte aus vielen Farben – der von MIRROR_COLORS. */
+export const AWAY_GREEN = 0.3;
+export const AWAY_VIOLET = 0.71;
+
+/** Auswärtsfarben (Spiegel-Duell): farbige Bildpunkte umfärben, Grau, Umriss und Helligkeit bleiben; `from` = Sättigung, ab der ein Punkt farbig ist. */
+export function awayColors(g: CanvasRenderingContext2D, w: number, h: number, from = 0.22, away: Away = true): void {
   const im = g.getImageData(0, 0, w, h);
   const d = im.data;
   for (let i = 0; i < d.length; i += 4) {
@@ -140,9 +149,13 @@ export function awayColors(g: CanvasRenderingContext2D, w: number, h: number, fr
     const r = d[i]! / 255, gr = d[i + 1]! / 255, b = d[i + 2]! / 255;
     const mx = Math.max(r, gr, b), mn = Math.min(r, gr, b);
     if (mx === 0 || (mx - mn) / mx < from) continue;
-    const c = mx - mn;
+    let c = mx - mn;
     let hue = mx === r ? ((gr - b) / c) % 6 : mx === gr ? (b - r) / c + 2 : (r - gr) / c + 4;
     hue = (((hue / 6 + AWAY_HUE) % 1) + 1) % 1;
+    if (typeof away === 'number') {
+      hue = away;
+      c *= 0.75;
+    }
     const k = (n: number): number => {
       const x = (n + hue * 6) % 6;
       return mx - c * Math.max(0, Math.min(1, Math.min(x, 4 - x)));
@@ -155,12 +168,19 @@ export function awayColors(g: CanvasRenderingContext2D, w: number, h: number, fr
 }
 
 /** Effektbild in Auswärtsfarben, auch die blassen Lichttöne. */
-export function awayCanvas(src: HTMLCanvasElement): HTMLCanvasElement {
+export function awayCanvas(src: HTMLCanvasElement, away: Away = true): HTMLCanvasElement {
   const c = document.createElement('canvas');
   c.width = src.width;
   c.height = src.height;
   const g = c.getContext('2d')!;
   g.drawImage(src, 0, 0);
-  awayColors(g, c.width, c.height, 0.04);
+  awayColors(g, c.width, c.height, 0.04, away);
   return c;
+}
+
+/** Einzelne Farbe (Tönung der Figuren) in Auswärtsfarben. */
+export function awayTint(hex: string, away: Away): THREE.Color {
+  const c = new THREE.Color(hex);
+  const { h, s, l } = c.getHSL({ h: 0, s: 0, l: 0 }, THREE.SRGBColorSpace);
+  return c.setHSL(typeof away === 'number' ? away : (h + AWAY_HUE) % 1, s, l, THREE.SRGBColorSpace);
 }

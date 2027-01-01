@@ -27,8 +27,8 @@ import { gearLevel } from '../../sim/systems/factory';
 import { ELITE_FX, eliteFxCanvas } from './eliteFx';
 import { abseits, bayer, noise2, paintPatches, umlandHeight, type Field } from './umland';
 import { BUILDING_FX, FX_COLOR, FX_PARTS, fxCanvas, type BuildingFx } from './buildingFx';
-import { MIRROR_COLORS, attackTime, awayCanvas, awayColors, facing, mirroredTexture, projectileShown, returnTimeline } from './anim';
-import type { ZoomLevel } from './anim';
+import { AWAY_GREEN, AWAY_VIOLET, MIRROR_COLORS, attackTime, awayCanvas, awayColors, facing, mirroredTexture, projectileShown, returnTimeline } from './anim';
+import type { Away, ZoomLevel } from './anim';
 import { PROJECTILES, UNIT_SPRITES, figureGlobal, spriteFor } from './sprites';
 import type { UnitSprite } from './sprites';
 import { PROTOCOL_COLOR } from '../palette';
@@ -147,9 +147,11 @@ interface Fx {
   frames?: THREE.Texture[];
   rate?: number;
   /** In Auswärtsfarben zeigen. */
-  away?: boolean;
+  away?: Away;
 }
 
+/** Auswärtsfarbe der Funken je Fraktion. */
+const AWAY_DRESS: Record<FactionId, Away> = { technoclan: true, myriaden: AWAY_GREEN, terraformer: AWAY_VIOLET };
 /** Unterkante der oberen Leiste (CSS-Pixel). */
 const TOP_BAR = 92;
 
@@ -863,7 +865,7 @@ export class Hd2dRenderer {
   private umland: THREE.Group | null = null;
   private readonly wholeTexCache = new Map<string, THREE.Texture>();
   private readonly mirrorCache = new WeakMap<THREE.Texture, THREE.Texture>();
-  private readonly awayCache = new WeakMap<THREE.Texture, THREE.Texture>();
+  private readonly awayCache = new Map<Away, WeakMap<THREE.Texture, THREE.Texture>>();
 
   /** Gespiegelte Textur (s. anim.ts mirroredTexture): Sprites spiegeln nur über die Textur, nie über negatives scale.x. */
   private mirrored(tex: THREE.Texture): THREE.Texture {
@@ -2336,8 +2338,8 @@ export class Hd2dRenderer {
     }
     obj.visible = false;
     this.scene.add(obj);
-    // Technoclan-Funken tragen wie das Geschoss die Farbe der Seite, Feuer und Erde nicht.
-    const dress = (u: PfxUse | null | undefined): PfxUse | null => (u && mirror && right && faction === 'technoclan' && u.name.endsWith('_cyan') ? { ...u, away: true } : u ?? null);
+    // Funken tragen wie das Geschoss die Farbe der Seite, Feuer und Erde nicht.
+    const dress = (u: PfxUse | null | undefined): PfxUse | null => (u && mirror && right && /_(cyan|mag|green)$/.test(u.name) ? { ...u, away: AWAY_DRESS[faction] } : u ?? null);
     this.shots.push({ obj, from, to, spawn, land, arc: look.arc ? (0.5 + from.distanceTo(to) * 0.06) * look.arc : 0, beam: !!look.beam, heavy: !!look.heavy || ev.heavy, color, impact: dress(impact), flip, muzzle: dress(fxDef?.muzzle), snd: unit ?? '', fac: faction });
     for (const k of this.ksEffects) k.shot?.(world, ev, this.shots[this.shots.length - 1]!);
   }
@@ -2431,13 +2433,15 @@ export class Hd2dRenderer {
   }
 
   /** Effektbild in Auswärtsfarben; je Bild erst beim ersten Zeigen umgefärbt, damit nichts ruckelt. */
-  private awayed(t: THREE.Texture): THREE.Texture {
-    let a = this.awayCache.get(t);
+  private awayed(t: THREE.Texture, away: Away): THREE.Texture {
+    let cache = this.awayCache.get(away);
+    if (!cache) this.awayCache.set(away, (cache = new WeakMap()));
+    let a = cache.get(t);
     if (!a) {
-      a = pixelTexture(awayCanvas(t.image as HTMLCanvasElement));
+      a = pixelTexture(awayCanvas(t.image as HTMLCanvasElement, away));
       a.repeat.copy(t.repeat);
       a.offset.copy(t.offset);
-      this.awayCache.set(t, a);
+      cache.set(t, a);
     }
     return a;
   }
@@ -2449,7 +2453,7 @@ export class Hd2dRenderer {
     if (!frames) return false;
     // Spiegeln über die Texturen (s. mirrored()); der Bezugspunkt wandert dabei mit auf die andere Seite.
     const shown = flip ? frames.map((f) => this.mirrored(f)) : frames;
-    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: use.away ? this.awayed(shown[0]!) : shown[0], transparent: true, depthWrite: false }));
+    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: use.away ? this.awayed(shown[0]!, use.away) : shown[0], transparent: true, depthWrite: false }));
     const k = use.scale ?? 1;
     s.center.set(flip ? 1 - d.px / d.fw : d.px / d.fw, 1 - d.py / d.fh);
     s.scale.set((d.fw / 32) * k, (d.fh / 32) * k, 1);
@@ -2484,7 +2488,7 @@ export class Hd2dRenderer {
       }
       if (f.frames) {
         const i = Math.min(f.frames.length - 1, Math.floor((now - f.start) * (f.rate ?? 1)));
-        const t = f.away ? this.awayed(f.frames[i]!) : f.frames[i]!;
+        const t = f.away ? this.awayed(f.frames[i]!, f.away) : f.frames[i]!;
         if (f.obj.material.map !== t) {
           f.obj.material.map = t;
           f.obj.material.needsUpdate = true;
@@ -2525,9 +2529,10 @@ export class Hd2dRenderer {
       live.add(f);
       let s = this.flights.get(f);
       const spr = UNIT_SPRITES[f.unit];
+      const away = this.wearsAway(world, f.owner);
       if (!s) {
         const sheet = spr ? UNIT_SHEETS[spr.sheet] : undefined;
-        const tex = f.charge ? projectileTexture('bomb', '#ff6ad5') : sheet && spr ? this.frame(sheet, 0, 0, spr.cell) : null;
+        const tex = f.charge ? projectileTexture('bomb', away ? MIRROR_COLORS.myriaden : '#ff6ad5') : sheet && spr ? this.frame(sheet, 0, 0, spr.cell, false, away) : null;
         s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex ?? undefined, alphaTest: 0.4 }));
         const size = f.charge ? 0.35 : spr ? (spr.cell / 32) * spr.scale * (f.leap ? FIGURE_SCALE : 0.7) : 0.6;
         s.scale.set(size, size, 1);
@@ -2539,13 +2544,13 @@ export class Hd2dRenderer {
       const d = Math.hypot(f.to.x - f.from.x, f.to.y - f.from.y);
       s.position.set(f.from.x + (f.to.x - f.from.x) * k, 0.4 + 4 * (1 + d * 0.08) * k * (1 - k), f.from.y + (f.to.y - f.from.y) * k);
       if (f.leap) s.position.y = this.underBar(s);
-      if (f.leap && spr) s.material.map = this.frame(UNIT_SHEETS[spr.sheet]!, Math.min(spr.frames.attack - 1, Math.floor(k * spr.frames.attack)) * spr.cell, 2 * spr.cell, spr.cell) ?? s.material.map;
+      if (f.leap && spr) s.material.map = this.frame(UNIT_SHEETS[spr.sheet]!, Math.min(spr.frames.attack - 1, Math.floor(k * spr.frames.attack)) * spr.cell, 2 * spr.cell, spr.cell, false, away) ?? s.material.map;
     }
     for (const [f, s] of this.flights) {
       if (live.has(f)) continue;
       const g = new THREE.Vector3(f.to.x, 0, f.to.y);
       const big = f.charge ? 'pboom_mag' : 'dirt';
-      if (!this.playPfx({ name: big, lift: 0, scale: f.charge ? 0.8 : 0.7 }, g, false, now)) this.burst(s.position.clone(), '#ffb02a', 0.8, now, 8);
+      if (!this.playPfx({ name: big, lift: 0, scale: f.charge ? 0.8 : 0.7, away: !!f.charge && this.wearsAway(world, f.owner) && AWAY_GREEN }, g, false, now)) this.burst(s.position.clone(), '#ffb02a', 0.8, now, 8);
       this.scene.remove(s);
       s.material.dispose();
       this.flights.delete(f);

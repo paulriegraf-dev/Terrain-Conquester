@@ -5,9 +5,12 @@ import { behindRock, inPack, lurking, resists, rooted, sheltered } from '../../s
 import type { Entity } from '../../sim/entity';
 import { dist } from '../../sim/math';
 import type { World } from '../../sim/world';
+import type { PlayerId } from '../../sim/types';
+import { awayCanvas } from './anim';
+import type { Away } from './anim';
 import { pixelFrames, pixelTexture } from './ksFx';
 import type { KsEffects, KsStage } from './ksFx';
-import { TAU, across, burstLayer, disc, rnd } from './ksFxTf';
+import { TAU, across, burstLayer, disc, rnd, violetOf } from './ksFxTf';
 import type { Px } from './ksFxTf';
 
 /**
@@ -397,6 +400,7 @@ const chipFrames = (flip: boolean): HTMLCanvasElement[] => pixelFrames(56, 48, C
 /** Klinge unterwegs: vom Ziel zum Gegner dahinter und zurück zum Werfer. */
 interface Blade {
   ghosts: THREE.Sprite[];
+  tex: THREE.Texture[];
   at: THREE.Vector3;
   far: THREE.Vector3;
   home: THREE.Vector3;
@@ -408,13 +412,20 @@ const BLADE = { out: 0.16, back: 0.38, ghosts: 4, size: 0.72 };
 export function terraTrickEffects(stage: KsStage): KsEffects {
   const bursts = burstLayer(stage);
   const blades: Blade[] = [];
-  let bladeTex: THREE.Texture[] | null = null;
-  let ballTex: THREE.Texture | null = null;
+  const violet = violetOf(stage);
+  /** Klinge und Klumpen, je Trikot einmal gemalt. */
+  const painted = new Map<string, THREE.Texture[]>();
+  const paint = (id: string, frames: () => HTMLCanvasElement[], away: Away): THREE.Texture[] => {
+    const key = `${id}:${away}`;
+    let t = painted.get(key);
+    if (!t) painted.set(key, (t = frames().map((c) => pixelTexture(away === false ? c : awayCanvas(c, away)))));
+    return t;
+  };
   /** Schützen, deren nächste Geschosse groß sind (Ereignis kommt vor den Geschossen derselben Salve). */
   const ambushers = new Map<number, number>();
   const throwers = new Map<number, number>();
   /** Einschläge, die noch fliegen. */
-  let landings: { land: number; what: 'clump' | 'star' | 'guard'; x: number; y: number; target: number; fromX: number; kind?: Guard }[] = [];
+  let landings: { land: number; what: 'clump' | 'star' | 'guard'; x: number; y: number; target: number; fromX: number; kind?: Guard; away: Away }[] = [];
   type Guard = 'bark' | 'chips' | 'flake';
   const guarded = new Map<number, number>();
   let guards: number[] = [];
@@ -444,12 +455,12 @@ export function terraTrickEffects(stage: KsStage): KsEffects {
       s.material.dispose();
     }
   };
-  const throwBlade = (world: World, shooter: number, at: { x: number; y: number }, far: { x: number; y: number }, now: number): void => {
+  const throwBlade = (world: World, owner: PlayerId, shooter: number, at: { x: number; y: number }, far: { x: number; y: number }, now: number): void => {
     const home = stage.squad(shooter);
     if (!home) return;
-    bladeTex ??= bladeFrames().map(pixelTexture);
+    const tex = paint('blade', bladeFrames, violet.by(world, owner));
     const ghosts = Array.from({ length: BLADE.ghosts }, (_, k) => {
-      const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: bladeTex![0]!, transparent: true, depthWrite: false, opacity: [1, 0.5, 0.3, 0.15][k]! }));
+      const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex[0]!, transparent: true, depthWrite: false, opacity: [1, 0.5, 0.3, 0.15][k]! }));
       s.scale.set(BLADE.size, BLADE.size, 1);
       s.renderOrder = 6;
       s.visible = false;
@@ -457,7 +468,7 @@ export function terraTrickEffects(stage: KsStage): KsEffects {
       return s;
     });
     const point = (p: { x: number; y: number }): THREE.Vector3 => new THREE.Vector3(p.x, stage.height(world, p.x, p.y) + 0.55, p.y + 0.1);
-    blades.push({ ghosts, at: point(at), far: point(far), home: point({ x: home.cx, y: home.y }), start: now });
+    blades.push({ ghosts, tex, at: point(at), far: point(far), home: point({ x: home.cx, y: home.y }), start: now });
   };
   const flyBlades = (world: World, now: number, shown: boolean): void => {
     for (let i = blades.length - 1; i >= 0; i--) {
@@ -478,39 +489,39 @@ export function terraTrickEffects(stage: KsStage): KsEffects {
           s.position.lerpVectors(b.far, b.home, u);
           s.position.y += Math.sin(u * Math.PI) * 0.9; // im Bogen zurück
         }
-        s.material.map = bladeTex![Math.floor(t * 34) % bladeTex!.length]!;
+        s.material.map = b.tex[Math.floor(t * 34) % b.tex.length]!;
       });
     }
   };
 
   return {
     looks: [
-      { id: 'pack-prey', active: (_w, e) => prey.has(e.id), frames: preyFrames, fps: 9, where: 'ground', width: (v) => across(v) * 1.75, inS: 0.2, outS: 0.25 },
-      { id: 'pack-head', active: (_w, e) => prey.has(e.id), frames: clawFrames, fps: 9, where: 'body', width: () => 0.85, lift: 1.06, inS: 0.15, outS: 0.25 },
-      { id: 'pack-hunter', active: (w, e) => w.tick - (hunters.get(e.id) ?? -1e9) < 3, frames: hunterFrames, fps: 12, where: 'ground', width: (v) => across(v) * 1.45, inS: 0.25, outS: 0.3, body: { tint: '#dcffa8' } },
-      { id: 'lurk', active: (w, e) => lurking(w, e) && dist(e.pos, e.prev) < 0.002, frames: lurkFrames, fps: 3, where: 'body', width: (v) => across(v) * 0.95, foot: 0.08, inS: 0.5, outS: 0.06, body: { tint: '#c3d8b4' } },
-      { id: 'chill', active: (w, e) => !!e.chill && w.tick < e.chill.until && frailFactor(w, e) === 1, frames: chillFrames, fps: 5, where: 'body', width: (v) => across(v), foot: 0.1, inS: 0.12, outS: 0.25, body: { tint: '#c4e4ff' } },
-      { id: 'screen', active: (_w, e) => rings.includes(e), frames: screenFrames, fps: 4, where: 'ground', width: () => (TRICK.wideScreen.radius * 2 * SCREEN_PX) / (SCREEN_PX - 12), inS: 0.6, outS: 0.4, alpha: 0.6 },
-      { id: 'granite', active: rooted, frames: graniteFrames, fps: GRANITE_N / 0.6, from: graniteAt, where: 'body', width: (v) => across(v) * 1.1, foot: 0.12, inS: 0.05, outS: 0.25, body: { tint: '#c9bfae' } },
-      { id: 'lee-l', active: (w, e) => rocks.has(e.id) && leftward(w, e), frames: () => leeFrames(false), fps: 7, where: 'ground', width: () => TRICK.rockShelter.behind * 2, inS: 0.4, outS: 0.4, alpha: 0.85 },
-      { id: 'lee-r', active: (w, e) => rocks.has(e.id) && !leftward(w, e), frames: () => leeFrames(true), fps: 7, where: 'ground', width: () => TRICK.rockShelter.behind * 2, inS: 0.4, outS: 0.4, alpha: 0.85 },
+      { id: 'pack-prey', away: violet.foe, active: (_w, e) => prey.has(e.id), frames: preyFrames, fps: 9, where: 'ground', width: (v) => across(v) * 1.75, inS: 0.2, outS: 0.25 },
+      { id: 'pack-head', away: violet.foe, active: (_w, e) => prey.has(e.id), frames: clawFrames, fps: 9, where: 'body', width: () => 0.85, lift: 1.06, inS: 0.15, outS: 0.25 },
+      { id: 'pack-hunter', away: violet.own, active: (w, e) => w.tick - (hunters.get(e.id) ?? -1e9) < 3, frames: hunterFrames, fps: 12, where: 'ground', width: (v) => across(v) * 1.45, inS: 0.25, outS: 0.3, body: { tint: '#dcffa8' } },
+      { id: 'lurk', away: violet.own, active: (w, e) => lurking(w, e) && dist(e.pos, e.prev) < 0.002, frames: lurkFrames, fps: 3, where: 'body', width: (v) => across(v) * 0.95, foot: 0.08, inS: 0.5, outS: 0.06, body: { tint: '#c3d8b4' } },
+      { id: 'chill', away: violet.foe, active: (w, e) => !!e.chill && w.tick < e.chill.until && frailFactor(w, e) === 1, frames: chillFrames, fps: 5, where: 'body', width: (v) => across(v), foot: 0.1, inS: 0.12, outS: 0.25, body: { tint: '#c4e4ff' } },
+      { id: 'screen', away: violet.own, active: (_w, e) => rings.includes(e), frames: screenFrames, fps: 4, where: 'ground', width: () => (TRICK.wideScreen.radius * 2 * SCREEN_PX) / (SCREEN_PX - 12), inS: 0.6, outS: 0.4, alpha: 0.6 },
+      { id: 'granite', away: violet.own, active: rooted, frames: graniteFrames, fps: GRANITE_N / 0.6, from: graniteAt, where: 'body', width: (v) => across(v) * 1.1, foot: 0.12, inS: 0.05, outS: 0.25, body: { tint: '#c9bfae' } },
+      { id: 'lee-l', away: violet.own, active: (w, e) => rocks.has(e.id) && leftward(w, e), frames: () => leeFrames(false), fps: 7, where: 'ground', width: () => TRICK.rockShelter.behind * 2, inS: 0.4, outS: 0.4, alpha: 0.85 },
+      { id: 'lee-r', away: violet.own, active: (w, e) => rocks.has(e.id) && !leftward(w, e), frames: () => leeFrames(true), fps: 7, where: 'ground', width: () => TRICK.rockShelter.behind * 2, inS: 0.4, outS: 0.4, alpha: 0.85 },
     ],
 
     event(ev, world, now) {
       if (ev.type !== 'terraTrick' || !stage.visible(world, ev.to.x, ev.to.y)) return;
       if (ev.what === 'blade') {
         // eine Klinge je Verband, auch wenn zwei Feuergruppen zugleich treffen
-        if (!blades.some((b) => b.start === now && stage.squad(ev.entity)?.cx === b.home.x)) throwBlade(world, ev.entity, ev.pos, ev.to, now);
+        if (!blades.some((b) => b.start === now && stage.squad(ev.entity)?.cx === b.home.x)) throwBlade(world, ev.owner, ev.entity, ev.pos, ev.to, now);
       } else if (ev.what === 'clump') throwers.set(ev.entity, ev.tick);
       else if (ev.what === 'ambush') {
         ambushers.set(ev.entity, ev.tick);
         const v = stage.squad(ev.entity);
-        if (v) bursts.add('spring', springFrames, false, v.cx, v.front, v.ground, across(v) * 1.6, now, 0.55);
+        if (v) bursts.add('spring', springFrames, false, v.cx, v.front, v.ground, across(v) * 1.6, now, 0.55, violet.by(world, ev.owner));
       } else {
         const z = stage.height(world, ev.pos.x, ev.pos.y);
         const d = TRICK.iceShards.radius * 2;
-        bursts.add('spikes', spikeFrames, true, ev.pos.x, ev.pos.y, z, d, now, 0.9);
-        bursts.add('splinter', splinterFrames, false, ev.pos.x, ev.pos.y, z, d * 1.1, now, 0.7);
+        bursts.add('spikes', spikeFrames, true, ev.pos.x, ev.pos.y, z, d, now, 0.9, violet.by(world, ev.owner));
+        bursts.add('splinter', splinterFrames, false, ev.pos.x, ev.pos.y, z, d * 1.1, now, 0.7, violet.by(world, ev.owner));
         stage.sound('tf-ice', world, ev.pos.x, ev.pos.y, true);
       }
     },
@@ -521,11 +532,11 @@ export function terraTrickEffects(stage: KsStage): KsEffects {
       const sudden = ambushers.get(ev.shooter!) === ev.tick;
       if (big || sudden) {
         if (big && shot.obj instanceof THREE.Sprite) {
-          shot.obj.material.map = ballTex ??= pixelTexture(ballFrame()[0]!);
+          shot.obj.material.map = paint('ball', ballFrame, violet.by(world, ev.owner))[0]!;
           shot.obj.scale.set(1.25, 1.14, 1);
           shot.arc *= 1.6;
         } else shot.obj.scale.multiplyScalar(2.2);
-        if (big || (ev.group ?? 0) === 0) landings.push({ land: shot.land, what: big ? 'clump' : 'star', x: shot.to.x, y: shot.to.z, target: ev.target ?? 0, fromX: shot.from.x });
+        if (big || (ev.group ?? 0) === 0) landings.push({ land: shot.land, what: big ? 'clump' : 'star', x: shot.to.x, y: shot.to.z, target: ev.target ?? 0, fromX: shot.from.x, away: violet.by(world, ev.owner) });
       }
       const t = world.get(ev.target ?? 0);
       if (!from || !t || t.kind !== 'unit' || (ev.group ?? 0) > 0 || world.players[t.owner].faction.id !== 'terraformer') return;
@@ -533,7 +544,7 @@ export function terraTrickEffects(stage: KsStage): KsEffects {
       const kind = guardOf(world, t, from);
       if (!kind) return;
       guarded.set(t.id, shot.land);
-      landings.push({ land: shot.land, what: 'guard', x: shot.to.x, y: shot.to.z, target: t.id, fromX: shot.from.x, kind });
+      landings.push({ land: shot.land, what: 'guard', x: shot.to.x, y: shot.to.z, target: t.id, fromX: shot.from.x, kind, away: violet.own(world, t) });
     },
 
     update(world, now, shown) {
@@ -554,7 +565,7 @@ export function terraTrickEffects(stage: KsStage): KsEffects {
           const fresh = pack.every((e) => tick - (hunters.get(e.id) ?? -1e9) > 6 * world.tps);
           for (const e of pack) hunters.set(e.id, tick);
           const v = fresh && shown ? stage.squad(pack[1]!.id) : undefined;
-          if (v) bursts.add('wolf', wolfFrames, false, v.cx, v.front, v.ground + v.size * 0.55, 1.5, now, 1.1);
+          if (v) bursts.add('wolf', wolfFrames, false, v.cx, v.front, v.ground + v.size * 0.55, 1.5, now, 1.1, violet.own(world, pack[1]!));
         }
       }
       guards = guards.filter((at) => now - at < 0.5 * world.tps && at <= now);
@@ -564,19 +575,19 @@ export function terraTrickEffects(stage: KsStage): KsEffects {
         const z = stage.height(world, l.x, l.y);
         if (l.what === 'clump') {
           const d = TRICK.bigClump.radius * 2;
-          bursts.add('splat', splatFrames, true, l.x, l.y, z, d, now, 1.3);
-          bursts.add('crown', crownFrames, false, l.x, l.y + 0.2, z, d, now, 0.8);
+          bursts.add('splat', splatFrames, true, l.x, l.y, z, d, now, 1.3, l.away);
+          bursts.add('crown', crownFrames, false, l.x, l.y + 0.2, z, d, now, 0.8, l.away);
           stage.sound('tf-mudheavy', world, l.x, l.y, true);
-        } else if (l.what === 'star') bursts.add('star', starFrames, false, l.x, l.y + 0.3, z - 0.3, 1.9, now, 0.35);
+        } else if (l.what === 'star') bursts.add('star', starFrames, false, l.x, l.y + 0.3, z - 0.3, 1.9, now, 0.35, l.away);
         else {
           const v = stage.squad(l.target);
           if (!v || guards.length >= GUARD.most) return false;
           guards.push(now);
           const flip = l.fromX < v.cx;
           const side = flip ? -1 : 1;
-          if (l.kind === 'bark') bursts.add(`bark-${flip}`, () => barkFrames(flip), false, v.cx + side * v.size * 0.22, v.front, v.ground, v.size * 0.85, now, 0.6);
-          else if (l.kind === 'chips') bursts.add(`chips-${flip}`, () => chipFrames(flip), false, v.cx + side * v.size * 0.3, v.front, v.ground + v.size * 0.05, v.size * 0.85, now, 0.45);
-          else bursts.add('flake', flakeFrames, false, v.cx + side * v.size * 0.2, v.front, v.ground + v.size * 0.15, v.size * 0.5, now, 0.45);
+          if (l.kind === 'bark') bursts.add(`bark-${flip}`, () => barkFrames(flip), false, v.cx + side * v.size * 0.22, v.front, v.ground, v.size * 0.85, now, 0.6, l.away);
+          else if (l.kind === 'chips') bursts.add(`chips-${flip}`, () => chipFrames(flip), false, v.cx + side * v.size * 0.3, v.front, v.ground + v.size * 0.05, v.size * 0.85, now, 0.45, l.away);
+          else bursts.add('flake', flakeFrames, false, v.cx + side * v.size * 0.2, v.front, v.ground + v.size * 0.15, v.size * 0.5, now, 0.45, l.away);
         }
         return false;
       });

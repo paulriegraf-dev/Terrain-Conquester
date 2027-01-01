@@ -2,6 +2,7 @@
  * PixelFX-Effekte der HD-2D-Darstellung (05.11., aus dem Mock-up übernommen): Mündungsfeuer, Funken, Explosionen, Erde,
  * Heilung als Sprite-Sheets (pixelfx, je Bild fw×fh, `cols` Bilder je Zeile). `px/py` = Bezugspunkt im Bild.
  */
+import type { Away } from './anim';
 import spark_cyan from '../../../assets/hd2d/pfx/spark_cyan.webp';
 import spark_mag from '../../../assets/hd2d/pfx/spark_mag.webp';
 import spark_green from '../../../assets/hd2d/pfx/spark_green.webp';
@@ -55,7 +56,7 @@ export interface PfxUse {
   lift: number;
   scale?: number;
   /** In Auswärtsfarben (Spiegel-Duell, rechte Seite). */
-  away?: boolean;
+  away?: Away;
 }
 
 /**

@@ -3,6 +3,9 @@ import { hasKeystone } from '../../sim/systems/keystone';
 import { gripped } from '../../sim/systems/ksTerraformer';
 import type { Entity } from '../../sim/entity';
 import type { World } from '../../sim/world';
+import type { PlayerId } from '../../sim/types';
+import { AWAY_VIOLET, awayCanvas } from './anim';
+import type { Away } from './anim';
 import { pixelFrames, pixelTexture } from './ksFx';
 import type { KsEffects, KsStage, SquadView } from './ksFx';
 
@@ -10,6 +13,7 @@ import type { KsEffects, KsStage, SquadView } from './ksFx';
  * Schlussstein-Effekte der Terra-Former, alle in Code gemalt (rund 35 Pixel je Kachel wie die Figuren):
  * Wurzelgriff = Wurzeln umklammern die Figuren, Heimkehr = Laubwind auf dem Rückweg und heilendes Gras, Erschütterung = Ring mit
  * Rissen und hüpfenden Steinen, Versinken = Strudel, in dem die Figuren einsinken, Vereisung = Eiskruste, die am Ende zerspringt.
+ * Im Spiegel-Duell ist alles, was die rechte Seite auslöst, violett (s. violetOf).
  */
 
 export type Px = (x: number, y: number, color: string, alpha?: number) => void;
@@ -21,6 +25,11 @@ export const rnd = (n: number): number => {
 };
 export const disc = (px: Px, cx: number, cy: number, r: number, color: string, alpha = 1): void => {
   for (let y = Math.floor(cy - r); y <= cy + r; y++) for (let x = Math.floor(cx - r); x <= cx + r; x++) if (Math.hypot(x - cx, y - cy) <= r) px(x, y, color, alpha);
+};
+/** Auswärtsfarbe im Spiegel-Duell: `own` für Zeichen an eigenen Verbänden, `foe` für das, was ein Gegner an ihnen auslöst. */
+export const violetOf = (stage: KsStage) => {
+  const by = (w: World, owner: PlayerId): Away => stage.away(w, owner) && AWAY_VIOLET;
+  return { by, own: (w: World, e: Entity): Away => by(w, e.owner), foe: (w: World, e: Entity): Away => by(w, e.owner === 0 ? 1 : 0) };
 };
 export const across = (v: SquadView): number => v.size * 0.95 + v.spread;
 
@@ -338,7 +347,7 @@ interface Burst {
 }
 
 /** Einmalige Effekte: `add` stellt einen auf (flach am Boden oder aufrecht), `update` blättert weiter und räumt auf. */
-export function burstLayer(stage: KsStage): { add(id: string, frames: () => HTMLCanvasElement[], flat: boolean, x: number, y: number, z: number, width: number, start: number, seconds: number): void; update(world: World, now: number, shown: boolean): void; clear(): void } {
+export function burstLayer(stage: KsStage): { add(id: string, frames: () => HTMLCanvasElement[], flat: boolean, x: number, y: number, z: number, width: number, start: number, seconds: number, away?: Away): void; update(world: World, now: number, shown: boolean): void; clear(): void } {
   const bursts: Burst[] = [];
   const cache = new Map<string, THREE.Texture[]>();
   const plane = new THREE.PlaneGeometry(1, 1);
@@ -347,9 +356,10 @@ export function burstLayer(stage: KsStage): { add(id: string, frames: () => HTML
     (b.obj.material as THREE.Material).dispose();
   };
   return {
-    add(id, frames, flat, x, y, z, width, start, seconds) {
-      let tex = cache.get(id);
-      if (!tex) cache.set(id, (tex = frames().map(pixelTexture)));
+    add(id, frames, flat, x, y, z, width, start, seconds, away = false) {
+      const key = `${id}:${away}`;
+      let tex = cache.get(key);
+      if (!tex) cache.set(key, (tex = frames().map((c) => pixelTexture(away === false ? c : awayCanvas(c, away)))));
       const img = tex[0]!.image as HTMLCanvasElement;
       const opts = { map: tex[0]!, transparent: true, depthWrite: false };
       let obj: THREE.Mesh | THREE.Sprite;
@@ -389,8 +399,9 @@ export function burstLayer(stage: KsStage): { add(id: string, frames: () => HTML
 export function terraformerEffects(stage: KsStage): KsEffects {
   const bursts = burstLayer(stage);
   const burst = bursts.add;
+  const violet = violetOf(stage);
   /** Einschläge der Erschütterung, die noch fliegen, und wo zuletzt ein Ring lief. */
-  let quakes: { land: number; x: number; y: number; radius: number }[] = [];
+  let quakes: { land: number; x: number; y: number; radius: number; owner: PlayerId }[] = [];
   const lastQuake = new Map<string, number>();
   const iced = new Set<number>();
   const healing = new Set<number>();
@@ -404,7 +415,7 @@ export function terraformerEffects(stage: KsStage): KsEffects {
     looks: [
       {
         // Verschlammt (auch ohne Schlussstein): flache Lache mit Spritzern, war in HD-2D bisher unsichtbar.
-        id: 'mud',
+        id: 'mud', away: violet.foe,
         active: (_w, e) => !!e.mud && e.mud.n >= 1 && !e.mud.sink,
         frames: () => pixelFrames(40, 22, 6, (px, i) => {
           for (let y = 0; y < 22; y++) for (let x = 0; x < 40; x++) {
@@ -418,22 +429,22 @@ export function terraformerEffects(stage: KsStage): KsEffects {
         }),
         fps: 5, where: 'ground', width: (v) => v.size * 0.9 + v.spread, inS: 0.5, outS: 0.5,
       },
-      { id: 'sink-pool', active: (_w, e) => !!e.mud?.sink, frames: poolFrames, fps: 14, where: 'ground', width: (v) => across(v) * 1.35, inS: 0.5, outS: 0.6, body: { tint: '#cfa67a', sink: 0.26 } },
-      { id: 'sink-rim', active: (_w, e) => !!e.mud?.sink, frames: sinkFrames, fps: 12, where: 'body', width: (v) => across(v) * 1.15, foot: 0.12, inS: 0.5, outS: 0.6 },
-      { id: 'grip-soil', active: gripped, frames: soilFrames, fps: 12, where: 'ground', width: (v) => across(v) * 1.3, inS: 0.1, outS: 0.5 },
-      { id: 'grip', active: gripped, frames: gripFrames, fps: 9, where: 'body', width: (v) => across(v) * 1.05, foot: 0.06, inS: 0.16, outS: 0.35 },
-      { id: 'frost', active: frozen, frames: frostFrames, fps: 1, where: 'ground', width: (v) => across(v) * 1.2, inS: 0.2, outS: 0.5 },
-      { id: 'ice', active: frozen, frames: iceFrames, fps: 7, where: 'body', width: (v) => across(v) * 1.1, foot: 0.04, inS: 0.18, outS: 0.1, body: { tint: '#92c8ff' } },
-      { id: 'home-l', active: (w, e) => e.ks?.retreat === 'back' && leftward(w, e), frames: () => windFrames(false), fps: 12, where: 'body', width: (v) => across(v) * 2, inS: 0.15, outS: 0.3 },
-      { id: 'home-r', active: (w, e) => e.ks?.retreat === 'back' && !leftward(w, e), frames: () => windFrames(true), fps: 12, where: 'body', width: (v) => across(v) * 2, inS: 0.15, outS: 0.3 },
-      { id: 'heal-ground', active: (_w, e) => e.ks?.retreat === 'heal', frames: meadowFrames, fps: 8, where: 'ground', width: (v) => across(v) * 1.3, inS: 0.5, outS: 0.5 },
-      { id: 'heal', active: (_w, e) => e.ks?.retreat === 'heal', frames: healFrames, fps: 10, where: 'body', width: (v) => across(v) * 1.15, foot: 0.03, inS: 0.5, outS: 0.5 },
+      { id: 'sink-pool', away: violet.foe, active: (_w, e) => !!e.mud?.sink, frames: poolFrames, fps: 14, where: 'ground', width: (v) => across(v) * 1.35, inS: 0.5, outS: 0.6, body: { tint: '#cfa67a', sink: 0.26 } },
+      { id: 'sink-rim', away: violet.foe, active: (_w, e) => !!e.mud?.sink, frames: sinkFrames, fps: 12, where: 'body', width: (v) => across(v) * 1.15, foot: 0.12, inS: 0.5, outS: 0.6 },
+      { id: 'grip-soil', away: violet.foe, active: gripped, frames: soilFrames, fps: 12, where: 'ground', width: (v) => across(v) * 1.3, inS: 0.1, outS: 0.5 },
+      { id: 'grip', away: violet.foe, active: gripped, frames: gripFrames, fps: 9, where: 'body', width: (v) => across(v) * 1.05, foot: 0.06, inS: 0.16, outS: 0.35 },
+      { id: 'frost', away: violet.foe, active: frozen, frames: frostFrames, fps: 1, where: 'ground', width: (v) => across(v) * 1.2, inS: 0.2, outS: 0.5 },
+      { id: 'ice', away: violet.foe, active: frozen, frames: iceFrames, fps: 7, where: 'body', width: (v) => across(v) * 1.1, foot: 0.04, inS: 0.18, outS: 0.1, body: { tint: '#92c8ff' } },
+      { id: 'home-l', away: violet.own, active: (w, e) => e.ks?.retreat === 'back' && leftward(w, e), frames: () => windFrames(false), fps: 12, where: 'body', width: (v) => across(v) * 2, inS: 0.15, outS: 0.3 },
+      { id: 'home-r', away: violet.own, active: (w, e) => e.ks?.retreat === 'back' && !leftward(w, e), frames: () => windFrames(true), fps: 12, where: 'body', width: (v) => across(v) * 2, inS: 0.15, outS: 0.3 },
+      { id: 'heal-ground', away: violet.own, active: (_w, e) => e.ks?.retreat === 'heal', frames: meadowFrames, fps: 8, where: 'ground', width: (v) => across(v) * 1.3, inS: 0.5, outS: 0.5 },
+      { id: 'heal', away: violet.own, active: (_w, e) => e.ks?.retreat === 'heal', frames: healFrames, fps: 10, where: 'body', width: (v) => across(v) * 1.15, foot: 0.03, inS: 0.5, outS: 0.5 },
     ],
 
     event(ev, world) {
       if (ev.type !== 'shot' || (ev.unit !== 'wardRubble' && ev.unit !== 'specialRubble') || !hasKeystone(world, ev.owner, ev.unit)) return;
       const r = world.rules.keystone.tf;
-      quakes.push({ land: ev.land ?? ev.tick, x: ev.to.x, y: ev.to.y, radius: ev.unit === 'wardRubble' ? r.quakeWard : r.quakeSummon });
+      quakes.push({ land: ev.land ?? ev.tick, x: ev.to.x, y: ev.to.y, radius: ev.unit === 'wardRubble' ? r.quakeWard : r.quakeSummon, owner: ev.owner });
     },
 
     update(world, now, shown) {
@@ -444,22 +455,22 @@ export function terraformerEffects(stage: KsStage): KsEffects {
         if (!shown || now - q.land > world.tps || now - (lastQuake.get(key) ?? -1e9) < world.tps / 2 || !stage.visible(world, q.x, q.y)) return false;
         lastQuake.set(key, now);
         const z = stage.height(world, q.x, q.y);
-        burst('quake', quakeFrames, true, q.x, q.y, z, q.radius * 2, now, 0.6);
-        burst('rocks', rockFrames, false, q.x, q.y, z, q.radius * 2, now, 0.6);
+        burst('quake', quakeFrames, true, q.x, q.y, z, q.radius * 2, now, 0.6, violet.by(world, q.owner));
+        burst('rocks', rockFrames, false, q.x, q.y, z, q.radius * 2, now, 0.6, violet.by(world, q.owner));
         return false;
       });
       for (const e of world.entities) {
         if (e.kind !== 'unit') continue;
         const v = e.alive && shown ? stage.squad(e.id) : undefined;
         if (e.alive && frozen(world, e)) iced.add(e.id);
-        else if (iced.delete(e.id) && v) burst('shards', shardFrames, false, v.cx, v.front, v.ground, across(v) * 1.5, now, 0.5);
+        else if (iced.delete(e.id) && v) burst('shards', shardFrames, false, v.cx, v.front, v.ground, across(v) * 1.5, now, 0.5, violet.foe(world, e));
         if (!e.alive || e.ks?.retreat !== 'back') trail.delete(e.id);
         else if (v && Math.abs(v.x - (trail.get(e.id) ?? 1e9)) > 1) {
           trail.set(e.id, v.x);
-          burst('tuft', tuftFrames, false, v.cx, v.y - 0.1 + 0.25 * Math.sin(v.x * 2.6), v.ground, 0.7, now, 1.4);
+          burst('tuft', tuftFrames, false, v.cx, v.y - 0.1 + 0.25 * Math.sin(v.x * 2.6), v.ground, 0.7, now, 1.4, violet.own(world, e));
         }
         if (e.alive && e.ks?.retreat === 'heal') healing.add(e.id);
-        else if (healing.delete(e.id) && v && !e.ks?.retreat) burst('bloom', bloomFrames, false, v.cx, v.front, v.ground, across(v) * 1.4, now, 0.7);
+        else if (healing.delete(e.id) && v && !e.ks?.retreat) burst('bloom', bloomFrames, false, v.cx, v.front, v.ground, across(v) * 1.4, now, 0.7, violet.own(world, e));
       }
       bursts.update(world, now, shown);
     },

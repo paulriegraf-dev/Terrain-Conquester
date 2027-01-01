@@ -1,20 +1,25 @@
+import type * as THREE from 'three';
 import type { Entity } from '../../sim/entity';
 import { closeGuard, dashFactor, overclocking, resting } from '../../sim/systems/trMyriaden';
 import { TRICK, hasTrick } from '../../sim/systems/tricks';
-import type { Vec2 } from '../../sim/types';
+import type { PlayerId, Vec2 } from '../../sim/types';
 import type { Flight, World } from '../../sim/world';
+import { AWAY_GREEN, awayCanvas } from './anim';
 import { pixelFrames } from './ksFx';
 import type { KsEffects, KsStage, SquadView } from './ksFx';
-import { Stamps, lazy } from './ksFxMyr';
+import { Stamps, lazy, twin } from './ksFxMyr';
 import { BURST_N, BURST_W, DUST, EARTH, FIRE, MAG, burstFrames, clamp, disc, dotFrames, waveFrames } from './ksPaintMyr';
 
 /**
  * Kniff-Effekte der Myriaden (Regeln: trMyriaden.ts). Ein Zeichen je Verband, alles ruhig genug für 50 Verbände.
  * Farben: Gelb = Strom (Übertakten), Glutrot = heiße Rohre (Nahabwehr), Blau = Ruhe, Gelbgrün = Säure, Magenta = Myriaden-Technik.
+ * Im Spiegel-Duell trägt die Technik der rechten Seite Grün; damit ihre Säure davon zu trennen ist, ist die linke dort magenta.
  */
 const TAU = Math.PI * 2;
 const AMBER = ['#ffffff', '#fff3a8', '#ffc23c', '#ff7a1e'];
 const BLUE = ['#eaf6ff', '#a6d6ff', '#5f9cff', '#3460d8'];
+/** Farbton der linken Säure im Spiegel-Duell. */
+const ACID_HOME = 0.85;
 const ACID = ['#f8ffc0', '#d6f84a', '#98d424', '#5a9618', '#2d5614'];
 
 // ------------------------------------------------------------------ gemalte Bilder
@@ -224,19 +229,20 @@ export function myriadenTrickEffects(stage: KsStage): KsEffects {
   const stamps = new Stamps(stage.scene);
   const crackle = lazy(crackleFrames);
   const hot = lazy(hotFrames);
-  const clock = lazy(clockFrames);
+  const clock = twin(clockFrames);
   const chunk = lazy(chunkFrames);
-  const acid = lazy(acidFrames);
-  const steam = lazy(puffFrames([ACID[0]!, ACID[1]!, ACID[2]!]));
+  const acids = [acidFrames, puffFrames([ACID[0]!, ACID[1]!, ACID[2]!])].map((make) => ({ plain: lazy(make), home: lazy(() => make().map((c) => awayCanvas(c, ACID_HOME))), away: lazy(() => make().map((c) => awayCanvas(c, AWAY_GREEN))) }));
+  /** Wessen Säure? Ohne Spiegel-Duell immer gelbgrün. */
+  const acidOf = (world: World, owner: PlayerId): 'plain' | 'home' | 'away' => (stage.away(world, owner) ? 'away' : stage.away(world, owner === 0 ? 1 : 0) ? 'home' : 'plain');
   const dust = lazy(puffFrames(DUST));
-  const circle = lazy(circleFrames);
-  const bomb = lazy(bombFrames);
-  const shield = lazy(arcFrames);
-  const dot = lazy(dotFrames);
+  const circle = twin(circleFrames);
+  const bomb = twin(bombFrames);
+  const shield = twin(arcFrames);
+  const dot = twin(dotFrames);
   const wave = lazy(waveFrames(DUST));
-  const pop = lazy(() => burstFrames(36, FIRE, { n: 22, rise: 0.3 }));
+  const pop = twin(() => burstFrames(36, FIRE, { n: 22, rise: 0.3 }));
   const earth = lazy(() => burstFrames(50, EARTH, { n: 28, rise: 0.12, shards: ['#8a6541', '#c79a5b'] }));
-  const warm = [crackle, hot, clock, chunk, acid, steam, dust, circle, bomb, shield, wave, pop, earth];
+  const warm = [crackle, hot, () => clock(false), chunk, acids[0]!.plain, acids[1]!.plain, dust, () => circle(false), () => bomb(false), () => shield(false), wave, () => pop(false), earth];
 
   let acts: { start: number; life: number; paint(k: number, s: number): void }[] = [];
   const act = (start: number, seconds: number, paint: (k: number, s: number) => void): void => void acts.push({ start, life: seconds * stage.tps(), paint });
@@ -282,6 +288,7 @@ export function myriadenTrickEffects(stage: KsStage): KsEffects {
   };
 
   const viewer = (e: Entity): 0 | 1 => (e.owner === 0 ? 1 : 0);
+  const green = (w: World, owner: PlayerId) => stage.away(w, owner) && AWAY_GREEN;
   const soaked = (w: World, e: Entity): boolean => e.kind === 'unit' && w.groundFields.some((f) => f.owner !== e.owner && w.tick < f.until && Math.hypot(e.pos.x - f.pos.x, e.pos.y - f.pos.y) <= f.radius);
   const rolling = (w: World, e: Entity): boolean => e.defId === 'sphere' && Math.hypot(e.pos.x - e.prev.x, e.pos.y - e.prev.y) > 1e-3 && hasTrick(w, e.owner, 'rollShield');
 
@@ -293,7 +300,7 @@ export function myriadenTrickEffects(stage: KsStage): KsEffects {
       },
       {
         // Witterung: nur, solange man ihn ohne den Hund nicht mehr sähe.
-        id: 'myrScent', active: (w, e) => !!e.revealed && w.tick < e.revealed[viewer(e)] && !stage.visible(w, e.pos.x, e.pos.y),
+        id: 'myrScent', away: (w, e) => green(w, viewer(e)), active: (w, e) => !!e.revealed && w.tick < e.revealed[viewer(e)] && !stage.visible(w, e.pos.x, e.pos.y),
         from: (w, e) => e.revealed && e.revealed[viewer(e)] - TRICK.scent.seconds * w.tps,
         frames: scentFrames, fps: SCENT_FPS, where: 'ground', width: (v) => v.size * 1.3 + v.spread, inS: 0.3, outS: 0.5, body: { tint: '#f4b0f0' },
       },
@@ -303,8 +310,8 @@ export function myriadenTrickEffects(stage: KsStage): KsEffects {
       { id: 'myrZone', active: (_w, e) => zones.includes(e), frames: zoneFrames, fps: 10, where: 'ground', width: () => TRICK.closeGuard.radius * 2, inS: 0.25, outS: 0.4, alpha: 0.9 },
       { id: 'myrOver', active: overclocking, frames: () => [], fps: 1, where: 'body', width: (v) => v.size, inS: 0.1, outS: 0.3, body: { tint: '#ffc850' } },
       { id: 'myrSurge', active: (_w, e) => surges.includes(e), frames: surgeFrames, fps: 12, where: 'body', width: (v) => v.size * 1.2 + v.spread, inS: 0.1, outS: 0.3 },
-      { id: 'myrSoaked', active: soaked, frames: drenchFrames, fps: 12, where: 'body', width: (v) => v.size * 0.9 + v.spread, foot: 0.08, inS: 0.15, outS: 0.5, body: { tint: '#b4f04a' } },
-      { id: 'myrBelt', active: rolling, frames: beltFrames, fps: 14, where: 'body', width: (v) => v.size * 1.02, inS: 0.15, outS: 0.35 },
+      { id: 'myrSoaked', active: soaked, away: (w, e) => ({ plain: false, home: ACID_HOME, away: AWAY_GREEN })[acidOf(w, viewer(e))], frames: drenchFrames, fps: 12, where: 'body', width: (v) => v.size * 0.9 + v.spread, foot: 0.08, inS: 0.15, outS: 0.5, body: { tint: '#b4f04a' } },
+      { id: 'myrBelt', active: rolling, away: (w, e) => green(w, e.owner), frames: beltFrames, fps: 14, where: 'body', width: (v) => v.size * 1.02, inS: 0.15, outS: 0.35 },
     ],
 
     event(ev, world) {
@@ -325,7 +332,7 @@ export function myriadenTrickEffects(stage: KsStage): KsEffects {
           // Eine Uhr je 2×2 Kacheln: im dichten Schwarm gingen sonst zehn auf einmal auf.
           act(arrive, 1, (k, s) => {
             const v = stage.squad(ev.entity);
-            if (v) stamps.up(clock()[Math.floor(s * 14) % 12], v.cx, v.ground + v.fly + v.size * 1.6 + k * 0.2, v.front + 0.1, 0.44, { alpha: clamp((1 - k) * 4) });
+            if (v) stamps.up(clock(stage.away(world, ev.owner))[Math.floor(s * 14) % 12], v.cx, v.ground + v.fly + v.size * 1.6 + k * 0.2, v.front + 0.1, 0.44, { alpha: clamp((1 - k) * 4) });
           });
         }
       } else if (ev.type === 'land' && ev.unit === 'taunter' && hasTrick(world, ev.owner, 'longThrow')) {
@@ -337,7 +344,7 @@ export function myriadenTrickEffects(stage: KsStage): KsEffects {
       } else if (ev.type === 'land' && ev.unit === 'bomber' && hasTrick(world, ev.owner, 'volley')) {
         const h = stage.height(world, ev.pos.x, ev.pos.y);
         const late = ((ev.pos.x * 7 + ev.pos.y * 13) % 1) * 3;
-        act(t + late, BURST_N / 18, (_k, s) => stamps.up(pop()[Math.min(BURST_N - 1, Math.floor(s * 18))], ev.pos.x, h, ev.pos.y + 0.2, 0.75 * BURST_W, { foot: 0 }));
+        act(t + late, BURST_N / 18, (_k, s) => stamps.up(pop(stage.away(world, ev.owner))[Math.min(BURST_N - 1, Math.floor(s * 18))], ev.pos.x, h, ev.pos.y + 0.2, 0.75 * BURST_W, { foot: 0 }));
       } else if (ev.type === 'shot' && ev.target !== undefined) {
         const s = world.get(ev.target);
         if (s?.defId === 'sphere' && hasTrick(world, s.owner, 'rollShield')) hits.push({ at: ev.land ?? t, id: s.id, from: ev.from });
@@ -374,35 +381,37 @@ export function myriadenTrickEffects(stage: KsStage): KsEffects {
           const dir = h.from.x < e.pos.x ? -1 : 1;
           act(now, 0.5, (k) => {
             const v = stage.squad(h.id);
-            if (v) stamps.up(shield()[Math.min(6, Math.floor(k * 7))], v.x + dir * v.size * (0.34 + 0.1 * k), v.ground + v.size * 0.46, v.y + 0.3, v.size * 0.56, { rot: dir < 0 ? Math.PI : 0 });
+            if (v) stamps.up(shield(stage.away(world, e.owner))[Math.min(6, Math.floor(k * 7))], v.x + dir * v.size * (0.34 + 0.1 * k), v.ground + v.size * 0.46, v.y + 0.3, v.size * 0.56, { rot: dir < 0 ? Math.PI : 0 });
           });
-          stage.pfx({ name: 'spark_mag', lift: 0, scale: 0.8 }, world, e.pos.x + dir * 0.6, e.pos.y + 0.3, now, 0.7, dir < 0);
+          stage.pfx({ name: 'spark_mag', lift: 0, scale: 0.8, away: green(world, e.owner) }, world, e.pos.x + dir * 0.6, e.pos.y + 0.3, now, 0.7, dir < 0);
         }
         for (const a of acts) if (now >= a.start) a.paint(clamp((now - a.start) / a.life), (now - a.start) / tps);
         for (const f of world.groundFields) {
           if (!stage.visible(world, f.pos.x, f.pos.y)) continue;
           if (!pools.has(f)) pools.set(f, now);
           const left = (f.until - now) / tps;
+          const [acid, steam] = acids.map((a) => a[acidOf(world, f.owner)]()) as [THREE.Texture[], THREE.Texture[]];
           const grow = clamp((now - pools.get(f)!) / (0.25 * tps));
           const h = stage.height(world, f.pos.x, f.pos.y);
-          stamps.flat(acid()[Math.floor((now / tps) * 10) % 16], f.pos.x, h, f.pos.y, f.radius * 2 * (0.35 + 0.65 * grow) * (0.75 + 0.25 * clamp(left / 0.7)), { alpha: clamp(left / 0.7) });
+          stamps.flat(acid[Math.floor((now / tps) * 10) % 16], f.pos.x, h, f.pos.y, f.radius * 2 * (0.35 + 0.65 * grow) * (0.75 + 0.25 * clamp(left / 0.7)), { alpha: clamp(left / 0.7) });
           // Blasen spritzen hoch; am Ende verdampft die Lache.
           const fading = left < 0.9;
           for (let m = 0; m < (fading ? 5 : 3); m++) {
             const q = (now / tps / 0.8 + m * (fading ? 0.2 : 0.33)) % 1;
             const a = m * 2.1 + Math.floor(now / tps / 0.8 + m * (fading ? 0.2 : 0.33)) * 1.7;
-            stamps.up(steam()[Math.floor(q * 6)], f.pos.x + Math.cos(a) * 0.6, h + 0.1 + q * (fading ? 0.9 : 0.8), f.pos.y + Math.sin(a) * 0.5 + 0.1, fading ? 0.5 : 0.42, { alpha: 0.85 * (1 - q * 0.6) * clamp(1 + left * 2) });
+            stamps.up(steam[Math.floor(q * 6)], f.pos.x + Math.cos(a) * 0.6, h + 0.1 + q * (fading ? 0.9 : 0.8), f.pos.y + Math.sin(a) * 0.5 + 0.1, fading ? 0.5 : 0.42, { alpha: 0.85 * (1 - q * 0.6) * clamp(1 + left * 2) });
           }
         }
         for (const f of world.flights) {
           if (!f.volley) continue;
+          const guest = stage.away(world, f.owner);
           const k = clamp((now - f.start) / (f.land - f.start));
           for (let i = 1; i <= 5; i++) if (k - i * 0.05 > 0) {
             const [x, h, y] = fan(f, k - i * 0.05);
-            stamps.up(dot()[0], x, h, y, 0.3 * (1 - i * 0.14), { alpha: 0.85 - i * 0.14 });
+            stamps.up(dot(guest)[0], x, h, y, 0.3 * (1 - i * 0.14), { alpha: 0.85 - i * 0.14 });
           }
           const [x, h, y] = fan(f, k);
-          stamps.up(bomb()[Math.floor(now) % 2], x, h, y + 0.02, 0.42, { rot: (f.to.x > f.from.x ? -1 : 1) * k * 7 });
+          stamps.up(bomb(guest)[Math.floor(now) % 2], x, h, y + 0.02, 0.42, { rot: (f.to.x > f.from.x ? -1 : 1) * k * 7 });
         }
         for (const e of world.entities) {
           if (!e.alive || e.kind !== 'unit') continue;
@@ -411,7 +420,7 @@ export function myriadenTrickEffects(stage: KsStage): KsEffects {
             if (v) pin(v, hot()[Math.floor((now / tps) * 12 + e.id) % 4], 0.45, 0.62, 0.62 + 0.06 * Math.sin(now * 0.7), true);
           } else if (e.defId === 'hound' && e.support && hasTrick(world, e.owner, 'wideCircle')) {
             const v = stage.squad(e.id);
-            if (v) stamps.flat(circle()[Math.floor((now / tps) * 3) % 4], v.x, v.ground, v.y, e.support.radius * 2, { alpha: 0.5 });
+            if (v) stamps.flat(circle(stage.away(world, e.owner))[Math.floor((now / tps) * 3) % 4], v.x, v.ground, v.y, e.support.radius * 2, { alpha: 0.5 });
           } else if (e.defId === 'bomber' && !e.mine && dashFactor(world, e, e.weapon && world.get(e.weapon.targetId)) > 1 && (e.pos.x !== e.prev.x || e.pos.y !== e.prev.y)) {
             const v = stage.squad(e.id);
             if (!v || !ready(`dash${e.id}`, now, 0.07)) continue;

@@ -4,7 +4,8 @@ import type { SimEvent } from '../../sim/events';
 import type { UnitId } from '../../data/units';
 import type { PlayerId } from '../../sim/types';
 import type { World } from '../../sim/world';
-import { awayCanvas } from './anim';
+import { awayCanvas, awayTint } from './anim';
+import type { Away } from './anim';
 import type { PfxUse } from './pfx';
 
 /**
@@ -49,8 +50,8 @@ export interface StateLook {
   lift?: number;
   alpha?: number;
   additive?: boolean;
-  /** Dieser Verband zeigt das Bild in Auswärtsfarben (nur gemalte Bilder). */
-  away?(world: World, e: Entity): boolean;
+  /** Trägt das Bild (und seine Tönung) an diesem Verband Auswärtsfarben? Nur für gemalte Bilder. */
+  away?(world: World, e: Entity): Away;
   /** Ein- und Ausblenden (s). */
   inS: number;
   outS: number;
@@ -138,7 +139,8 @@ export class StateLayer {
       let s = this.shown.get(key);
       const on = look.active(world, e);
       if (!s && !on) continue;
-      const tex = this.texturesOf(look, !!look.away?.(world, e));
+      const away = look.away?.(world, e) ?? false;
+      const tex = this.texturesOf(look, away);
       if (!s) {
         s = { obj: this.make(look), k: 0, seen: 0, phase: (e.id * 0.618) % 1 };
         this.shown.set(key, s);
@@ -151,7 +153,7 @@ export class StateLayer {
       }
       if (look.body?.sink) sink = Math.max(sink, look.body.sink * s.k);
       if (look.body?.flat) flat = Math.max(flat, look.body.flat * s.k);
-      if (look.body?.tint) tint = this.mix(tint, look.body.tint, s.k);
+      if (look.body?.tint) tint = this.mix(tint, look.body.tint, s.k, away);
       if (tex.length === 0) {
         s.obj.visible = false;
         continue;
@@ -210,18 +212,19 @@ export class StateLayer {
     this.shown.delete(key);
   }
 
-  private texturesOf(look: StateLook, away: boolean): THREE.Texture[] {
-    const key = away ? `${look.id}:away` : look.id;
+  private texturesOf(look: StateLook, away: Away): THREE.Texture[] {
+    const key = away === false ? look.id : `${look.id}:${away}`;
     const hit = this.textures.get(key);
     if (hit) return hit;
-    const list = look.frames().map((c) => pixelTexture(away ? awayCanvas(c as HTMLCanvasElement) : c));
+    const list = look.frames().map((c) => pixelTexture(away === false ? c : awayCanvas(c as HTMLCanvasElement, away)));
     if (list.length > 0) this.textures.set(key, list);
     return list;
   }
 
-  private mix(from: THREE.Color, to: string, k: number): THREE.Color {
-    let c = this.tints.get(to);
-    if (!c) this.tints.set(to, (c = new THREE.Color(to)));
+  private mix(from: THREE.Color, to: string, k: number, away: Away): THREE.Color {
+    const key = `${to}:${away}`;
+    let c = this.tints.get(key);
+    if (!c) this.tints.set(key, (c = away === false ? new THREE.Color(to) : awayTint(to, away)));
     return from.clone().lerp(c, k);
   }
 }

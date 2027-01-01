@@ -1,5 +1,9 @@
 import { hullOf } from '../../sim/systems/hull';
 import type { HullKind } from '../../sim/systems/hull';
+import type { Entity } from '../../sim/entity';
+import type { World } from '../../sim/world';
+import { AWAY_GREEN, AWAY_VIOLET } from './anim';
+import type { Away } from './anim';
 import { pixelFrames } from './ksFx';
 import type { KsEffects, KsStage, StateLook } from './ksFx';
 
@@ -76,9 +80,14 @@ const shards = (kind: HullKind): HTMLCanvasElement[] => pixelFrames(96, 72, 7, (
   }
 });
 
+/** Auswärtsfarbe je Hülle: Rettungsschild = Technoclan, Panzerplatten = Myriaden, Schlammkruste = Terra-Former. */
+const AWAY: Record<HullKind, Away> = { rescue: true, bulwark: AWAY_GREEN, crust: AWAY_VIOLET };
+
 export function hullEffects(stage: KsStage): KsEffects {
+  const away = (kind: HullKind) => (world: World, e: Entity): Away => stage.away(world, e.owner) && AWAY[kind];
   const look = (kind: HullKind): StateLook => ({
     id: `hull-${kind}`,
+    away: away(kind),
     active: (world, e) => hullOf(world, e)?.kind === kind,
     frames: () => frames(kind),
     fps: kind === 'crust' ? 1 : 8,
@@ -94,6 +103,7 @@ export function hullEffects(stage: KsStage): KsEffects {
   const broke = new Map<number, { kind: HullKind; at: number }>();
   const burst = (kind: HullKind): StateLook => ({
     id: `hull-${kind}-break`,
+    away: away(kind),
     active: (world, e) => {
       const b = broke.get(e.id);
       return b?.kind === kind && world.tick - b.at < 0.45 * world.tps;
