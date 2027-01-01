@@ -1,0 +1,11 @@
+{"map":"felsenpass","foe":"myriaden","side":0,"win":true,"min":6.21,"calls":{"specialMud":5,"specialSnow":5,"specialForest":3,"specialRubble":24}}
+{"map":"felsenpass","foe":"myriaden","side":1,"win":true,"min":7.052499999999999,"calls":{"specialForest":3,"specialMud":6,"specialSnow":6,"specialRubble":20}}
+{"map":"schluchttal","foe":"myriaden","side":1,"win":true,"min":6.536666666666666,"calls":{"specialForest":3,"specialMud":6,"specialSnow":1,"specialRubble":23,"specialMeadow":1}}
+{"map":"felsenpass","foe":"technoclan","side":1,"win":true,"min":16.528333333333332,"calls":{"specialForest":4,"specialMud":6,"specialRubble":76,"specialSnow":2}}
+{"map":"felsenpass","foe":"technoclan","side":0,"win":true,"min":14.1275,"calls":{"specialMud":10,"specialSnow":4,"specialForest":4,"specialRubble":84}}
+{"map":"schluchttal","foe":"myriaden","side":0,"win":true,"min":14.050833333333333,"calls":{"specialForest":4,"specialMud":9,"specialRubble":73,"specialSnow":1}}
+{"map":"schluchttal","foe":"technoclan","side":0,"win":true,"min":6.739999999999999,"calls":{"specialMud":14,"specialForest":2,"specialRubble":27,"specialSnow":1}}
+{"map":"felsenpass-gross","foe":"myriaden","side":1,"win":true,"min":8.935,"calls":{"specialMud":7,"specialSnow":4,"specialRubble":41,"specialForest":5}}
+{"map":"schluchttal","foe":"technoclan","side":1,"win":true,"min":9.460833333333333,"calls":{"specialMud":11,"specialForest":2,"specialRubble":41}}
+{"map":"felsenpass-gross","foe":"myriaden","side":0,"win":true,"min":6.364166666666667,"calls":{"specialMud":6,"specialSnow":5,"specialRubble":22,"specialForest":1}}
+{"map":"felsenpass-gross","foe":"technoclan","side":1,"win":true,"min":6.7283333333333335,"calls":{"specialForest":3,"specialMud":6,"specialSnow":3,"specialRubble":27}}

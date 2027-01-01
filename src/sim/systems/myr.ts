@@ -14,6 +14,7 @@ import type { Hit } from './combat';
 import { defenseOf, woundsPerShot } from './hitmath';
 import { lifeCap } from './lifespan';
 import { controllerAt } from './influence';
+import { synergyDamageFactor } from './synergy';
 import { spawnPoint } from './production';
 import { buildingUpgradeLevel } from './factory';
 
@@ -197,11 +198,12 @@ export function tryLaunch(world: World, e: Entity, t: Entity, consumed: Map<Enti
   return true;
 }
 
-/** Weitwurf (Kniff Katapult, v2): geworfene Verspotter landen mit einem Aufprall. */
+/** Aufprall eines Wurfs (Schaden in einer gegnerischen Matsch-Lane geringer). Weitwurf (Kniff Katapult, v2): geworfene Verspotter landen mit einem Aufprall. */
 export function longThrowImpact(world: World, e: Entity, imp: { radius: number; damage: number } | undefined): { radius: number; damage: number } | undefined {
-  if (e.defId !== 'catapult' || !hasTrick(world, e.owner, 'longThrow')) return imp;
+  const mud = synergyDamageFactor(world, e);
+  if (e.defId !== 'catapult' || !hasTrick(world, e.owner, 'longThrow')) return imp && { radius: imp.radius, damage: imp.damage * mud };
   const L = TRICK.longThrow;
-  return { radius: Math.max(imp?.radius ?? 0, L.impactRadius), damage: (imp?.damage ?? 0) + L.impactDamage };
+  return { radius: Math.max(imp?.radius ?? 0, L.impactRadius), damage: ((imp?.damage ?? 0) + L.impactDamage) * mud };
 }
 
 /** Nächster eigener Verband dieser Art im Radius, der noch Modelle übrig hat. */

@@ -16,7 +16,7 @@ import type { ArmorClass } from '../sim/types';
 import { escapeHtml } from './format';
 import { BLOCKS } from '../data/verbund';
 import type { ProtocolId } from '../data/units';
-import { SYNERGY_GROUNDS, SYNERGY_NAMES, SYNERGY_TEXT } from '../sim/systems/synergy';
+import { SYNERGY_GROUNDS, SYNERGY_TEXT } from '../sim/systems/synergy';
 import { portrait } from './unitPortrait';
 import type { BuildingId } from '../data/buildings';
 import type { BuildingUpgradeDef, UpgradeDef } from '../data/factions';
@@ -140,11 +140,11 @@ export function factionEntries(f: FactionId): Entry[] {
       if (entry) entry.source += ` · ab Stufe ${ROMAN[fb.mix2.level]} auch als Beimischung (jeder ${fb.mix2.every}. Verband)`;
     }
     if (fb.former) {
-      add(fb.former, `jede Linienfabrik · jeder ${RULES.terraform.every}. Verband – formt die Lane-Farbe seiner Route (sonst den Boden seiner Fabrik)`);
-      // 26.10. spät: Das Wesen bestimmt der Boden unter dem 2×2-Block, nicht der Terraformer.
+      add(fb.former, `jede Linienfabrik · jeder ${RULES.terraform.every}. Verband – legt den führenden Boden seiner Lane (sonst den seiner Fabrik) und ruft das Wesen, das du dort vorgibst`);
+      // 01.01.: Das Wesen bestimmt die Vorgabe der Lane, ohne Vorgabe der Boden unter dem 2×2-Block.
       const ground = UNITS[fb.tiers[0]!].ground;
       const special = ({ meadow: 'specialMeadow', forest: 'specialForest', mud: 'specialMud', snow: 'specialSnow', rubble: 'specialRubble' } as const)[ground as 'meadow'];
-      if (special) add(special, `ruft der Terraformer auf einem 2×2-Block eigenen Bodens dieser Art – Naturspeicher: Fabrikstufe I ${RULES.terraform.storeByLevel[0]}, II ${RULES.terraform.storeByLevel[1]}, III ${RULES.terraform.storeByLevel[2]} Rufe; die Kacheln werden danach ${RULES.terraform.wasteSeconds} s Ödland`, id);
+      if (special) add(special, `ruft der Terraformer auf einem 2×2-Block eigenen Bodens (deine Vorgabe der Lane, sonst Boden dieser Art) – Naturspeicher: Fabrikstufe I ${RULES.terraform.storeByLevel[0]}, II ${RULES.terraform.storeByLevel[1]}, III ${RULES.terraform.storeByLevel[2]} Rufe; die Kacheln werden danach ${RULES.terraform.wasteSeconds} s Ödland`, id);
     }
   }
   for (const e of [...out]) {
@@ -329,8 +329,8 @@ export function renderCodex(state: CodexState): string {
 // ------------------------------------------------------------------ Eigenheiten (25.10.)
 
 /**
- * Eigenheiten der Fraktionen: Technoclan-Elite, Terra-Former-Lane-Synergien (je Lane), Myriaden-Besonderheiten.
- * Alles aus den Spieldaten (Protokolle, Synergie-Namen und -Texte).
+ * Eigenheiten der Fraktionen: Technoclan-Elite, Lane-Bonus der Terra-Former, Myriaden-Besonderheiten.
+ * Alles aus den Spieldaten (Protokolle, Böden und Wirkungstexte).
  */
 function traitsTab(state: CodexState): string {
   const f = state.faction;
@@ -535,14 +535,14 @@ function technoTraits(): string {
 
 function terraTraits(): string {
   const tname = (g: string): string => TERRAIN_LIST.find((t) => t.id === g)?.name ?? g;
-  const syn = SYNERGY_GROUNDS.map((g) => `<div class="cx-trait"><span class="cx-swatch" style="background:${TERRAIN_LIST.find((t) => t.id === g)?.color ?? '#888'}"></span><div><b>${escapeHtml(SYNERGY_NAMES[g] ?? '')} <em>${escapeHtml(tname(g))}</em></b><small>${escapeHtml(SYNERGY_TEXT[g] ?? '')}</small></div></div>`).join('');
+  const syn = SYNERGY_GROUNDS.map((g) => `<div class="cx-trait"><span class="cx-swatch" style="background:${TERRAIN_LIST.find((t) => t.id === g)?.color ?? '#888'}"></span><div><b>${escapeHtml(tname(g))}</b><small>${escapeHtml(SYNERGY_TEXT[g] ?? '')}</small></div></div>`).join('');
   return `<h3 class="cx-h3">Terra-Former</h3>${traitCards([
-    ['◩', 'Terraformer', 'Formt Boden und ruft darauf ein Wesen seiner Art.'],
+    ['◩', 'Terraformer', 'Legt Boden und ruft darauf das Wesen, das du der Lane vorgibst.'],
     ['▦', 'Eigener Boden', 'Wächter und Gerufene sind auf ihrem Boden stärker.'],
-    ['◌', 'Ödland', 'Nach einem Ruf ist der Boden kurz ausgelaugt.'],
+    ['◌', 'Ödland', 'Nach einem Ruf ist der Boden kurz ausgelaugt, dann kehrt er zurück.'],
   ])}
-    <h3 class="cx-h3">Lane-Synergien</h3>
-    <p class="cx-lede">Formst du genug von einem Boden in einer Lane, wirkt dort seine Synergie.</p>
+    <h3 class="cx-h3">Lane-Bonus</h3>
+    <p class="cx-lede">Liegen in einer Lane ${RULES.synergy.laneMin} eigene Kacheln eines Bodens, hilft er dort allen deinen Truppen. Natürlicher Boden zählt erst, wenn du ihn kaufst.</p>
     <div class="cx-traits">${syn}</div>`;
 }
 

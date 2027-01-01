@@ -464,7 +464,7 @@ export class World {
    * weitere (Index p × Kacheln + Kachel; 0 = frei).
    */
   readonly tileCooldown: Uint32Array;
-  /** Schlusssteine (26.10.): im Kampf geformter Boden (Kachel → Tick) – zählt erst nach laneDelay für Lanes, nie für Rufe. */
+  /** Schlusssteine (26.10.): im Kampf geformter Boden (Kachel → Tick) – zählt für die Lane sofort, für Rufe erst nach 4 × laneDelay. */
   readonly combatGround = new Map<number, number>();
   /** Kacheln, die zuletzt über einen Gelände-Kauf entstanden sind (für die Messung „Kauf bestellt ein Wesen“). */
   readonly boughtTiles = new Set<number>();
@@ -474,9 +474,9 @@ export class World {
   pack: [Record<Route, number>, Record<Route, number>] = [{ top: 0, mid: 0, bottom: 0 }, { top: 0, mid: 0, bottom: 0 }];
   /** Deckung hinter einem Steinwächter (Fels in der Brandung): Entity-IDs mit +1 Rüstung in diesem Tick. */
   coverIds = new Set<number>();
-  /** Terra-Former (26.10.): Ödland – bis zu diesem Tick bleibt die Kachel Ödland (0 = kein Ödland); danach der natürliche Boden. */
+  /** Terra-Former (26.10.): Ödland – bis zu diesem Tick bleibt die Kachel Ödland (0 = kein Ödland); danach der Boden davor (wasteGround). */
   readonly wasteUntil: Uint32Array;
-  /** Ödland aus eigenem Ruf (28.10.): Besitzer + 1 und der Boden davor (Terrain-Index + 1) – zählt für die Lane-Synergie weiter. */
+  /** Ödland aus eigenem Ruf (28.10.): Besitzer + 1 und der Boden davor (Terrain-Index + 1) – zählt für den Lane-Bonus weiter und kehrt danach zurück. */
   readonly wasteOwner: Uint8Array;
   /** Erdwall-Kacheln (28.10.): Besitzer + 1 (0 = kein Wall) – für Schusslinie und Schießscharte. */
   readonly wallOwner: Uint8Array;
@@ -485,7 +485,7 @@ export class World {
   readonly wasteGround: Uint8Array;
   /** Terra-Former: Lane-Synergie je Spieler (alle 5 s neu bestimmt, siehe systems/synergy.ts). */
   synergy: [SynergyState, SynergyState] = [NO_SYNERGY, NO_SYNERGY];
-  /** Nachlauf (26.10.): seit diesem Tick ist die Bedingung weg (−1 = besteht) – je Lane, Grundwirkung, Verstärkung. */
+  /** Nachlauf (26.10.): seit diesem Tick ist die Bedingung weg (−1 = besteht) – je Lane. */
   synergyHold: [SynergyHold, SynergyHold] = [newHold(), newHold()];
   /** Terra-Former: Schlammmonster-Gelege je Matschfeld (Index der 3×3-Zelle → gesammelte Sekunden), je Spieler. */
   readonly mudNests: [Map<number, number>, Map<number, number>] = [new Map(), new Map()];

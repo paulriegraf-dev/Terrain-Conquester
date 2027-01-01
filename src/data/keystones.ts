@@ -34,7 +34,7 @@ export interface KeystoneDoor {
 export const KEYSTONES: readonly KeystoneDef[] = [
   // Terra-Former
   { unit: 'specialMeadow', line: 'wardMeadow', name: 'Heimkehr', icon: '⌂', rule: 'Unter 50 % Leben zieht er sich auf eigene Wiese hinter der Front zurück, heilt dort in 5 s voll und greift wieder an.', rein: 'Einmal je Leben; ohne eigene Wiese in 12 Kacheln kein Rückzug; auf dem Rückzug markiert.' },
-  { unit: 'specialForest', line: 'wardForest', name: 'Wurzelgriff', icon: '⚘', rule: 'Nach dem Sprung über das Wurzelnetz hält er den nächsten Gegner 2 s fest.', rein: 'Alle 20 s, nur nach einem Sprung.' },
+  { unit: 'specialForest', line: 'wardForest', name: 'Wurzelgriff', icon: '⚘', rule: 'Nach dem Sprung in einen anderen Wald hält er den nächsten Gegner 2 s fest.', rein: 'Alle 20 s, nur nach einem Sprung.' },
   { unit: 'specialMud', line: 'wardMud', name: 'Schlammbett', icon: '≈', rule: 'Ein Einschlag auf Wiese oder Geröll hinterlässt eine Matschkachel (eigener Boden).', rein: 'Höchstens eine Kachel je 8 s; nie im gegnerischen Gebiet, nie auf Ödland.' },
   { unit: 'specialSnow', line: 'wardSnow', name: 'Weißer Tod', icon: '❄', rule: 'Die Frostwelle lässt auf seiner Kachel eigenen Schnee zurück; wer auf eigenem Schnee erstarrt, nimmt 25 % mehr Schaden.', rein: 'Nur jede zweite Welle; nie im gegnerischen Gebiet.' },
   { unit: 'specialRubble', line: 'wardRubble', name: 'Spalt', icon: '⚒', rule: 'Ein Aufschlag auf eigenem Geröll macht 20 s eine Gerölltreppe (eigene Fußtruppen 100 % statt 70 % Tempo); Erdwälle bricht er doppelt so schnell.', rein: 'Treppe nur auf eigenem Geröll.' },

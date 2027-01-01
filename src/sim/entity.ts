@@ -174,12 +174,10 @@ export interface Entity {
   pull?: { x: number; y: number; until: number; speed: number };
   /** Geschwächt bis Tick (Schlammschleuder): Tempo × speed, eigener Schaden × damage. */
   weaken?: { until: number; speed: number; damage: number };
-  /** Schaden über Zeit bis Tick (Lebenspunkte je Sekunde; Terra-Former-Synergien). */
+  /** Schaden über Zeit bis Tick (Lebenspunkte je Sekunde; Granitkern). */
   dot?: { until: number; dps: number; owner: PlayerId };
   /** Verschlammung (26.10. spät): Stufen (gebrochen = erwartete Treffer), letzter Treffer, Verursacher, Stärke fürs Verwunden. */
   mud?: { n: number; last: number; owner: PlayerId; strength: number };
-  /** Schneesturm (Terra-Former-Synergie): so viele Sekunden steht die Einheit schon im Sturm. */
-  storm?: number;
   /**
    * Technoclan (25.10.): Elite (ab 4 Bausteinen) mit ihrer Verbund-Prägung; berechnete Verbund-/Elite-Wirkungen
    * (`mods`, jede Sekunde neu), Grundwerte vor allen Aufschlägen, Ansitz (still seit Tick), Kopfschuss (letztes Ziel).

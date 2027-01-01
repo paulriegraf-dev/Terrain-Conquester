@@ -1,0 +1,25 @@
+ki-voll 0-felsenpass-technoclan-0 → offen 30.0 min
+ki-voll 0-felsenpass-gross-technoclan-0 → Sieg 13.8 min
+ki-voll 0-steilkueste-technoclan-0 → Sieg 6.6 min
+ki-voll 1-felsenpass-technoclan-0 → offen 30.0 min
+ki-voll 1-felsenpass-gross-technoclan-0 → Sieg 9.1 min
+ki-voll 1-steilkueste-technoclan-0 → offen 30.0 min
+lsenpass-myriaden-1 → Sieg 9.1 min
+ki-voll 0-felsenpass-gross-myriaden-1 → Sieg 7.0 min
+ki-voll 0-steilkueste-myriaden-1 → Sieg 6.4 min
+ki-voll 1-felsenpass-myriaden-1 → Sieg 7.5 min
+ki-voll 1-felsenpass-gross-myriaden-1 → Sieg 13.9 min
+ki-voll 0-schluchttal-technoclan-0 → offen 30.0 min
+ki-voll 0-schluchttal-gross-technoclan-0 → offen 30.0 min
+ki-voll 0-schluchtenland-technoclan-0 → Sieg 8.3 min
+ki-voll 1-schluchttal-technoclan-0 → Sieg 7.5 min
+ki-voll 1-schluchttal-gross-technoclan-0 → Sieg 8.7 min
+ki-voll 1-schluchtenland-technoclan-0 → Sieg 8.4 min
+1-schluchtenland-technoclan-1 → offen 30.0 min
+ki-voll 0-schluchttal-gross-myriaden-0 → offen 30.0 min
+ki-voll 0-schluchtenland-myriaden-0 → Sieg 5.7 min
+ki-voll 1-schluchttal-myriaden-0 → Sieg 6.7 min
+ki-voll 1-schluchttal-gross-myriaden-0 → Sieg 6.7 min
+ki-voll 1-schluchtenland-myriaden-0 → Sieg 9.8 min
+min
+ki-voll 1-schluchtenland-myriaden-1 → Sieg 14.8 min

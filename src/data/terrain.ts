@@ -64,7 +64,7 @@ export const TERRAIN_LIST: readonly TerrainDef[] = [
   {
     // Ödland (26.10.): Ort einer Beschwörung der Terra-Former – 150 s ohne Boden-Bonus, nicht formbar, kein Block für Rufe.
     id: 'waste', name: 'Ödland', char: '%', solid: true, blocksVision: false, leavesTracks: false, buildFactor: 1,
-    color: '#6b5a48', hint: 'Ausgelaugter Boden nach einer Beschwörung: kein Boden-Bonus, nicht formbar, nicht kaufbar. Nach einiger Zeit kehrt der natürliche Boden zurück.',
+    color: '#6b5a48', hint: 'Ausgelaugter Boden nach einer Beschwörung: kein Boden-Bonus, nicht formbar, nicht kaufbar. Nach einiger Zeit kehrt der Boden von vorher zurück.',
   },
 ];
 

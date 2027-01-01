@@ -390,6 +390,8 @@ export interface Rules {
     formSeconds: number; ritualSeconds: number; wasteSeconds: number; storeByLevel: readonly number[]; workRadius: number; startRadius: number; blockSide: number; ritualFirst: boolean; anyLineBlock: boolean; workPerSummon: number; stepAfterSummon: number; sprintOnSpawn: boolean; sprintWindow: number; formSecondsRoots: number; rootsStoreAtLevel: boolean; stripeSeconds: number; stripeLevel2: number; stripeLevel3: number; frontGap: number; retreatRadius: number; retreatSeconds: number; retreatGroup: number; retreatSpeed: number; maxPerFactory: number; lineSpeed: Record<string, number>; poolFree: number; poolDecay: number; poolFloor: number; poolStrong: number; advanceStep: number; frontOffset: number; cautionRadius: number; standoff: number; cautionMemory: number;
     /** 07.11. (Nutzer): Ist die eigene Basis bedrängt, weicht ein bedrohter Terraformer weit nach außen aus (weg von den Angreifern, an den Rand) statt zum nächsten Gebäude – dort ruft er weiter. */
     evadeBase: boolean;
+    /** Gekaufte Flächen, die ein Terra-Former gleichzeitig umbauen darf (andere Fraktionen: SWAP.maxParallel). */
+    maxParallel: number;
     preparedRadius: number; maxSummons: number; summonEvery: number; gorgeSeek: number; gorgeFactor: number; every: number; everyLevel2: number; level3Hp: number; tempoStep: number; summonNeedsRoom: boolean; lineResearch: boolean; seekGround: number;
   };
   /**
@@ -397,8 +399,13 @@ export interface Rules {
    * alle `eggSeconds` legt es ein Ei, bei `clutch` Eiern schlüpfen die Schlammmonster (höchstens `max` je Spieler).
    */
   mud: { fieldMin: number; eggSeconds: number; clutch: number; max: number };
-  /** Terra-Former: Lane-Synergien (siehe systems/synergy.ts). */
-  synergy: { every: number; laneMin: number; triple: number; stormPerSecond: number; stormMax: number; hailDps: number };
+  /**
+   * Terra-Former: Lane-Bonus (siehe systems/synergy.ts). Gezählt wird alle `every` s; ab `laneMin` eigenen Kacheln wirkt der führende
+   * Boden, ein anderer löst ihn erst mit `leadMargin` Kacheln Vorsprung ab. Die Boni gelten in der ganzen Lane (neutral = ohne Wirkung):
+   * Schnee: Tempo der Gegner × `snowSpeed` (neutral 1) · Matsch: Schaden gegnerischer Einheiten × `mudDamage` (1) · Wiese: eigenes Tempo
+   * × `meadowSpeed` (1) · Wald: eigenes Ausweichen + `forestEvasion` (0) · Geröll: eigener Durchschlag + `rubbleAp` (0).
+   */
+  synergy: { every: number; laneMin: number; leadMargin: number; snowSpeed: number; mudDamage: number; meadowSpeed: number; forestEvasion: number; rubbleAp: number };
   /** Gebäude ganz in einer Basis-Bauzone sind befestigt und nehmen nur diesen Anteil an Schaden. */
   baseBuildingDamageTaken: number;
   /**
@@ -628,11 +635,11 @@ export const RULES: Rules = {
   // 23.10. abends: Terraformer formen die Umgebung (2 s je Kachel), rufen nach 4 s Ritual, 90 s Abklingzeit je Kachel
   terraform: {
     formSeconds: 1.5, ritualSeconds: 4, wasteSeconds: 150, storeByLevel: [3, 4, 5], workRadius: 2, startRadius: 6, blockSide: 2, ritualFirst: false, anyLineBlock: true, workPerSummon: 4, stepAfterSummon: 3, sprintOnSpawn: true, sprintWindow: 8, formSecondsRoots: 1.2, rootsStoreAtLevel: false, stripeSeconds: 6, stripeLevel2: 6, stripeLevel3: 12, frontGap: 4, retreatRadius: 6, retreatSeconds: 12, retreatGroup: 3, retreatSpeed: 1.6, maxPerFactory: 1, lineSpeed: { meadowhall: 1.2, mudpit: 1.2 / 1.15 }, poolFree: 999, poolDecay: 0.08, poolFloor: 0.5, poolStrong: 2, advanceStep: 1.5, frontOffset: 2, cautionRadius: 11, standoff: 8, cautionMemory: 8, evadeBase: true,
-    preparedRadius: 16, maxSummons: 0, summonEvery: 10, gorgeSeek: 6, gorgeFactor: 3, every: 4, everyLevel2: 3, level3Hp: 1.25, tempoStep: 0.18, summonNeedsRoom: true, lineResearch: true, seekGround: 2,
+    preparedRadius: 16, maxSummons: 0, summonEvery: 10, gorgeSeek: 6, gorgeFactor: 3, every: 4, everyLevel2: 3, level3Hp: 1.25, tempoStep: 0.18, summonNeedsRoom: true, lineResearch: true, seekGround: 2, maxParallel: 8,
   },
   // 30.10. (Nutzer): höchstens 1 lebender Terraformer je Fabrik (vorher 2), Naturspeicher 3 / 4 / 5 Rufe je Stufe (vorher 4 / 6 / 8).
   mud: { fieldMin: 9, eggSeconds: 10, clutch: 3, max: 15 },
-  synergy: { every: 5, laneMin: 12, triple: 1.5, stormPerSecond: 0.1, stormMax: 0.4, hailDps: 3 },
+  synergy: { every: 5, laneMin: 45, leadMargin: 4, snowSpeed: 0.7, mudDamage: 0.8, meadowSpeed: 1.25, forestEvasion: 0.5, rubbleAp: 1 },
   // Gelände in der eigenen Hälfte (23.10.): 3 Vorbereitungs-Flächen mehr, danach dort 10 statt 15 Energie und 2 statt 3 s
   shaping: { prepExtra: 3, homeCost: 0.67, homeSeconds: 0.67 },
   // Notfallverlegung (22.10., Entwurf des Nutzers): doppelt so stark, 25 s, einmal je Flügel.

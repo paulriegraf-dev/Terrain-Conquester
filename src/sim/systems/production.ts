@@ -12,7 +12,6 @@ import { productionFactor } from './market';
 import { clutchSize, layEgg } from './myr';
 import { buildingUpgradeLevel } from './factory';
 import type { UnitId } from '../../data/units';
-import { synergyProduction } from './synergy';
 import { becomeElite, refreshTech } from './verbund';
 import { eliteBirth } from './tricks';
 
@@ -43,7 +42,7 @@ export function updateProduction(world: World): void {
 export function productionSpeed(world: World, owner: PlayerId, part: PartId): number {
   const boost = world.tick < world.players[owner].emergency.bonusUntil ? world.rules.emergency.bonusProduction : 1;
   const siege = hqUnderAttack(world, owner) ? world.rules.hqSiege.production : 1; // 07.11.: belagertes HQ
-  return (boost * siege * (world.phase.productionMult ?? 1) * synergyProduction(world, owner)) / productionFactor(world, owner, part);
+  return (boost * siege * (world.phase.productionMult ?? 1)) / productionFactor(world, owner, part);
 }
 
 /** Einspielen (24.10.): Faktor einer Fabrik, die schon eine Weile bei derselben Einheit bleibt (1 = noch nicht). */

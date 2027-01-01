@@ -20,7 +20,7 @@ import { RING16 } from '../math';
 import { lineClear } from './movement';
 import { assess } from './emergency';
 import {
-  hasSynergy, laneOfRow, laneSynergy, mudClutchRate, mudLeash, synergyCamouflage, synergySaveBonus, synergySpeedFactor, synergyTick, updateSynergy,
+  laneOfRow, laneSynergy, synergySpeedFactor, synergyTick, updateSynergy,
 } from './synergy';
 
 /**
@@ -31,7 +31,7 @@ import {
  *   wer den Boden geformt hat und in wessen Gebiet er liegt (auch natürlicher und gegnerischer Boden). Der Hainhüter
  *   ist Gestaltwandler: auf jedem Boden bekommt er den Bonus des Wächters dieser Art.
  * - **Eigener Boden:** Bodenart der Linie auf einer Kachel, die der Spieler selbst umgeformt hat (Gelände formen,
- *   Vorbereitung, Terraformer – world.formed). Er zählt für das Rufen, die Schlammmonster und die Lane-Synergien.
+ *   Vorbereitung, Terraformer – world.formed). Er zählt für das Rufen, die Schlammmonster und den Lane-Bonus.
  * - **Terraformer:** langsam, stets ein Stück nach vorn (beim Halten höchstens bis kurz hinter die eigene Grenze).
  *   Er formt möglichst viele Kacheln in seiner Umgebung (je Kachel rules.terraform.formSeconds), auch Kacheln
  *   anderer eigener Linien ohne Abklingzeit. Liegt ein 2×2-Block eigener Kacheln seiner Art ohne Abklingzeit bei
@@ -39,7 +39,7 @@ import {
  *   (world.tileCooldown) – der nächste Terraformer muss weiter nach vorn.
  * - **Schlammmonster:** Eigene Matschfelder (3×3) legen Eier; ein volles Gelege schlüpft. Schlammmonster bleiben
  *   an der Leine – in der Nähe eigenen Matschs.
- * - **Lane-Synergien:** siehe synergy.ts (Wurzelnetz nur mit zwei Wald-Lanes).
+ * - **Lane-Bonus:** siehe synergy.ts. Streifen, Terraformer und Ödland erhalten den führenden Boden einer Lane.
  * - **Landformer (Held):** viele eigene Verbände → verschmilzt Gelände (dort zählt jeder Boden als eigener),
  *   wenige → kopiert eine gerufene Einheit in seiner Nähe.
  */
@@ -156,13 +156,13 @@ export function slowDown(world: World, o: Entity, until: number, factor: number)
   o.slow = cur && world.tick < cur.until ? { until: Math.max(cur.until, until), factor: Math.min(cur.factor, factor) } : { until, factor };
 }
 
-/** Tempo-Faktor durch Boden, Bremsen, Schwächung und Synergien (für die Bewegung). Bremsen zusammen höchstens 60 %. */
+/** Tempo-Faktor durch Boden, Bremsen, Schwächung und Schnee-Lane (für die Bewegung). Bremsen zusammen höchstens 60 %. */
 export function groundSpeedFactor(world: World, e: Entity): number {
   let slow = 1;
   if (e.slow && world.tick < e.slow.until) slow *= e.slow.factor;
   if (e.weaken && world.tick < e.weaken.until) slow *= e.weaken.speed;
-  const syn = synergySpeedFactor(world, e);
-  let f = Math.max(0.4, slow * Math.min(1, syn)) * Math.max(1, syn);
+  slow *= synergySpeedFactor(world, e); // Lane-Bonus Schnee
+  let f = Math.max(0.4, slow);
   f *= trickSpeed(world, e); // Anlauf, Weidegang (v2)
   const gb = e.tf?.gb;
   if (gb?.speed) f *= gb.speed;
@@ -175,16 +175,16 @@ export function dugInFactor(e: Entity): number {
   return e.tf?.gb?.dugIn?.damageTaken ?? 1;
 }
 
-/** Rüstungsbonus auf Boden der eigenen Art (Steinwächter, Frontbrecher) und aus Synergien. */
-export function groundSaveBonus(world: World, e: Entity): number {
-  return (e.tf?.gb?.save ?? 0) + (e.tf ? synergySaveBonus(world, e) : 0);
+/** Rüstungsbonus auf Boden der eigenen Art (Steinwächter, Frontbrecher). */
+export function groundSaveBonus(e: Entity): number {
+  return e.tf?.gb?.save ?? 0;
 }
 
 /** Tarnung: Der Gegner sieht e nur aus so vielen Kacheln (null = normal sichtbar). */
 export function camouflageRange(world: World, e: Entity): number | null {
   if (!e.tf) return null;
-  const camo = e.tf.gb?.camouflage ?? synergyCamouflage(world, e);
-  if (camo === null || camo === undefined) return null;
+  const camo = e.tf.gb?.camouflage;
+  if (camo === undefined) return null;
   // Technoclan-Elite mit Weitsicht (25.10.): entdeckt Getarnte in ihrer Sicht.
   for (const d of world.detectors[e.owner === 0 ? 1 : 0]) if (sq(d.x - e.pos.x) + sq(d.y - e.pos.y) <= d.r * d.r) return null;
   // Sensorstation (Station): entdeckt Getarnte in ihrem Abschnitt.
@@ -199,18 +199,30 @@ export function cooling(world: World, i: number, _p: PlayerId): boolean {
   return world.grid.terrain[i] === TERRAIN_INDEX.waste;
 }
 
-/** Ödland (26.10.): abgelaufenes Ödland wird wieder natürlicher Boden der Karte (nicht der geformte). */
+/** Ödland (26.10.): abgelaufenes Ödland kehrt als der eigene Boden zurück, der vor dem Ruf dort lag (01.01.2027). */
 function expireWaste(world: World): void {
   if (world.tick % world.tps !== 0) return;
   for (let i = 0; i < world.wasteUntil.length; i++) {
     const until = world.wasteUntil[i]!;
     if (until === 0 || world.tick < until) continue;
-    world.wasteUntil[i] = 0;
-    world.wasteOwner[i] = 0;
-    world.wasteGround[i] = 0;
-    if (world.grid.terrain[i] === TERRAIN_INDEX.waste) world.grid.setTerrain(i, world.map.terrain[i]!);
-    world.combatGround.delete(i);
+    if (world.grid.terrain[i] !== TERRAIN_INDEX.wall) endWaste(world, i); // unter einem Erdwall erst, wenn der Wall fällt (removeWall)
   }
+}
+
+/** Das Ödland dieser Kachel ist um: vorheriger eigener Boden samt Besitzer; ohne Merker der natürliche Boden der Karte. */
+export function endWaste(world: World, i: number): void {
+  const owner = world.wasteOwner[i]!;
+  const t = world.grid.terrain[i];
+  // Ein Umbau, der beim Ruf schon lief, hat hier inzwischen neuen Boden gelegt: der bleibt.
+  if (t === TERRAIN_INDEX.waste || t === TERRAIN_INDEX.wall) {
+    world.grid.setTerrain(i, owner ? world.wasteGround[i]! - 1 : world.map.terrain[i]!);
+    world.formed[i] = owner;
+    if (owner) world.players[(owner - 1) as PlayerId].vision.learn(i);
+  }
+  world.wasteUntil[i] = 0;
+  world.wasteOwner[i] = 0;
+  world.wasteGround[i] = 0;
+  world.combatGround.delete(i);
 }
 
 /** Naturspeicher eines neuen Terraformers (26.10.): nach Fabrikstufe der Linie, dazu die Einheiten-Upgrades „Naturspeicher“. Füllt sich nie nach. */
@@ -233,7 +245,8 @@ function initialStore(world: World, e: Entity): number {
 /**
  * Fabrikstufe der Linienfabrik (26.10. spät): Stufe II formt den Streifen ihrer Lane (Wegpunkt-Zeile ± 1) vom Rand der
  * eigenen Basiszone bis stripeLevel2 Kacheln vor die eigene Gebietsgrenze, Stufe III bis stripeLevel3 – eine Kachel je
- * stripeSeconds, nur neutralen oder gegnerischen Boden, nie eigene Kacheln (auch nicht anderer Linien).
+ * stripeSeconds, nur neutralen oder gegnerischen Boden, nie eigene Kacheln (auch nicht anderer Linien). Er legt den
+ * führenden Boden der Lane, damit er den Lane-Bonus nicht kippt; liegt dort noch nichts Eigenes, den seiner Fabrik.
  */
 function updateStripes(world: World): void {
   const every = Math.round(world.rules.terraform.stripeSeconds * world.tps);
@@ -242,8 +255,7 @@ function updateStripes(world: World): void {
     const fb = world.players[e.owner].faction.buildings[e.defId as BuildingId];
     if (!fb?.former) continue;
     if ((world.tick + e.id) % every !== 0) continue;
-    const chosen = world.players[e.owner].laneGround?.[e.producer.route];
-    const ground = chosen ? TERRAIN_INDEX[chosen] : TERRAIN_INDEX[UNITS[fb.tiers[0]!].ground!]; // Lane-Umschalter (28.10.)
+    const ground = TERRAIN_INDEX[world.synergy[e.owner].lead[ROUTES.indexOf(e.producer.route)] ?? UNITS[fb.tiers[0]!].ground!];
     const reach = e.producer.level >= 3 ? world.rules.terraform.stripeLevel3 : world.rules.terraform.stripeLevel2;
     const i = stripeCell(world, e.owner, e.producer.route, reach);
     if (i === null) continue;
@@ -312,23 +324,22 @@ const SPECIAL_OF: Readonly<Record<number, UnitId>> = Object.fromEntries(
 );
 
 /**
- * Welchen Boden formt dieser Terraformer (26.10. spät)? Die Lane-Farbe seiner Route (vorherrschender eigener Boden ab
- * 12 Kacheln); ohne Farbe den Boden der Fabrik, die ihn gebaut hat.
+ * Welchen Boden formt dieser Terraformer? Den führenden eigenen Boden seiner Lane (auch unter der Schwelle) – was liegt,
+ * breitet sich aus. Liegt dort nichts Eigenes: die Vorgabe der Lane, sonst den Boden der Fabrik, die ihn gebaut hat.
  */
 export function formerGround(world: World, e: Entity, def: UnitDef = UNITS[e.defId as UnitId]): number {
-  // 28.10.: vom Spieler gewählter Boden der Lane hat Vorrang (Lane-Umschalter).
-  const chosen = world.players[e.owner].laneGround?.[e.mover!.route];
-  if (chosen) return TERRAIN_INDEX[chosen];
-  const lane = world.synergy[e.owner].lanes[ROUTES.indexOf(e.mover!.route)];
-  if (lane) return TERRAIN_INDEX[lane];
+  const ground = world.synergy[e.owner].lead[ROUTES.indexOf(e.mover!.route)] ?? world.players[e.owner].laneGround[e.mover!.route];
+  if (ground) return TERRAIN_INDEX[ground];
   const b = e.fromBuilding !== undefined ? world.get(e.fromBuilding) : undefined;
   const ward = b ? world.players[e.owner].faction.buildings[b.defId as BuildingId]?.tiers[0] : undefined;
   const g = ward ? UNITS[ward].ground : undefined;
   return TERRAIN_INDEX[g ?? def.ground!];
 }
 
-/** Welches Wesen ruft er auf diesem Block? Der Boden des Blocks; Mischblock: der Boden unter ihm (sonst sein Boden). */
+/** Welches Wesen ruft er auf diesem Block? Die Vorgabe der Lane; ohne sie der Boden des Blocks, Mischblock: der Boden unter ihm (sonst sein Boden). */
 function specialFor(world: World, e: Entity, cells: number[], ground: number): UnitId {
+  const chosen = world.players[e.owner].laneGround[e.mover!.route];
+  if (chosen) return SPECIAL_OF[TERRAIN_INDEX[chosen]]!;
   const t0 = world.grid.terrain[cells[0]!]!;
   if (cells.every((i) => world.grid.terrain[i] === t0) && SPECIAL_OF[t0]) return SPECIAL_OF[t0]!;
   const under = world.grid.terrain[world.grid.index(Math.floor(e.pos.x), Math.floor(e.pos.y))]!;
@@ -353,20 +364,11 @@ export function convertible(world: World, i: number, p: PlayerId, ground: number
   if (ownGroundTile(world, i, p, ground) || world.locked[i] || g.structure[i] !== 0) return false;
   if (g.terrain[i] === TERRAIN_INDEX.waste) return false;
   // Erntehelfer (26.10. abends): nur neutraler und gegnerischer Boden – eigene Kacheln anderer Linien bleiben stehen.
-  if (world.rules.terraform.anyLineBlock && world.formed[i] === p + 1 && !rechoose(world, i, p, ground)) return false;
+  if (world.rules.terraform.anyLineBlock && world.formed[i] === p + 1) return false;
   if (!TERRAIN_LIST[g.terrain[i]!]!.solid || g.terrain[i] === TERRAIN_INDEX.wall) return false;
   if (world.map.buildZone[i] === BUILD_ZONE.base) return false;
   if (cooling(world, i, p)) return false;
   return !world.swaps.some((s) => s.index === i);
-}
-
-/**
- * Lane-Umschalter (28.10.): Hat der Spieler für die Lane dieser Kachel einen Boden gewählt und formt der Terraformer
- * genau diesen, darf er auch eigene Kacheln anderer Art umformen – der alte Boden bleibt sonst liegen.
- */
-function rechoose(world: World, i: number, p: PlayerId, ground: number): boolean {
-  const chosen = world.players[p].laneGround?.[laneOfRow(world, Math.floor(i / world.grid.width))];
-  return !!chosen && TERRAIN_INDEX[chosen] === ground;
 }
 
 function blockCells(world: World, r: CellRect): number[] {
@@ -1005,7 +1007,7 @@ function updateMudNests(world: World): void {
           nests.delete(key);
           continue;
         }
-        const sec = (nests.get(key) ?? 0) + mudClutchRate(world, p, cy * NEST + 1);
+        const sec = (nests.get(key) ?? 0) + 1;
         if (sec < rules.eggSeconds * rules.clutch) {
           nests.set(key, sec);
           continue;
@@ -1050,7 +1052,7 @@ export function nearOwnGround(world: World, p: PlayerId, ground: number, x: numb
 export function leashOk(world: World, e: Entity, t: Entity, charging = false): boolean {
   const def = UNITS[e.defId as UnitId];
   if (!def.leash || !def.ground) return true;
-  const radius = charging && def.charge ? Math.max(def.charge.reach, mudLeash(world, e.owner, def.leash.radius, e.pos.y)) : mudLeash(world, e.owner, def.leash.radius, e.pos.y);
+  const radius = charging && def.charge ? Math.max(def.charge.reach, def.leash.radius) : def.leash.radius;
   return nearOwnGround(world, e.owner, TERRAIN_INDEX[def.ground], t.pos.x, t.pos.y, radius);
 }
 
@@ -1071,16 +1073,14 @@ function updateLeashed(world: World, e: Entity, def: UnitDef): void {
 
 // ------------------------------------------------------------------ Fähigkeiten
 
-/** Frostwelle (Lawinenrufer): Gegner auf Schnee im Radius kurz einfrieren (Raureif: auch im eigenen Wald, länger). */
+/** Frostwelle (Lawinenrufer): Gegner auf Schnee im Radius kurz einfrieren. */
 function frostWave(world: World, e: Entity, f: { every: number; radius: number; stun: number }): void {
   const tf = e.tf!;
   if (world.tick < tf.nextAbility) return;
   // Kältekern (v2): Frostwelle größer.
-  const radius = f.radius + (hasTrick(world, e.owner, 'coldCore') ? TRICK.coldCore.waveRadius : 0) + (laneSynergy(world, e.owner, e.pos.y, 'snow') ? 1 : 0);
+  const radius = f.radius + (hasTrick(world, e.owner, 'coldCore') ? TRICK.coldCore.waveRadius : 0);
   const r2 = radius * radius;
   const snow = TERRAIN_INDEX.snow;
-  const forest = TERRAIN_INDEX.forest;
-  const rime = hasSynergy(world, e.owner, 'forest', 'snow');
   const whiteDeath = e.defId === 'specialSnow' && hasKeystone(world, e.owner, 'specialSnow');
   let hit = 0;
   for (const o of world.entities) {
@@ -1089,12 +1089,11 @@ function frostWave(world: World, e: Entity, f: { every: number; radius: number; 
     const dy = o.pos.y - e.pos.y;
     if (dx * dx + dy * dy > r2) continue;
     const t = world.grid.terrain[world.grid.index(Math.floor(o.pos.x), Math.floor(o.pos.y))];
-    const inForest = rime && t === forest;
-    if (t !== snow && !inForest) continue;
-    o.stunnedUntil = Math.max(o.stunnedUntil ?? 0, world.tick + Math.round(f.stun * (inForest ? 1.5 : 1) * world.tps));
+    if (t !== snow) continue;
+    o.stunnedUntil = Math.max(o.stunnedUntil ?? 0, world.tick + Math.round(f.stun * world.tps));
     // Weißer Tod: wer auf eigenem Schnee des Lawinenrufers erstarrt, nimmt mehr Schaden.
     const oi = world.grid.index(Math.floor(o.pos.x), Math.floor(o.pos.y));
-    if (whiteDeath && t === snow && world.formed[oi] === e.owner + 1) o.frail = { until: o.stunnedUntil, factor: world.rules.keystone.frostBonus };
+    if (whiteDeath && world.formed[oi] === e.owner + 1) o.frail = { until: o.stunnedUntil, factor: world.rules.keystone.frostBonus };
     hit++;
   }
   if (hit === 0) return; // Welle nur, wenn sie jemanden trifft – sonst bereit bleiben
@@ -1111,7 +1110,7 @@ function frostWave(world: World, e: Entity, f: { every: number; radius: number; 
   world.emit({ type: 'frost', owner: e.owner, pos: { x: e.pos.x, y: e.pos.y }, radius });
 }
 
-/** Wurzelnetz – nur mit der Synergie zweier Wald-Lanes (Hainhüter; Waldrand: auch Steppenjäger). */
+/** Wurzelnetz (Hainhüter) – nur in einer Lane mit Wald-Bonus. */
 function rootsFor(world: World, e: Entity): { every: number; chance: number; cooldown: number } | null {
   // v2 (16.11.): nur in einer Wald-Lane, Sprung innerhalb derselben Lane.
   if (e.defId !== 'specialForest' || !laneSynergy(world, e.owner, e.pos.y, 'forest')) return null;
@@ -1121,7 +1120,7 @@ function rootsFor(world: World, e: Entity): { every: number; chance: number; coo
 /**
  * Wurzelnetz: sofort zu einer eigenen Waldfläche auf einer anderen Lane, wenn dort Gegner stehen (Hilferuf) oder
  * die eigene Lane übervoll ist (Gedränge) – sonst mit einer Chance im Takt `every`. Ziel: eigene Waldkachel im
- * eigenen oder umkämpften Gebiet. Felswurzeln: Beim Ankommen schlägt ein Steinbrocken ein.
+ * eigenen oder umkämpften Gebiet.
  */
 function rootsJump(world: World, e: Entity, r: { every: number; chance: number; cooldown: number }): void {
   const tf = e.tf!;
@@ -1157,14 +1156,6 @@ function rootsJump(world: World, e: Entity, r: { every: number; chance: number; 
   e.mover!.passedWaypoint = false;
   if (e.weapon) e.weapon.targetId = 0;
   tf.nextAbility = world.tick + Math.round(r.cooldown * world.tps);
-  if (hasSynergy(world, e.owner, 'forest', 'rubble')) {
-    for (const o of world.entities) {
-      if (!o.alive || o.kind !== 'unit' || o.owner === e.owner) continue;
-      if ((o.pos.x - e.pos.x) * (o.pos.x - e.pos.x) + (o.pos.y - e.pos.y) * (o.pos.y - e.pos.y) > 2.25) continue;
-      o.hp -= Math.min(25, o.hp);
-      if (o.hp <= 1e-6) world.destroy(o, e.owner);
-    }
-  }
   world.emit({ type: 'roots', owner: e.owner, from, to: { x: e.pos.x, y: e.pos.y } });
   noteJump(world, e); // Harzborke (v2)
   rootGrip(world, e); // Wurzelgriff (Schlussstein Hainhüter)
@@ -1213,8 +1204,7 @@ export function ambushFactor(world: World, e: Entity): number {
 }
 
 /**
- * Treffer-Effekte: Frost (Frostwächter immer leicht, auf Schnee stärker), Schwächung (Schlammschleuder),
- * Synergien (Gefrorener Schlamm: Schlammmonster bremsen; Schlammlawine: Schlammschleuder macht Schaden über Zeit).
+ * Treffer-Effekte: Frost (Frostwächter immer leicht, auf Schnee stärker), Schwächung (Schlammschleuder).
  */
 export function onHit(world: World, shooter: Entity, target: Entity): void {
   if (shooter.tf) shooter.tf.lastShot = world.tick;
@@ -1228,9 +1218,7 @@ export function onHit(world: World, shooter: Entity, target: Entity): void {
   onTerraHit(world, shooter, target); // Zäher Schlamm (Sog), Granitkern (Splitter)
   if (def.hitWeaken) {
     const w = def.hitWeaken;
-    const longer = laneSynergy(world, shooter.owner, shooter.pos.y, 'mud') ? 1 : 0; // Schlammmonster-Lane (v2)
-    target.weaken = { until: world.tick + Math.round((w.seconds + longer) * world.tps), speed: w.speed, damage: w.damage };
-    if (hasSynergy(world, shooter.owner, 'mud', 'rubble')) target.dot = { until: world.tick + 3 * world.tps, dps: 4, owner: shooter.owner };
+    target.weaken = { until: world.tick + Math.round(w.seconds * world.tps), speed: w.speed, damage: w.damage };
   }
   // Schlammschleuder (25.10.): jeder `every`-te Angriff macht die Kachel des Ziels dauerhaft zu Matsch.
   if (def.mudOnHit) {
@@ -1246,7 +1234,6 @@ export function onHit(world: World, shooter: Entity, target: Entity): void {
       }
     }
   }
-  if (shooter.defId === 'mudling' && hasSynergy(world, shooter.owner, 'mud', 'snow')) slowDown(world, target, world.tick + Math.round(1.5 * world.tps), 0.7);
   const ti = world.grid.index(Math.floor(target.pos.x), Math.floor(target.pos.y));
   // Schlammbett (Schlussstein Schlammschleuder): Einschlag auf Wiese oder Geröll → eine Matschkachel (je Verband alle bedEvery s).
   if (shooter.defId === 'specialMud' && hasKeystone(world, shooter.owner, 'specialMud')) {

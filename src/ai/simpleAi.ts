@@ -185,7 +185,14 @@ export const AI_TUNING: {
   seenDefense: boolean; agingPush: boolean; smartResearch: 'off' | 'myr' | 'all'; myrHound: boolean; tfPrep: boolean; seenDefenseMyr: boolean; buildFirst: boolean; learned: boolean; liveAdapt: boolean; liveLossBoost: number; buyForStorers: boolean; synergyBuys: boolean; keystones: boolean; aiBreakerDefense: boolean; aiBreaker: boolean; homeMeadow: boolean; tfStrictBuys: boolean; tfSpawnBuy: boolean; tfSpawnBuyEvery: number; aiCenter: boolean; centerRoute: boolean; researchFrom: number; routeCalm: number; convertCalm: number;
   /** Nachtrag G (26.10. spät): Dauerspähen, Aufgebot, Nachschub, Vorratskauf, Trichter, Belagerung an die Spitze. */
   buys: { watch: boolean; rush: boolean; surge: boolean; stock: boolean; funnel: boolean; siegeLead: boolean };
-  plans: { synergy: boolean; verbund: boolean; adapt: boolean; synergyBuy: boolean; buyEvery: number; keepLanes: boolean };
+  plans: { synergy: boolean; verbund: boolean; adapt: boolean; synergyBuy: boolean; keepLanes: boolean };
+  /**
+   * Terra-Former, Lane-Bonus (01.01.2027). `prep`: in der Vorbereitung zwei Lanes mit Plan-Boden über die Schwelle bringen (Schalter zum
+   * Messen; der ähnliche Versuch tfPrep war 8:16 statt 14:9). `lage`: ohne bestätigten Konter richtet sich die Vorgabe nach der Lage
+   * statt Automatisch (aus: rief zur Hälfte Frontbrecher, 39 entschiedene Partien 36:3, Median 8,6 min).
+   * Ab `from` Fabriken kauft die KI eine Lane nach der anderen auf die Schwelle: höchstens ein Kauf je `every` s und `max` große Käufe je Lane – wenn nur noch 8 Kacheln fehlen, immer.
+   */
+  lane: { prep: boolean; lage: boolean; from: number; every: number; max: number };
   counterLine: { on: boolean; hysteresis: number; share: number; budget: number };
   marketWar: { on: boolean; takt: number; gap: number; selfLimit: number; ausweichenAb: number };
   intel: { on: boolean; maxAge: number; deceive: boolean };
@@ -244,7 +251,8 @@ export const AI_TUNING: {
   tactic: { on: boolean; pushAt: number; pushHold: number; pushEarly: number; pushStop: number; aggressionShift: number; lateShift: number; reinforceAt: number; reinforceCalm: number; centerFloor: number; centerAbort: number; secureAt: number; secureStop: number; thinkTicks: number; dwell: number; pushRatio: number };
 } = { saveUntilFactories: 4, lateWaves: false, lateGatherSeconds: 40, lateFocus: false, focusSeconds: 120, seenDefense: false, agingPush: false, smartResearch: 'all', myrHound: true, tfPrep: false, seenDefenseMyr: true, buildFirst: true, learned: true, liveAdapt: true, liveLossBoost: 1, buyForStorers: true, synergyBuys: true, keystones: true, aiBreakerDefense: true, aiBreaker: true, homeMeadow: true, tfStrictBuys: false, tfSpawnBuy: true, tfSpawnBuyEvery: 20, aiCenter: true, centerRoute: true, researchFrom: 180, routeCalm: 40, convertCalm: 90,
   buys: { watch: true, rush: true, surge: true, stock: true, funnel: true, siegeLead: true },
-  plans: { synergy: true, verbund: true, adapt: true, synergyBuy: true, buyEvery: 15, keepLanes: true },
+  plans: { synergy: true, verbund: true, adapt: true, synergyBuy: true, keepLanes: true },
+  lane: { prep: true, lage: false, from: 3, every: 4, max: 12 },
   counterLine: { on: true, hysteresis: 120, share: 0.4, budget: 70 },
   marketWar: { on: true, takt: 45, gap: 0.3, selfLimit: 1.3, ausweichenAb: 1.4 },
   intel: { on: true, maxAge: 40, deceive: true },
@@ -367,6 +375,7 @@ export class SimpleAi {
   /** Zuletzt selbst umgebaute Flächen (Mitte) → Tick – gegen Hin-und-her-Käufe. */
   private readonly shapedAt = new Map<number, number>();
   private lastPlanBuy = -1e9;
+  private readonly laneBuys: Record<Route, number> = { top: 0, mid: 0, bottom: 0 };
   /** Gesehene Klassen je Route (abklingend, Halbwertszeit 45 s) und letzte Messung (alle 30 s) für die Hysterese. */
   private readonly seenLane: Record<Route, Record<SeenClass, number>> = {
     top: { infantry: 0, light: 0, heavy: 0, mass: 0 }, mid: { infantry: 0, light: 0, heavy: 0, mass: 0 }, bottom: { infantry: 0, light: 0, heavy: 0, mass: 0 },
@@ -477,6 +486,12 @@ export class SimpleAi {
         }
       });
     }
+    // Terra-Former, Lane-Bonus (AI_TUNING.lane.prep): zwei Lanes abwechselnd mit je fünf 3×3-Flächen ihres Plan-Bodens, der Rest ist Reserve.
+    if (AI_TUNING.lane.prep && me.faction.id === 'terraformer') {
+      const plan = SYNERGY_PLAN[world.players[1 - this.player]!.faction.id][mapKind(world.map.def.id)][0]!;
+      const fields = this.zoneOrder(world).slice(0, 2).map((r) => this.prepFields(world, r, planGround(plan, r)));
+      for (let k = 0; k < 6; k++) for (const f of fields) if (f[k]) plans.push(f[k]!);
+    }
     for (const a of anchors) {
       if (!a) continue;
       const ahead = 3 + this.rng.int(3);
@@ -503,6 +518,30 @@ export class SimpleAi {
       if (!checkPrep(world, this.player, p.x, p.y, p.terrain).ok) continue;
       out.push({ type: 'prepTerrain', x: p.x, y: p.y, terrain: p.terrain });
       left--;
+    }
+    return out;
+  }
+
+  /** Bis zu sechs überlappungsfreie 3×3-Flächen für die Vorbereitung in dieser Lane, von der eigenen Grenze nach hinten – volle zuerst. */
+  private prepFields(world: World, lane: Route, ground: TerrainId): { x: number; y: number; terrain: TerrainId }[] {
+    const a = holdAnchor(world, this.player, lane);
+    if (!a) return [];
+    const spots: { x: number; y: number; cells: number[]; d: number }[] = [];
+    for (let y = 0; y < world.grid.height; y++) {
+      if (laneOfRow(world, y - 1) !== lane || laneOfRow(world, y + 1) !== lane) continue;
+      for (let x = 0; x < world.grid.width; x++) {
+        const c = checkPrep(world, this.player, x, y, ground);
+        if (c.ok && c.cells.length >= 6) spots.push({ x, y, cells: c.cells, d: (x + 0.5 - a.pos.x) ** 2 + (y + 0.5 - a.pos.y) ** 2 });
+      }
+    }
+    spots.sort((p, q) => q.cells.length - p.cells.length || p.d - q.d || p.y - q.y || p.x - q.x);
+    const taken = new Set<number>();
+    const out: { x: number; y: number; terrain: TerrainId }[] = [];
+    for (const s of spots) {
+      if (out.length >= 6) break;
+      if (s.cells.some((i) => taken.has(i))) continue;
+      for (const i of s.cells) taken.add(i);
+      out.push({ x: s.x, y: s.y, terrain: ground });
     }
     return out;
   }
@@ -601,36 +640,43 @@ export class SimpleAi {
    * Schlammschleudern (Belagerung, Flächenschaden).
    */
   /**
-   * Terra-Former, Lage-Ruf (31.10., nach Pauls Partie): Statt den Lane-Boden nach Uhr umzustellen, liest die KI die Lage
-   * jeder Lane und kauft vor einem rufbereiten Terraformer (Speicher voll, kein fertiger Block) einen Block des Bodens,
-   * dessen Wesen die Lage braucht. Der Lane-Boden selbst (Plan, Streifen) bleibt unberührt.
-   * Nach Paul (31.10.): erst viele von einem Typ, dann die anderen nachziehen.
-   * - Bis `front` Frontbrecher/Hainhüter auf der Lane stehen: Frontbrecher (Geröll).
+   * Terra-Former, Vorgabe je Lane (01.01.2027; vorher Lage-Ruf vom 31.10. nach Pauls Partie, der dafür fremden Boden kaufte):
+   * welches Wesen die Terraformer rufen – der Boden der Lane und ihr Bonus bleiben davon unberührt.
+   * - Bestätigte vorherrschende Panzerung (zwei Messungen) auf der Lane: ihr Konter (COUNTER_LINE).
+   * - Sonst ab `from` s nach Lage, erst viele von einem Typ: bis `front` Frontbrecher/Hainhüter auf der Lane stehen, Frontbrecher.
    * - Danach unter Druck (Gegner im eigenen Drittel, Druck unter hot): weiter Frontbrecher, gegen leichte Truppen Lawinenrufer.
    * - Sonst (neutral oder Angriff): Steppenjäger zum Drücken, je `mudPer` Steppenjäger eine Schlammschleuder dahinter.
+   * Steht die Vorgabe, kauft sie vor einem rufbereiten Terraformer ohne fertigen Block einen Block des Bodens, den er ohnehin formt.
    */
   private tfGround(world: World): Command | null {
     const T = AI_TUNING.tfGround;
     const me = world.players[this.player];
     const bb = this.boardMem.board;
-    if (!T.on || !bb || me.faction.id !== 'terraformer' || world.seconds < T.from) return null;
-    if (world.tick - this.lastGround < T.dwell * world.tps) return null;
+    if (!T.on || !bb || me.faction.id !== 'terraformer') return null;
     const n = { front: { top: 0, mid: 0, bottom: 0 }, meadow: { top: 0, mid: 0, bottom: 0 }, mud: { top: 0, mid: 0, bottom: 0 } };
     for (const e of world.entities) {
       if (!e.alive || e.kind !== 'unit' || e.owner !== this.player || !e.mover) continue;
       const k = e.defId === 'specialRubble' || e.defId === 'specialForest' ? 'front' : e.defId === 'specialMeadow' ? 'meadow' : e.defId === 'specialMud' ? 'mud' : null;
       if (k) n[k][e.mover.route]++;
     }
+    for (const r of ROUTES) {
+      const L = bb.lanes[r];
+      const cls = this.domNow[r] === this.domPrev[r] ? this.domNow[r] : null;
+      let want: TerrainId | null;
+      if (cls) want = COUNTER_LINE[cls];
+      else if (world.seconds < T.from || !AI_TUNING.lane.lage) want = null;
+      else if (n.front[r] < T.front) want = 'rubble';
+      else if (L.enemyInOwnThird > 0 && L.pressure < T.hot) want = L.armor.heavy >= L.armor.light + L.armor.infantry ? 'rubble' : 'snow';
+      else want = n.mud[r] * T.mudPer < n.meadow[r] ? 'mud' : 'meadow';
+      if (want === me.laneGround[r] || world.tick - this.lastCall[r] < T.dwell * world.tps) continue;
+      this.lastCall[r] = world.tick;
+      return { type: 'setLaneGround', route: r, ground: want as 'meadow' | 'forest' | 'mud' | 'snow' | 'rubble' | null };
+    }
+    if (world.seconds < T.from || world.tick - this.lastGround < T.dwell * world.tps) return null;
     const dir = this.player === 0 ? 1 : -1;
     for (const e of world.entities) {
       if (e.owner !== this.player || !e.mover || !formerNeedsBlock(world, e)) continue;
-      const r = e.mover.route;
-      const L = bb.lanes[r];
-      let want: TerrainId;
-      if (n.front[r] < T.front) want = 'rubble';
-      else if (L.enemyInOwnThird > 0 && L.pressure < T.hot) want = L.armor.heavy >= L.armor.light + L.armor.infantry ? 'rubble' : 'snow';
-      else want = n.mud[r] * T.mudPer < n.meadow[r] ? 'mud' : 'meadow';
-      if (TERRAIN_INDEX[want] === formerGround(world, e)) continue; // formt er ohnehin – der Speicher-Kauf reicht
+      const want = TERRAIN_LIST[formerGround(world, e)]!.id;
       for (const ahead of [2, 3, 1, 4]) {
         for (const dy of [0, -1, 1, -2, 2]) {
           const x = Math.floor(e.pos.x) + dir * ahead;
@@ -646,6 +692,7 @@ export class SimpleAi {
     return null;
   }
   private lastGround = -1e9;
+  private readonly lastCall: Record<Route, number> = { top: -1e9, mid: -1e9, bottom: -1e9 };
   private earlyFoundry: boolean | null = null;
 
   private myr(world: World): boolean {
@@ -2178,7 +2225,9 @@ export class SimpleAi {
     }
     // Terra-Former: eigenen Boden dort formen, wo die eigenen Verbände stehen – an der Grenze, im
     // eigenen Gebiet (nur dort gelten die Boden-Boni). Sonst wie alle: den Gegner bremsen.
-    const own = gorge ? null : this.ownGroundChoice(world, route);
+    // Hat die Lane einen Bonus, nur dessen Boden – anderer würde ihn Kachel für Kachel abtragen.
+    const bonus = world.synergy[this.player].lanes[ROUTES.indexOf(route)]!;
+    const own = gorge ? null : bonus ?? this.ownGroundChoice(world, route);
     if (own) {
       for (const back of [1, 2, 0]) {
         for (const dy of [0, -2, 2, -1, 1]) {
@@ -2191,6 +2240,10 @@ export class SimpleAi {
           }
         }
       }
+    }
+    if (bonus && !gorge) {
+      this.lastShape = world.tick - 10 * world.tps;
+      return null;
     }
     const terrain: TerrainId = gorge ? 'gorge' : this.bestSlowdown();
     for (const ahead of [3, 2, 4, 1]) {
@@ -2210,30 +2263,34 @@ export class SimpleAi {
   }
 
   /**
-   * Synergie-Plan halten und erreichen (KI-Patch 26.10., plans.synergyBuy): Fehlen einer Lane höchstens 8 Kacheln bis
-   * zur Plan-Farbe – oder verliert sie ihre Farbe (Nachlauf läuft) –, kauft die KI dort 2×2 des Plan-Bodens. Vor jeder
-   * anderen Gelände-Ausgabe, höchstens einer je plans.buyEvery s, nur mit Energie über dem Puffer.
+   * Lane-Bonus erreichen und halten (01.01.2027, AI_TUNING.lane; vorher nur die letzten 8 Kacheln): eine Lane nach der anderen auf
+   * die Schwelle, die mit den wenigsten fehlenden Kacheln zuerst. Läuft ein Bonus gerade aus, wird zuerst sein Boden nachgekauft.
+   * Vor jeder anderen Gelände-Ausgabe, nur mit Energie über dem Puffer.
    */
   private planBuy(world: World): Command | null {
     const me = world.players[this.player];
+    const T = AI_TUNING.lane;
     if (!this.laneGround || !AI_TUNING.plans.synergyBuy || me.faction.id !== 'terraformer') return null;
-    if (world.tick - this.lastPlanBuy < AI_TUNING.plans.buyEvery * world.tps || this.spare(world) < 40) return null;
+    if (world.tick - this.lastPlanBuy < T.every * world.tps || this.spare(world) < 40) return null;
     const counts = laneCounts(world, this.player);
-    const min = world.rules.synergy.laneMin;
-    const hold = world.synergyHold[this.player];
-    const lanes = [...ROUTES].sort((a, b) => (hold.lanes[ROUTES.indexOf(b)]! >= 0 ? 1 : 0) - (hold.lanes[ROUTES.indexOf(a)]! >= 0 ? 1 : 0));
-    for (const r of lanes) {
-      const ground = this.laneGround[r];
-      const have = counts[ROUTES.indexOf(r)]![SYNERGY_GROUNDS.indexOf(ground)] ?? 0;
-      const fading = hold.lanes[ROUTES.indexOf(r)]! >= 0;
-      if (have >= min && !fading) continue;
-      if (min - have > 8 && !fading) continue;
-      const buy = this.synergyBuy(world, r, ground);
-      if (buy) {
-        this.lastPlanBuy = world.tick;
-        me.stats.synergyBuys++;
-        return buy;
-      }
+    const { laneMin, leadMargin } = world.rules.synergy;
+    const big = this.ownBuildings(world).filter((b) => b.producer).length >= T.from;
+    const lanes = ROUTES.map((r, k) => {
+      const active = world.synergy[this.player].lanes[k]!;
+      const fading = world.synergyHold[this.player].lanes[k]! >= 0;
+      const ground = active ?? this.laneGround![r];
+      const g = SYNERGY_GROUNDS.indexOf(ground);
+      const rival = Math.max(...counts[k]!.filter((_, i) => i !== g));
+      return { r, ground, fading, missing: active && !fading ? 0 : Math.max(laneMin, active ? 0 : rival + leadMargin) - counts[k]![g]! };
+    }).filter((l) => l.missing > 0 && (l.missing <= 8 || (big && this.laneBuys[l.r] < T.max)));
+    lanes.sort((a, b) => Number(b.fading) - Number(a.fading) || a.missing - b.missing);
+    for (const l of lanes) {
+      const buy = this.synergyBuy(world, l.r, l.ground, [2, 3, 4, 1, 5, 6, 7, 8, 9, 10]);
+      if (!buy) continue;
+      this.lastPlanBuy = world.tick;
+      if (l.missing > 8) this.laneBuys[l.r]++;
+      me.stats.synergyBuys++;
+      return buy;
     }
     return null;
   }
@@ -2695,7 +2752,7 @@ export class SimpleAi {
 
   /**
    * Terra-Former: Fabrik einer Lane umwidmen, wenn dort eine andere Linie geplant ist und kein Bauplatz frei ist
-   * (sonst baut decideBuild die neue Fabrik). Nie die Fabrik, die die Lane-Farbe der aktiven Synergie trägt.
+   * (sonst baut decideBuild die neue Fabrik). Der Lane-Bonus hängt nicht an der Fabrik: Streifen legen den führenden Boden.
    */
   private planConvert(world: World): Command | null {
     const me = world.players[this.player];
@@ -2706,18 +2763,12 @@ export class SimpleAi {
     if (this.ownBuildings(world).some((b) => b.producer?.job?.kind === 'convert')) return null;
     // 30.10.: Höchstens ein Umwidmen-Befehl je convertCalm Sekunden (vorher derselbe Befehl 7× in 3 s, wenn er nicht griff).
     if (world.tick - this.lastConvert < AI_TUNING.convertCalm * world.tps) return null;
-    const syn = world.synergy[this.player];
     for (const r of ROUTES) {
       const want = GROUND_BUILDING[this.laneGround[r]];
       if (!want) continue;
       const onLane = this.ownBuildings(world).filter((b) => b.producer && b.producer.route === r);
       if (onLane.some((b) => b.defId === want)) continue;
-      const cand = onLane
-        .filter((b) => {
-          const g = UNITS[b.producer!.unit].ground;
-          return !(syn.base && g && (g === syn.base || g === syn.accent) && syn.lanes[ROUTES.indexOf(r)] === g);
-        })
-        .sort((a, b) => a.producer!.level - b.producer!.level || a.id - b.id)[0];
+      const cand = onLane.sort((a, b) => a.producer!.level - b.producer!.level || a.id - b.id)[0];
       if (!cand) continue;
       this.lastConvert = world.tick;
       return { type: 'convertFactory', entityId: cand.id, to: want };

@@ -60,7 +60,7 @@ describe('Nach-Patch 28.10.', () => {
     assert.equal(fireBlocked(world, foe, sniper), true, 'der Gegner schießt nicht zurück durch den Wall');
   });
 
-  it('Lane-Umschalter: Terraformer formen den gewählten Boden – auch über eigenen Boden anderer Art', () => {
+  it('Vorgabe der Lane: eigener Boden anderer Art bleibt liegen, sie gilt fürs Formen nur ohne eigenen Boden', () => {
     const world = new World({ map: openMap, seed: 1, rules: smallBases, ...tf });
     const f = world.addUnit(0, UNITS.terraformer, { x: 6.5, y: 7.5 }, 'mid');
     const i = world.grid.index(7, 7);
@@ -69,8 +69,12 @@ describe('Nach-Patch 28.10.', () => {
     const snow = TERRAIN_INDEX.snow;
     assert.equal(convertible(world, i, 0, snow), false, 'ohne Wahl bleibt eigener Matsch liegen');
     world.step([{ player: 0, cmd: { type: 'setLaneGround', route: laneOfRow(world, 7), ground: 'snow' } }]);
-    assert.equal(formerGround(world, f), f.mover!.route === laneOfRow(world, 7) ? snow : formerGround(world, f));
-    assert.equal(convertible(world, i, 0, snow), true, 'mit Wahl Schnee: eigener Matsch wird umgeformt');
+    f.mover!.route = laneOfRow(world, 7);
+    assert.equal(convertible(world, i, 0, snow), false, 'auch mit Vorgabe Schnee bleibt eigener Matsch liegen');
+    assert.equal(formerGround(world, f), TERRAIN_INDEX.mud, 'er formt, was in der Lane liegt');
+    const fresh = new World({ map: openMap, seed: 1, rules: smallBases, ...tf });
+    fresh.players[0].laneGround.mid = 'snow';
+    assert.equal(formerGround(fresh, fresh.addUnit(0, UNITS.terraformer, { x: 6.5, y: 4.5 }, 'mid')), snow, 'ohne eigenen Boden: die Vorgabe');
   });
 
   it('Scharte: haltender Scharfschütze rückt an den eigenen Wall, wenn dahinter ein Gegner steht', () => {

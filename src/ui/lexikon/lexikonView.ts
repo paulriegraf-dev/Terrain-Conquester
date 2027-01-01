@@ -601,10 +601,10 @@ const TRAITS={
     {k:'gelege',t:'Gelege',l:'Die Brut lässt ihre Verbände gemeinsam schlüpfen.',m:'Die Myr-Brut sammelt ihre Verbände im Gelege und lässt sie gemeinsam schlüpfen.',v:{units:['drone','bomber','hound']}},
     {k:'nichts',t:'Nichts geht verloren',l:'Sphären zerfallen in Drohnen.',m:'Fällt eine Battlesphäre, zerfällt sie in Drohnen.',v:{units:['sphere','drone']}}],
   terraformer:[
-    {k:'tf',t:'Terraformer',l:'Formt Boden und ruft darauf ein Wesen seiner Art.',m:'Der Terraformer formt den Boden seiner Lane und ruft auf einem 2×2-Block das Wesen dieses Bodens.',v:{units:['terraformer'],terr:'meadow'}},
+    {k:'tf',t:'Terraformer',l:'Legt Boden und ruft darauf ein Wesen.',m:'Der Terraformer legt den führenden Boden seiner Lane und ruft auf einem 2×2-Block ein Wesen. Welches, gibst du je Lane im Menü „Boden“ vor.',v:{units:['terraformer'],terr:'meadow'}},
     {k:'boden',t:'Eigener Boden',l:'Wächter und Gerufene sind auf ihrem Boden stärker.',m:'Wächter und Gerufene bekommen auf ihrem eigenen Boden ihren Boden-Bonus.',v:{units:['wardMeadow'],terr:'meadow'}},
-    {k:'oed',t:'Ödland',l:'Nach einem Ruf ist der Boden kurz ausgelaugt.',m:'Nach einer Beschwörung wird der Boden zu Ödland: kurz nicht formbar, kein Boden-Bonus.',v:{terr:'waste'}},
-    {k:'syn',t:'Lane-Synergien',l:'Genug eigener Boden in einer Lane weckt seine Synergie.',m:'Formst du genug von einem Boden in einer Lane, wirkt dort seine Synergie.',v:{terr:'forest'},list:'syn'}]};
+    {k:'oed',t:'Ödland',l:'Nach einem Ruf ist der Boden kurz ausgelaugt.',m:'Nach einer Beschwörung wird der Boden zu Ödland: kurz nicht formbar, Wächter und Gerufene sind dort nicht stärker. Für den Lane-Bonus zählt er weiter, danach kehrt er zurück.',v:{terr:'waste'}},
+    {k:'syn',t:'Lane-Bonus',l:'Genug eigener Boden in einer Lane hilft dort allen deinen Truppen.',m:'Liegen in einer Lane '+LAND.laneMin+' eigene Kacheln eines Bodens, hilft er dort allen deinen Truppen. Natürlicher Boden zählt erst, wenn du ihn kaufst.',v:{terr:'forest'},list:'syn'}]};
 const KEYS_OF=f=>LAND.keys.filter(k=>k.faction===f);
 function trList(){return TRAITS[FK[fac]];}
 /* Bild eines Merkmals in einem Kasten: Bodenbild als Grund, Figuren 1× bodenbündig, ggf. Symbol */

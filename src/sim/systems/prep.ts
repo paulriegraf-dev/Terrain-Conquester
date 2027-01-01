@@ -21,6 +21,11 @@ export function inOwnHalf(world: World, p: PlayerId, x: number): boolean {
   return left ? x + 0.5 < mid : x + 0.5 > mid;
 }
 
+/** Terra-Former: Boden, der schon die gewünschte Art hat, aber nicht der eigene ist – kaufen oder vorbereiten macht ihn zum eigenen (Lane-Bonus). */
+export function claimable(world: World, p: PlayerId, i: number): boolean {
+  return world.players[p].faction.id === 'terraformer' && world.formed[i] !== p + 1;
+}
+
 export function checkPrep(world: World, p: PlayerId, x: number, y: number, terrain: TerrainId): PrepCheck {
   const cells: number[] = [];
   const fail = (reason: string): PrepCheck => ({ ok: false, reason, cells });
@@ -45,7 +50,7 @@ export function checkPrep(world: World, p: PlayerId, x: number, y: number, terra
         if (center) reason = 'Nur auf freiem, festem Boden';
         continue;
       }
-      if (TERRAIN_LIST[grid.terrain[i]!]!.id === terrain) continue;
+      if (TERRAIN_LIST[grid.terrain[i]!]!.id === terrain && !claimable(world, p, i)) continue;
       cells.push(i);
     }
   }

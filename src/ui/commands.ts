@@ -25,6 +25,7 @@ import { ROUTES, ROUTE_NAMES } from '../sim/types';
 import type { Stance, World } from '../sim/world';
 import { STANCES, STANCE_NAMES } from '../sim/world';
 import type { Route } from '../sim/types';
+import { LANE_CREATURES, groundName, laneBonusViews } from './laneBonus';
 import type { ViewState } from './view';
 
 /**
@@ -167,7 +168,7 @@ function mainCommands(ctx: CommandContext): CommandSet {
     const set = ROUTES.filter((r) => p.laneGround[r]).length;
     buttons.push({
       id: 'lane-ground', glyph: '◫', label: set ? `Boden ${set}/3` : 'Boden', key: 'b', disabled: !canAct,
-      tip: 'Boden je Lane: wähle, welchen Boden die Terraformer auf jeder Lane formen. Sie formen dann auch eigenen Boden anderer Art um und rufen das Wesen des neuen Bodens. Die Synergie entsteht erst, wenn der Boden liegt.',
+      tip: 'Boden je Lane: was liegt, was noch zum Lane-Bonus fehlt – und welches Wesen die Terraformer dort rufen.',
       action: 'menu', data: { menu: 'ground' },
     });
   }
@@ -205,7 +206,7 @@ function mainCommands(ctx: CommandContext): CommandSet {
   }
   buttons.push({
     id: 'terrain', glyph: '≋', label: 'Gelände', key: 't', disabled: !canAct,
-    tip: `Gelände formen: eine ${SWAP.brush}×${SWAP.brush}-Fläche im eigenen Gebiet und bis ${SHAPING_REACH} Kacheln davor umbauen (ab ${SWAP.cost} Energie pro Fläche) – auch Schluchten graben.${p.faction.id === 'terraformer' ? ' Geformter Boden zählt für deine Terraformer: Auf einem fertigen 2×2-Block ihrer Art rufen sie nach kurzem Ritual (jeder Ruf kostet einen Punkt Naturspeicher, die Kacheln werden 150 s Ödland).' : ''} Anklicken oder darüberziehen.`,
+    tip: `Gelände formen: eine ${SWAP.brush}×${SWAP.brush}-Fläche im eigenen Gebiet und bis ${SHAPING_REACH} Kacheln davor umbauen (ab ${SWAP.cost} Energie pro Fläche) – auch Schluchten graben.${p.faction.id === 'terraformer' ? ' Eigener Boden zählt für den Lane-Bonus, natürlicher erst, wenn du ihn kaufst. Auf einem 2×2-Block eigenen Bodens rufen deine Terraformer nach kurzem Ritual (jeder Ruf kostet einen Punkt Naturspeicher; die Kacheln sind 150 s Ödland, danach kehrt dein Boden zurück).' : ''} Anklicken oder darüberziehen.`,
     action: 'menu', data: { menu: 'terrain' },
   });
   return { title: 'Befehle', buttons };
@@ -273,31 +274,38 @@ function frontCommands(ctx: CommandContext): CommandSet {
   return { title: 'Fronten', buttons, columns: 5 };
 }
 
-/** Lane-Umschalter (28.10.): je Route Automatisch oder eine der fünf Bodenarten – kein Cooldown. */
-const LANE_GROUNDS = ['meadow', 'forest', 'mud', 'snow', 'rubble'] as const;
+/**
+ * Menü „Boden“ (28.10., neu 01.01.): je Lane, was liegt (Lane-Bonus) und was die Terraformer rufen. Die Wahl bestimmt nur
+ * das Wesen – Automatisch oder eines der fünf –, der Boden bleibt liegen. Kein Cooldown.
+ */
 function groundCommands(ctx: CommandContext): CommandSet {
   const { world, view, canAct } = ctx;
-  const p = world.players[view.human ?? 0];
-  const buttons: CommandButton[] = [];
-  ROUTES.forEach((r, row) => {
+  const me = view.human ?? 0;
+  const info = (id: string, glyph: string, label: string, tip: string): CommandButton => ({ id, glyph, label, key: '', disabled: true, spacer: true, tip, action: 'none' });
+  const buttons: CommandButton[] = [info('lg-note', '', 'Wähle, welches Wesen die Terraformer dieser Lane rufen. Dein Boden bleibt liegen.', ''), backButton()];
+  laneBonusViews(world, me).forEach((v, row) => {
+    const r = v.route;
     const keys = ['123456', 'qwertz', 'asdfgh'][row]!;
-    const cur = p.laneGround[r];
-    buttons.push({
-      id: `lg-${r}-auto`, glyph: `${ROUTE_GLYPH[r]}∗`, label: 'Auto', key: keys[0]!, disabled: !canAct, pressed: cur === null,
-      tip: `${ROUTE_NAMES[r]}: automatisch – die Terraformer formen die Lane-Farbe (vorherrschender eigener Boden) oder den Boden ihrer Fabrik.`,
-      action: 'laneGround', data: { route: r, ground: '' },
-    });
-    LANE_GROUNDS.forEach((g, k) => {
-      const t = TERRAIN_LIST[TERRAIN_INDEX[g]]!;
+    const cur = world.players[me].laneGround[r];
+    const creature = LANE_CREATURES.find(([g]) => g === cur)?.[1];
+    buttons.push(
+      info(`lg-${r}-lies`, ROUTE_NAMES[r], `liegt: ${v.ground ? `${groundName(v.ground)} ${v.state === 'fade' ? 'noch ' : ''}${v.text}` : 'noch nichts'}`, v.tip),
+      info(`lg-${r}-calls`, '', `ruft: ${creature ? UNITS[creature].name : 'je nach Boden'}`, creature ? `${ROUTE_NAMES[r]}: Terraformer rufen ${UNITS[creature].name}, egal welcher Boden liegt.` : `${ROUTE_NAMES[r]}: Das Wesen passt zum Boden, auf dem der Terraformer ruft.`),
+      {
+        id: `lg-${r}-auto`, glyph: 'Auto', label: 'Auto', key: keys[0]!, disabled: !canAct, pressed: cur === null,
+        tip: `${ROUTE_NAMES[r]}: automatisch – das Wesen passt zum Boden, auf dem der Terraformer ruft.`,
+        action: 'laneGround', data: { route: r, ground: '' },
+      },
+    );
+    LANE_CREATURES.forEach(([g, unit], k) => {
       buttons.push({
-        id: `lg-${r}-${g}`, glyph: `${ROUTE_GLYPH[r]}${t.char === '.' ? '·' : t.char}`, label: t.name, key: keys[k + 1]!, disabled: !canAct, pressed: cur === g,
-        tip: `${ROUTE_NAMES[r]}: Terraformer formen ${t.name} – auch über eigenen Boden anderer Art – und rufen das ${t.name}-Wesen, sobald ein 2×2-Block liegt.`,
+        id: `lg-${r}-${g}`, glyph: UNITS[unit].letter, label: UNITS[unit].name, key: keys[k + 1]!, disabled: !canAct, pressed: cur === g,
+        tip: `${ROUTE_NAMES[r]}: ${UNITS[unit].name} rufen (${groundName(g)}) – ${UNITS[unit].role}.`,
         action: 'laneGround', data: { route: r, ground: g },
       });
     });
-    if (row === 0) buttons.push(backButton());
   });
-  return { title: 'Boden je Lane', buttons, columns: 7 };
+  return { title: 'Boden je Lane', buttons, columns: 6 };
 }
 
 /** Vorbereitungsphase: Bodenart wählen (1–5) und „Bereit“. */

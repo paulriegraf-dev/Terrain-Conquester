@@ -8,6 +8,8 @@
  * Liest nur den Spielzustand; Befehle laufen wie gehabt über game.ts.
  */
 import { ICONS, type IconName } from './icons';
+import { laneBonusViews } from './laneBonus';
+import { terrainIconHtml } from './terrainIcons';
 import { MARKET_LEVELS, PART_IDS, PARTS } from '../data/market';
 import { TERRAIN_LIST } from '../data/terrain';
 import { FACTION_COLOR, type Hd2dRenderer } from '../render/hd2d/renderer3d';
@@ -88,7 +90,7 @@ export class HudC {
   private readonly root: HTMLElement;
   private readonly el: {
     energy: HTMLElement; income: HTMLElement; units: HTMLElement; clock: HTMLElement; gate: HTMLElement;
-    lanes: HTMLElement; market: HTMLElement; center: HTMLElement; centerIco: HTMLElement | null; centerCell: HTMLElement | null; feed: HTMLElement; pops: HTMLElement;
+    lanes: HTMLElement; grounds: HTMLElement; market: HTMLElement; center: HTMLElement; centerIco: HTMLElement | null; centerCell: HTMLElement | null; feed: HTMLElement; pops: HTMLElement;
     viewBar: HTMLElement; mini: HTMLCanvasElement; miniCap: HTMLElement;
   };
   private last = 0;
@@ -111,7 +113,7 @@ export class HudC {
       <div class="c-cell c-energy" title="Energie"><span class="c-lbl">Energie</span><span class="c-ico">${ICONS.bolt}</span><b data-k="energy">0</b><small data-k="income"></small><small class="c-units" data-k="units"></small></div>
       <div class="c-cell c-clock" title="Spielzeit"><span class="c-lbl">Zeit</span><span class="c-ico">${ICONS.clock}</span><b data-k="clock">0:00</b></div>
       <button type="button" class="c-cell c-ks" data-action="c-keystones" title="Uhr und nächstes Schlussstein-Fenster – Klick zeigt deine Schlusssteine (Taste K wählt)"><span class="c-lbl">Schlussstein</span><small data-k="gate"></small></button>
-      <button type="button" class="c-cell" data-action="c-fronts" title="Frontlage je Lane (Anteil am Gebiet) und Haltung – Klick öffnet die Fronten (⇧A)"><span class="c-lbl">Lanes</span><div class="c-lanes" data-k="lanes"></div></button>
+      <button type="button" class="c-cell" data-action="c-fronts" title="Frontlage je Lane (Anteil am Gebiet) und Haltung – Klick öffnet die Fronten (⇧A)"><span class="c-lbl">Lanes</span><div class="c-lanes" data-k="lanes"></div><div class="c-grounds" data-k="grounds" hidden>${ROUTES.map(() => '<span class="c-gr"><span class="c-gi"></span><span class="c-gb"><i></i></span><small></small></span>').join('')}</div></button>
       <button type="button" class="c-cell" data-action="c-pop" data-pop="market" title="Markt (Lage von vor 5 s, Prozent = Änderung zu 20 s davor) – Klick öffnet den Markt"><span class="c-lbl">Markt</span><div class="c-mkt" data-k="market"></div></button>
       <div class="c-cell c-center" data-k="centerCell" title="Kartenmitte: Wer sie ununterbrochen hält, öffnet sofort das nächste Schlussstein-Tor."><span class="c-lbl">Mitte</span><span class="c-ico" data-k="centerIco">${ICONS.target}</span><b data-k="center">offen</b></div>`);
     // Kurzmeldungen
@@ -144,7 +146,7 @@ export class HudC {
     (gridWrap ?? frame).append(pops);
     const q = (k: string): HTMLElement => (hud.querySelector(`[data-k="${k}"]`) ?? view.querySelector(`[data-k="${k}"]`)) as HTMLElement;
     this.el = {
-      energy: q('energy'), income: q('income'), units: q('units'), clock: q('clock'), gate: q('gate'), lanes: q('lanes'),
+      energy: q('energy'), income: q('income'), units: q('units'), clock: q('clock'), gate: q('gate'), lanes: q('lanes'), grounds: q('grounds'),
       market: q('market'), center: q('center'), centerIco: hud.querySelector('[data-k="centerIco"]'), centerCell: hud.querySelector('[data-k="centerCell"]'), feed, pops, viewBar: q('viewbar'),
       mini: view.querySelector('canvas')!, miniCap: view.querySelector('.c-mini-cap')!,
     };
@@ -458,6 +460,7 @@ export class HudC {
       return `<span class="c-ln">${LANE_SHORT[r]}</span><span class="c-sg${pend ? ' pend' : ''}" data-stance="${shown}" title="${LANE_NAME[r]}: ${STANCE_NAMES[st]}${pend ? ` → ${STANCE_NAMES[pend.stance]} in ${left} s` : ''}">${ICONS[STANCE_ICON[shown]]}</span><span class="c-sn">${STANCE_NAMES[pend ? pend.stance : st]}${pend ? ` ${left} s` : ''}</span>`;
     }).join('');
     set(this.el.lanes, lanes, true);
+    this.updateGrounds(world, me);
     // Markt
     const mv = marketView(world, me);
     const mkt = PART_IDS.map((id) => {
@@ -497,6 +500,38 @@ export class HudC {
       b.classList.toggle('on', on);
     }
     this.drawMiniBase(world, view);
+  }
+
+  /**
+   * Lane-Bonus der Terra-Former (01.01.) neben den Haltungen: je Lane Boden, Balken bis zur Schwelle und Zahl, darüber ein
+   * Haken, im Nachlauf die Restzeit. Die Zeilen bleiben stehen und werden nur geändert, sonst risse das Aufleuchten ab.
+   */
+  private updateGrounds(world: World, me: PlayerId): void {
+    const on = world.players[me].faction.id === 'terraformer';
+    this.root.classList.toggle('tf', on);
+    this.el.grounds.hidden = !on;
+    if (!on) return;
+    laneBonusViews(world, me).forEach((v, k) => {
+      const row = this.el.grounds.children[k] as HTMLElement;
+      const [icon, bar, text] = [...row.children] as [HTMLElement, HTMLElement, HTMLElement];
+      const ground = v.ground ?? '';
+      // Aufleuchten, wenn ein Bonus einsetzt oder der Boden wechselt – nicht beim Zurückkehren aus dem Nachlauf.
+      const active = v.state === 'on' || v.state === 'fade' ? ground : '';
+      if (row.dataset.active !== active) {
+        row.dataset.active = active;
+        row.classList.remove('lit');
+        void row.offsetWidth; // Animation neu starten
+        row.classList.toggle('lit', active !== '');
+      }
+      if (row.dataset.ground !== ground) {
+        row.dataset.ground = ground;
+        icon.innerHTML = v.ground ? terrainIconHtml(v.ground) : '';
+      }
+      row.dataset.state = v.state;
+      (bar.firstElementChild as HTMLElement).style.width = `${Math.round(v.share * 100)}%`;
+      if (text.textContent !== v.text) text.textContent = v.text;
+      if (row.title !== v.tip) row.title = v.tip;
+    });
   }
 
   /** Minimap-Grund: Gelände, Gebiet, Gebäude und sichtbare Einheiten (5× je Sekunde). */

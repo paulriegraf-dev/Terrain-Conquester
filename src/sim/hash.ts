@@ -87,6 +87,8 @@ export function hashParts(world: World): Record<HashPart, string> {
   for (let i = 0; i < world.dug.length; i++) if (world.dug[i]) mix(i * 4 + world.dug[i]!);
   const terrain = world.grid.terrain;
   for (let i = 0; i < terrain.length; i++) mix(terrain[i]!);
+  // Besitz des Bodens und Boden unter dem Ödland: eine Abweichung fiele sonst erst beim nächsten Ruf oder nach dem Ödland auf.
+  for (let i = 0; i < terrain.length; i++) if (world.formed[i] || world.wasteGround[i]) mix(i * 64 + world.formed[i]! * 16 + world.wasteGround[i]!);
   const gelaende = take();
 
   mix(world.rng.current);

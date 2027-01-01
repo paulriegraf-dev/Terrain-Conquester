@@ -34,6 +34,7 @@ import type { UnitSprite } from './sprites';
 import { PROTOCOL_COLOR } from '../palette';
 import { FACTION_SPARK, PFX, SHOT_PFX, type PfxName, type PfxUse } from './pfx';
 import { projectileTexture } from './textures';
+import { LaneWeather } from './weather';
 import { deathSound, hitSound, shotSound } from '../../ui/sfx';
 import type { SoundKind } from '../../ui/sfx';
 
@@ -178,6 +179,7 @@ export class Hd2dRenderer {
   onSound: ((kind: SoundKind, pan: number, gain: number) => void) | null = null;
   private readonly fx: Fx[] = [];
   private readonly pfxFrames = new Map<PfxName, THREE.Texture[]>();
+  private readonly weather: LaneWeather;
   private tps = 20;
   private readonly flights = new Map<World['flights'][number], THREE.Sprite>();
   private lastSeq = 0;
@@ -204,6 +206,7 @@ export class Hd2dRenderer {
         `backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px);mask-image:linear-gradient(${top ? 'to bottom' : 'to top'},#000,transparent);-webkit-mask-image:linear-gradient(${top ? 'to bottom' : 'to top'},#000,transparent);z-index:2`;
       return d;
     };
+    this.weather = new LaneWeather(this.scene, this.camera, canvas);
     this.loadPfx();
     this.tiltTop = strip(true);
     this.tiltBottom = strip(false);
@@ -594,6 +597,7 @@ export class Hd2dRenderer {
     this.updateShots(now, view);
     this.updateRouteBands(world, view);
     this.updateFx(now);
+    this.weather.update(world, now, this.zoomLevel(), this.cam, this.viewX0, this.viewCols);
     this.gl.render(this.scene, this.camera);
   }
 

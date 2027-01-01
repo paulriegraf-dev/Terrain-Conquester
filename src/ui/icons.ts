@@ -3,7 +3,9 @@
  * 2,5D-Oberfläche. Platzhalter im einheitlichen Strich – später durch Pixel-Icons ersetzbar (gleiche Schlüssel).
  */
 import { PIXEL_ICONS } from './pixelIcons';
+import { LANE_CREATURES } from './laneBonus';
 import { terrainIconHtml } from './terrainIcons';
+import { portrait } from './unitPortrait';
 import type { TerrainId } from '../data/terrain';
 
 const P = (d: string, extra = ''): string =>
@@ -71,15 +73,16 @@ const CMD_ICON: Record<string, IconName> = {
 };
 
 const TERRAIN_IDS = new Set<TerrainId>(['meadow', 'forest', 'mud', 'snow', 'mountain', 'gorge', 'wall', 'rubble', 'waste']);
-const ROUTE_ARROW: Record<string, string> = { top: '↑', mid: '→', bottom: '↓' };
 
 /** Zeichen für einen Befehlsknopf (id aus commands.ts) – null: Textzeichen des Knopfs behalten. */
 export function cmdIcon(id: string): string | null {
-  // Geländearten als Bild (16.11.): Geländetausch „swap-…“, Vorbereitung „prep-…“, Lane-Boden „lg-<route>-<boden>“
+  // Geländearten als Bild (16.11.): Geländetausch „swap-…“, Vorbereitung „prep-…“
   const m = /^(?:swap|prep)-(\w+)$/.exec(id);
   if (m && TERRAIN_IDS.has(m[1] as TerrainId)) return terrainIconHtml(m[1] as TerrainId);
-  const lg = /^lg-(top|mid|bottom)-(\w+)$/.exec(id);
-  if (lg && TERRAIN_IDS.has(lg[2] as TerrainId)) return terrainIconHtml(lg[2] as TerrainId, ROUTE_ARROW[lg[1]!]);
+  // Menü „Boden“ „lg-<route>-<boden>“: das Wesen, das dort gerufen wird, mit seinem Boden in der Ecke (01.01.)
+  const lg = /^lg-(?:top|mid|bottom)-(\w+)$/.exec(id);
+  const creature = LANE_CREATURES.find(([g]) => g === lg?.[1]);
+  if (creature) return portrait(creature[1], 36, 'lg-port') + terrainIconHtml(creature[0]);
   if (id.startsWith('build-')) {
     const b = BUILD_ICON[id.slice(6)];
     return b ? ICONS[b] : null;

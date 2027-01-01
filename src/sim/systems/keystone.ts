@@ -45,7 +45,7 @@ export function combatGroundOk(world: World, i: number, p: PlayerId): boolean {
   return !world.swaps.some((s) => s.index === i);
 }
 
-/** Im Kampf geformte Kachel setzen (zählt erst nach laneDelay für Lanes, nie für Rufe). */
+/** Im Kampf geformte Kachel setzen (zählt für die Lane sofort, für Rufe erst nach 4 × laneDelay). */
 export function setCombatGround(world: World, i: number, p: PlayerId, terrain: number): void {
   world.grid.setTerrain(i, terrain);
   world.formed[i] = p + 1;

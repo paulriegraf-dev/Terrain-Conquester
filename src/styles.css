@@ -458,11 +458,10 @@ select {
 .swatch[data-profile="tracks"] { background: var(--p-tracks); }
 .swatch[data-profile="hover"] { background: var(--p-hover); }
 
-.progress, .cooldown, .hp { height: 6px; background: var(--raise); border-radius: 2px; overflow: hidden; }
-.progress i, .cooldown i, .hp i { display: block; height: 100%; }
+.progress, .hp { height: 6px; background: var(--raise); border-radius: 2px; overflow: hidden; }
+.progress i, .hp i { display: block; height: 100%; }
 .progress i { background: var(--blue); }
 .progress.job i { background: var(--ember); }
-.cooldown i { background: var(--brass); }
 .hp i[data-level="good"] { background: var(--good); }
 .hp i[data-level="warn"] { background: var(--warn); }
 .hp i[data-level="bad"] { background: var(--bad); }
@@ -849,6 +848,16 @@ body.start-mode .mode-banner { left: auto; right: 10px; }
 /* 25.10. abends: Fronten mit vier Haltungen – fünf etwas schmalere Spalten, damit nichts scrollt */
 .command-grid.cols-5 { grid-template-columns: repeat(5, 63px); }
 .command-grid.cols-5 .cmd .lbl { font-size: var(--step--2); max-width: 60px; }
+/* Menü „Boden“ (01.01.): je Lane eine Zeile „liegt … / ruft …“, darunter die sechs Knöpfe */
+.command-grid.cols-6 { grid-template-columns: repeat(6, 54px); grid-auto-rows: auto; }
+.cols-6 .cmd { min-height: 44px; }
+.cols-6 .cmd .glyph { font-size: 0.85rem; }
+.cols-6 .cmd .lbl { max-width: 50px; font-size: var(--step--2); }
+.cols-6 .cmd.info { grid-column: span 3; display: flex; justify-content: flex-start; align-items: baseline; gap: 6px; min-height: 0; padding: 0; background: none; border: 0; opacity: 1; }
+.cols-6 .cmd.info .glyph { font-size: var(--step--2); color: var(--brass); }
+.cols-6 .cmd.info .lbl { max-width: none; font-size: var(--step--1); color: var(--text); }
+.cols-6 .cmd.info:first-child { grid-column: 1 / -2; }
+.cols-6 .cmd.info:first-child .lbl { white-space: normal; color: var(--muted); }
 /* ------------------------------------------------------------------ Tutorial (25.10. abends): Funkfenster der Leitstelle */
 .tut { --tut: #46e0c4; --tut-deep: rgba(8, 26, 24, 0.9); position: fixed; inset: 0; pointer-events: none; z-index: 40; font-family: var(--font-body); }
 .tut-box {
@@ -1488,8 +1497,6 @@ body.ui-c {
 .ic-px .f { fill: currentColor; }
 .c-viewbar .ic-px { width: 20px; height: 20px; vertical-align: middle; display: block; margin: 0 auto 1px; }
 .c-pop-btn .ic-px { width: 20px; height: 20px; vertical-align: middle; }
-/* Gelände-Symbole (16.11.): Pixelzeichen wie die übrigen Icons; Lane-Pfeil davor beim Lane-Boden */
-.ic-terr-route { font-size: 0.8rem; margin-right: 2px; vertical-align: middle; opacity: 0.85; }
 /* Rahmen: dunkel – hell – dunkel, dazu harter Schatten */
 body.ui-c .c-hud, body.ui-c .hq-bars, body.ui-c .brand .menu-btn, body.ui-c .view-panel, body.ui-c .console-grid-wrap,
 body.ui-c .c-dock .console-info, body.ui-c .c-view, body.ui-c .rs-row, body.ui-c .side > .panel, body.ui-c[data-pop="front"] .c-front {
@@ -1540,6 +1547,22 @@ body.ui-c:not(.c-sel) .command-grid { gap: 6px; }
 }
 body.ui-c:not(.c-sel) .tip-text { bottom: 74px; }
 body.ui-c:not(.c-sel) .tip-hover { bottom: 98px; }
+/* Menü „Boden“ (01.01.): Tafel statt Leiste – je Lane eine Zeile: liegt, ruft, sechs Wesen */
+body.ui-c .command-grid.cols-6 { display: grid; grid-template-columns: 170px 124px repeat(6, 40px); gap: 5px 4px; align-items: center; }
+body.ui-c .cols-6 .cmd:not(.info) { width: 40px; min-width: 40px; height: 42px; min-height: 0; }
+body.ui-c .cols-6 .cmd .glyph { font-size: var(--step--2); line-height: 0; }
+body.ui-c:not(.c-sel) .cols-6 .cmd.info { display: flex; grid-column: auto; width: auto; height: auto; background: none; box-shadow: none; }
+body.ui-c .cols-6 .cmd.info .glyph { min-width: 42px; line-height: 1; color: var(--c-accent); }
+body.ui-c:not(.c-sel) .cols-6 .cmd.info .lbl { display: block; max-width: none; font-size: 0.78rem; color: var(--c-text); }
+body.ui-c:not(.c-sel) .cols-6 .cmd.info:first-child { grid-column: 1 / -2; }
+.cols-6 .cmd.info .glyph:empty { display: none; }
+body.ui-c .cols-6 .cmd:nth-child(2) { height: 28px; }
+body.ui-c .cols-6 .cmd:nth-child(2) .glyph { font-size: 1.1rem; }
+body.ui-c .cols-6 ~ .c-pops { display: none; }
+.lg-port { display: block; image-rendering: pixelated; background-repeat: no-repeat; }
+.lg-port + .ic-px { color: #dfe8ef; position: absolute; right: 2px; bottom: 2px; width: 18px; height: 18px; }
+body.ui-c:has(.cols-6) .tip-text { bottom: 222px; }
+body.ui-c:has(.cols-6) .tip-hover { display: none; }
 /* Raster in der Auswahl: Zeichen groß, Name klein */
 body.ui-c .c-dock .cmd { height: 56px; }
 body.ui-c .c-dock .cmd .glyph { font-size: 1.45rem; }
@@ -1563,6 +1586,28 @@ body.ui-c .c-sg[data-stance="push"] { color: #ff9a3c; }
 body.ui-c .c-sg[data-stance="hold"] { color: #7fe0ff; }
 body.ui-c .c-sg[data-stance="defend"] { color: #c6a0ff; }
 body.ui-c .c-sg.pend { animation: c-pulse 1s infinite; }
+/* Terra-Former (01.01.): drei Zeilen – Haltung, Boden, Balken bis zur Schwelle, Zahl; blau = wächst, grün = wirkt, gelb = läuft nach */
+body.ui-c .c-hud.tf .c-lanes { flex-direction: column; gap: 1px; }
+body.ui-c .c-hud.tf .c-sg { width: 20px; height: 18px; background: none; box-shadow: none; }
+.c-hud.tf .c-sg .ic-px { width: 18px; height: 18px; }
+body.ui-c .c-hud.tf .c-cell:has(.c-grounds) { padding-block: 0; }
+@media (max-width: 1400px) { body.ui-c .c-hud.tf .c-cell { padding-inline: 9px; } }
+.c-grounds:not([hidden]) { display: grid; gap: 1px; }
+.c-gr { display: grid; grid-template-columns: 18px 58px 5ch; align-items: center; gap: 6px; height: 18px; padding: 0 2px; font-family: var(--font-data); font-size: var(--step--2); }
+.c-gi { height: 18px; color: var(--c-text); }
+.c-gi .ic-px { display: block; width: 18px; height: 18px; }
+.c-gb { height: 8px; background: var(--px-dark); }
+.c-gb i { display: block; height: 100%; background: repeating-linear-gradient(90deg, #7fe0ff 0 6px, #4fa8d0 6px 8px); transition: width 0.2s linear; }
+body.ui-c .c-gr small { text-align: left; white-space: nowrap; color: var(--c-text); }
+.c-gr[data-state="on"] .c-gb i { background: repeating-linear-gradient(90deg, #9bd65a 0 6px, #6fa03a 6px 8px); }
+body.ui-c .c-gr[data-state="on"] small { color: #9bd65a; font-size: 0.8rem; }
+.c-gr[data-state="fade"] .c-gb i { background: repeating-linear-gradient(90deg, #ffd23f 0 6px, #a07c00 6px 8px); }
+body.ui-c .c-gr[data-state="fade"] small { color: var(--px-gold); }
+.c-gr[data-state="fade"] .c-gi { animation: c-fade 1s steps(2, jump-none) infinite; }
+.c-gr.lit { animation: c-lit 0.5s ease-out; }
+@keyframes c-fade { 50% { opacity: 0.35; } }
+@keyframes c-lit { 0%, 30% { background: #9bd65a; box-shadow: 0 0 10px #9bd65a; } 100% { background: transparent; box-shadow: none; } }
+@media (prefers-reduced-motion: reduce) { .c-gr.lit, .c-gr[data-state="fade"] .c-gi { animation: none; } }
 body.ui-c .c-energy small { font-family: var(--font-data); }
 /* Lager voll: „VOLL“-Plakette neben der Zahl, die Zahl glimmt langsam (kein Blinken) */
 body.ui-c .c-energy.full::after {

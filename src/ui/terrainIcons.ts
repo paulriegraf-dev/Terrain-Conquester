@@ -4,7 +4,7 @@ import type { TerrainId } from '../data/terrain';
  * Gelände-Symbole (Nutzer 16.11.: „Geländearten klarer darstellen“, danach: „nicht einfach Bilder reinklatschen – im
  * Stil der übrigen Pixel-Icons, wie die Schneeflocke“): schlichte Pixelzeichen mit 1 px dunklem Umriss, Füllung in der
  * Textfarbe; Akzentpixel (`*`) in eigener Farbe (Blüte, Pfütze). Gilt überall, wo Geländearten gewählt werden:
- * Geländetausch, Vorbereitung, Boden der Terra-Former-Lanes.
+ * Geländetausch, Vorbereitung, Lane-Bonus der Terra-Former.
  */
 const BITMAPS: Record<TerrainId, { rows: string[]; accent?: string }> = {
   // Tanne
@@ -135,7 +135,7 @@ const BITMAPS: Record<TerrainId, { rows: string[]; accent?: string }> = {
 const cache = new Map<TerrainId, string>();
 
 /** SVG im Format der Pixel-Icons (pixelIcons.ts): Umriss `.o`, Füllung `.f` (Textfarbe), Akzent mit eigener Farbe. */
-function svg(t: TerrainId): string {
+export function terrainIconHtml(t: TerrainId): string {
   const hit = cache.get(t);
   if (hit) return hit;
   const { rows, accent } = BITMAPS[t];
@@ -163,9 +163,4 @@ function svg(t: TerrainId): string {
   const out = `<svg class="ic ic-px" viewBox="0 0 18 18" aria-hidden="true"><path class="o" d="${o.join('')}"/><path class="f" d="${f.join('')}"/>${a.length ? `<path d="${a.join('')}" fill="${accent}"/>` : ''}</svg>`;
   cache.set(t, out);
   return out;
-}
-
-/** HTML für den Befehlsknopf; `prefix` = Lane-Pfeil beim Lane-Boden. */
-export function terrainIconHtml(t: TerrainId, prefix = ''): string {
-  return `${prefix ? `<span class="ic-terr-route">${prefix}</span>` : ''}${svg(t)}`;
 }

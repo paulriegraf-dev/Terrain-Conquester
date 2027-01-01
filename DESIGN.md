@@ -1289,7 +1289,7 @@ Wird zusammen mit dem Myriaden-Umbau in einem Rutsch gebaut und dann über alle 
 
 **Schlammmonster:** Jede eigene 3×3-Matschfläche (Vorschlag) bildet ein kleines Gelege; ist es voll, kriechen kleine Schlammmonster als Schwarm heraus. Sie haben eine **Leine**: Sie entfernen sich nur ein Stück von Matsch-Flächen und kommen deshalb nicht bis zur gegnerischen Basis – außer man hat selbst Matsch in der gegnerischen Hälfte. Eine lokale Bedrohung.
 
-**Lane-Synergien – nur bei zwei gleichen Lanes plus einer dritten** (keine 1+1-Synergien, die sind zu beiläufig)
+**Lane-Synergien – nur bei zwei gleichen Lanes plus einer dritten** (keine 1+1-Synergien, die sind zu beiläufig) (Seit 01.01.2027 ersetzt: siehe „Lane-Bonus der Terra-Former“ am Ende.)
 
 Eine Lane gilt als „X“, wenn dort mindestens 12 eigene geformte Kacheln liegen (Vorschlag) und X davon den größten Anteil hat. Zwei Lanes X ergeben die Doppel-Synergie, die dritte Lane Y gibt ihr eine Färbung. Das HUD zeigt je Lane das Boden-Symbol und die aktive Synergie. Bremsen aus Sturm, Schlamm und Frost zusammen höchstens 60 %.
 
@@ -1912,7 +1912,7 @@ Ziel: kein Dauernachschub an Gerufenen mehr, ohne globale Obergrenze. Der Nachsc
 - **Fabrikstufen sind zurück** (Terra-Former): Stufe II 120 Energie / 20 s, Stufe III 180 / 25 s. Der Ausbau „Eingespielter Boden“ (kleinerer Block) entfällt – der Block ist fest **2×2**.
 - **Naturspeicher** je Terraformer (ganze Zahl, beim Bau gesetzt, füllt sich nie nach): Stufe I = 0 (formt nur), II = 2, III = 3. Unit-Upgrade **Naturspeicher** (+1 für neue Terraformer der Linie, 120 Energie, 20 s). Jeder Ruf kostet 1; beim letzten Punkt geht der Terraformer selbst im Wesen auf. Anzeige: Punkte über dem Terraformer, Zeile im Fabrik-Tooltip.
 - **Ruf-Pause 10 s** (technisch; vorher 15/20 s). Die Zeit je Kachel bleibt 1,5 s.
-- **Ödland** (neuer Boden, 150 s): Die vier Kacheln eines Rufs werden Ödland – kein Boden-Bonus, nicht formbar, nicht kaufbar, kein Erdwall, zählt nicht als Block; Bewegung wie Wiese. Danach der **natürliche** Boden der Karte. Ersetzt die 90-s-Abklingzeit.
+- **Ödland** (neuer Boden, 150 s): Die vier Kacheln eines Rufs werden Ödland – kein Boden-Bonus, nicht formbar, nicht kaufbar, kein Erdwall, zählt nicht als Block; Bewegung wie Wiese. Danach der **natürliche** Boden der Karte (seit 01.01.2027: der eigene Boden, der vorher dort lag). Ersetzt die 90-s-Abklingzeit.
 - **KI:** Terraformer mit Speicher suchen Blöcke eher am vorderen Rand (Gewicht 0,4 statt 0,2); die erste Fabrik wird bei zwei Fabriken und 150 Energie auf Stufe II gebracht; hat ein Terraformer mit Speicher keinen Block in Reichweite, kauft die KI vor ihm Gelände (Schalter `AI_TUNING.buyForStorers`).
 - **Kraft-Pool** (4 volle Gerufene je Beschwörer, −8 % je weiterem, min. 50 %, „Starke Gerufene“ +2) bleibt als Schalter (`terraform.poolFree`, Standard aus = 999).
 - **Schrauben, nicht anfassen:** Preis des 2×2 = Energiepreis eines Rufs; Gerufene-Werte; Lane-Synergien (danach separat).
@@ -1920,6 +1920,8 @@ Ziel: kein Dauernachschub an Gerufenen mehr, ohne globale Obergrenze. Der Nachsc
 - **Messwerte davor** (Lauf 1/2, Varianten-Test): Lauf 1 (Bauzeit 6,5 s) 42 % Siege der Terra-Former; Phase 2 mit Block 3×3 nur 9 %; Block 2×2 (Variante C, 24 Partien) 46 %.
 
 ## Lane-Anzeige und Nachlauf der Lane-Synergien (26.10.)
+
+(Seit 01.01.2027 ersetzt: siehe „Lane-Bonus der Terra-Former“ am Ende.)
 
 Ziel: Synergien gezielt ansteuern (Umwidmen, Gelände-Kauf). Synergie-Tabelle, Schwelle (12 Kacheln) und Wirkungen unverändert.
 
@@ -2092,7 +2094,7 @@ Fehlinterpretation). Labor: Koloss nach den Kämpfen 348–365 statt 399 Leben.
 - **Schusslinie:** Erdwälle halten direkte Schüsse auf. Bogenfeuer (Belagerung: Batterie, Katapult, Myr-Kanone; Schlammwerfer und Schlammschleuder) geht drüber. Wipfelschuss bleibt Ausnahme.
 - **Schießscharte:** Eigene Einheiten direkt am eigenen Wall (bis 1,6 Kacheln) sehen und schießen drüber; Gebäude/HQ über alle eigenen Wälle. Schweber sehen über jeden Wall. Gegnerische Wälle bleiben blickdicht und schussfest.
 - **Trichter-Anzeige:** Wall-Vorschau zählt Matsch-Kacheln auf dem neuen gegnerischen Weg.
-- **Lane-Umschalter (Terra-Former):** Menü „Boden“ (Taste B): je Lane Auto oder Wiese/Wald/Matsch/Schnee/Geröll, ohne Abklingzeit. Terraformer der Lane formen den gewählten Boden, auch über eigenen Boden anderer Art; Rufe folgen dem Boden unter dem Block; Fabrik-Streifen ebenfalls. Die Synergie entsteht erst, wenn der Boden liegt.
+- **Lane-Umschalter (Terra-Former):** Menü „Boden“ (Taste B): je Lane Auto oder Wiese/Wald/Matsch/Schnee/Geröll, ohne Abklingzeit. Terraformer der Lane formen den gewählten Boden, auch über eigenen Boden anderer Art; Rufe folgen dem Boden unter dem Block; Fabrik-Streifen ebenfalls. Die Synergie entsteht erst, wenn der Boden liegt. (Seit 01.01.2027 ersetzt: siehe „Lane-Bonus der Terra-Former“ am Ende.)
 - **Bauteile Terra-Former:** Wiese/Wald Schusswaffen, Matsch/Schnee Radteile (Fabrik und Wächter), Geröll Panzerplatten.
 - **Beschwörer zusätzlich:** Jeder 4. Verband bringt einen Terraformer *zusätzlich* mit (vorher statt des Verbands); höchstens 2 lebende je Fabrik.
 - **Scharten-Automatik (bei „Halten“):** Fernkämpfer mit direkter Waffe ab Reichweite 4 (z. B. Railgun-Scharfschütze 4,5) rücken bis 4 Kacheln an eine freie Kachel direkt am eigenen Wall, wenn sie von dort einen Gegner dahinter treffen; ohne Gegner zurück in die Reihe. Verteidigen/Sichern/Front ändern daran nichts – die Haltung ist der Schalter. Je Scharte ein Schütze.
@@ -2269,3 +2271,26 @@ Befund (Nutzer): Nach „Sichern“ unten liefen Verbände der unteren Lane quer
 - **Seitenleiste:** Karte und Fraktion für dich und den Gegner wählen (startet die Box neu), Einheiten nach Gebäude, Gerufene und Held; setzen für dich oder den Gegner, „Halten“ (bleibt stehen, kämpft in Reichweite) oder „Laufen“ (folgt Lane und Haltung der Seite), Anzahl 1/5/10. Einheit wählen, auf die Karte klicken; Rechtsklick oder Esc beendet.
 - **Schalter:** Gegner-KI (Standard aus), Nebel (Standard aus), Gegner leeren, Alle leeren.
 - Befehle `sandboxSpawn` und `sandboxClear` – in normalen Partien abgelehnt.
+
+## Lane-Bonus der Terra-Former (01.01.2027, Nutzer-GO, Ausbau-Umbau Teil A)
+
+**Regel:** Liegen in einer Lane 45 eigene Kacheln eines Bodens, hilft er dort allen eigenen Einheiten. Herleitung und Messungen: `docs/ausbau/vorschlag-a-lanebonus.md`, Entscheidungen A1–A9: `docs/ausbau/entscheidungen.md`. Ersetzt die Lane-Synergien (23.10., v2 16.11.).
+
+| Boden | Wirkung in der ganzen Lane | Wert in `rules.synergy` (ohne Wirkung) |
+|---|---|---|
+| Schnee | Gegner 30 % langsamer; alle Bremsen zusammen lassen mindestens 40 % Tempo | `snowSpeed` 0,7 (1) |
+| Matsch | gegnerische Einheiten machen 20 % weniger Schaden, auch mit geworfenen Ladungen | `mudDamage` 0,8 (1) |
+| Wiese | eigene 25 % schneller, außerhalb des Tempo-Deckels der Stationen | `meadowSpeed` 1,25 (1) |
+| Wald | eigene eine halbe Stufe schwerer zu treffen | `forestEvasion` 0,5 (0) |
+| Geröll | eigene +1 Durchschlag | `rubbleAp` 1 (0) |
+
+- **Zählen** (alle 5 s, `laneMin` 45): Jede eigene Kachel zählt gleich, ob gekauft, vorbereitet, geformt oder im Kampf entstanden. Ödland aus einem eigenen Ruf zählt als der Boden davor. Kacheln unter einem Erdwall zählen nicht.
+- **Führen** (`leadMargin` 4): Der Boden mit den meisten Kacheln führt. Ein anderer löst den amtierenden erst mit 4 Kacheln Vorsprung ab. Fällt der amtierende unter die Schwelle und liegt ein anderer darüber, wechselt der Bonus sofort, sonst läuft er 30 s nach (`laneHysteresis`). `laneStatus` rechnet für die Anzeige mit derselben Funktion.
+- **Vorgabe und Boden sind getrennt:** Die Vorgabe der Lane (Menü „Boden“) bestimmt nur das gerufene Wesen, ohne Vorgabe entscheidet wie bisher der Block. Terraformer und Streifen legen den führenden Boden. Liegt in der Lane nichts Eigenes, legen Terraformer die Vorgabe, sonst den Boden ihrer Fabrik, und Streifen immer den ihrer Fabrik. Eigene Kacheln werden nicht mehr umgeformt.
+- **Ödland** kehrt nach 150 s als der vorherige eigene Boden zurück. Steht ein Erdwall darauf, erst wenn der Wall fällt. `formed` und `wasteGround` stehen in der Prüfsumme (Bereich „gelaende“).
+- **Natürlicher Boden:** Terra-Former können Boden, der schon die gewünschte Art hat, zum normalen Preis als eigenen kaufen oder vorbereiten. Sie bauen bis zu acht Flächen gleichzeitig um (`terraform.maxParallel`), die anderen Fraktionen weiter vier.
+- **Entfallen:** wachsender Schneesturm, Geröllhagel, Heilung der Blühenden Wiese, schnellere Gelege, längere Leine, längere Schwächung, größere Frostwelle, Durchsetzen der Linie ab Fabrikstufe III, Wartezeit für im Kampf geformten Boden. Der Sprung des Hainhüters in einer Wald-Lane bleibt bis zum Umbau der Schlusssteine.
+- **Nicht vom Matsch-Bonus erfasst:** Schaden ohne direkten Schützen (Säure- und Brandfelder, Zeitschaden, Sprung und Tod der Brechstange, Nachzünder des Sprengetopfs).
+- **KI** (`AI_TUNING.lane`): Mit `prep` füllt sie in der Vorbereitung zwei Lanes mit ihrem Plan-Boden. Ab der dritten Fabrik kauft sie eine Lane nach der anderen auf die Schwelle, höchstens alle 4 s und 12 große Käufe je Lane. Die Vorgabe setzt sie nach bestätigtem Konter (`COUNTER_LINE`), sonst ab 2:00 nach Lage (`tfGround`). Hat eine Lane einen Bonus, kauft sie dort keinen anderen Bremsboden mehr.
+- **Messen:** `scripts/lanelauf.ts` (`run <Name> <alle|ohne|snow|mud|meadow|forest|rubble> <Teil> <Teile> [Startwerte]`, `sum <Name...>`).
+- Tests: `tests/laneBonus.test.ts`, `tests/kiPlaene.test.ts`.

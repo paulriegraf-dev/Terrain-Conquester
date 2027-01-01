@@ -3,7 +3,7 @@
  * berechnet, damit die Übersicht nach jeder Abstimmung stimmt. Aufbau wie in den Prototypen (Artifact „Lexikon“):
  * `sheets` (Einheiten-Karten je Fabrik), `kon` (Konter-Stufen inkl. Verschlammung + Waffenart gegen Panzerung),
  * `tree` (Fabriken, Ketten, Kniffe, Schlusssteine, Held), `ups` (Ausbau je Einheit mit Wirkung), `land` (Gelände,
- * Bewegungsarten, Stationen, Synergien, Bausteine, Schlusssteine).
+ * Bewegungsarten, Stationen, Lane-Bonus, Bausteine, Schlusssteine).
  *
  * Die Ansicht (lexikonView.ts) liest die Objekte nur; Typen sind bewusst locker (`Lex*`), die Form steht hier.
  */
@@ -19,9 +19,10 @@ import type { UnitDef, UnitId } from '../../data/units';
 import { BLOCKS } from '../../data/verbund';
 import { UNIT_SPRITES } from '../../render/hd2d/sprites';
 import { referenceDefense, relativeEffect, woundsPerShot } from '../../sim/systems/hitmath';
-import { SYNERGY_GROUNDS, SYNERGY_NAMES, SYNERGY_TEXT } from '../../sim/systems/synergy';
+import { SYNERGY_GROUNDS, SYNERGY_TEXT } from '../../sim/systems/synergy';
 import { counterLevel, shown } from '../codex';
 import { unitGroups, unitSheet } from '../codexUnitData';
+import { groundName } from '../laneBonus';
 import { weaponRole } from '../weaponRole';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -123,7 +124,7 @@ function tree(): LexData['tree'] {
   return out;
 }
 
-/** Gelände, Bewegungsarten (mit Vertretern), Stationen, Synergien, Bausteine, Schlusssteine mit Fraktion. */
+/** Gelände, Bewegungsarten (mit Vertretern), Stationen, Lane-Bonus, Bausteine, Schlusssteine mit Fraktion. */
 function land(): Any {
   const movers: Record<string, string[]> = {};
   for (const m of MOVE_PROFILE_IDS) movers[m] = [];
@@ -138,7 +139,8 @@ function land(): Any {
     terrain: TERRAIN_LIST.map((t: Any) => ({ id: t.id, name: t.name, hint: t.hint, blocksVision: t.blocksVision, tracks: t.leavesTracks, solid: t.solid, color: t.color })),
     moves: MOVE_PROFILE_IDS.map((m) => ({ id: m, name: MOVE_PROFILES[m].name, hint: MOVE_PROFILES[m].hint, speed: MOVE_PROFILES[m].speed, units: movers[m] })),
     stations: STATION_KINDS.map((k) => ({ id: k, ...(STATIONS as Any)[k] })),
-    synergy: SYNERGY_GROUNDS.map((g) => ({ ground: g, name: SYNERGY_NAMES[g], text: SYNERGY_TEXT[g] })),
+    synergy: SYNERGY_GROUNDS.map((g) => ({ ground: g, name: groundName(g), text: SYNERGY_TEXT[g] })),
+    laneMin: RULES.synergy.laneMin,
     blocks,
     net: RULES.network,
     keys: KEYSTONES.map((k: Any) => ({ unit: k.unit, line: k.line, lineName: k.lineName, name: k.name, icon: k.icon, rule: k.rule, rein: k.rein, short: (KEYSTONE_SHORT as Any)[k.unit], faction: unitFac[k.unit] })),

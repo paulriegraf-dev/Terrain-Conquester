@@ -88,16 +88,14 @@ export function defenseOf(world: World, t: Entity, from?: Entity): Defense {
   const cell = world.grid.index(Math.floor(t.pos.x), Math.floor(t.pos.y));
   const cover = unit && world.grid.terrain[cell] === TERRAIN_INDEX.forest ? 1 : 0;
   // Terra-Former: Rüstungsbonus auf Boden ihrer Art (Steinwächter auf Geröll)
-  let save = t.tf ? Math.max(2, t.save - groundSaveBonus(world, t)) : t.save;
+  let save = t.tf ? Math.max(2, t.save - groundSaveBonus(t)) : t.save;
   // Fels in der Brandung (Schlussstein Steinwächter): Deckung direkt hinter ihm.
   if (unit && world.coverIds.has(t.id)) save = Math.max(2, save - world.rules.keystone.rockSave);
   // Granitkern (Kniff Steinwächter, v2): im Stillstand härter.
   if (unit) save = Math.max(2, save - graniteSave(world, t));
   // Zersetzung (Myr-Drohnen): Rüstung kurz schlechter.
   if (t.corrosion && world.tick < t.corrosion.until) save = Math.min(7, save + t.corrosion.level);
-  let evasion = t.evasion;
-  // Wurzelnetz-Deckung (Wald-Lane, v2): auf eigenem Wald treffen Fernschützen 1 schwerer.
-  if (from && dist(t.pos, from.pos) > 2) evasion += synergyEvasion(world, t);
+  let evasion = t.evasion + synergyEvasion(world, t); // Lane-Bonus Wald
   // Verwurzelt (Hainhüter, 25.10.): alle treffen besser.
   if (t.root && world.tick < t.root.until) evasion -= t.root.hitBonus;
   // Zielmarkierung einer Technoclan-Elite (25.10.): ihre Seite trifft besser.

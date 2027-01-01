@@ -7,13 +7,13 @@ import { UNITS } from '../src/data/units';
 import type { UnitId } from '../src/data/units';
 import { World } from '../src/sim/world';
 import type { Entity } from '../src/sim/entity';
-import { productionSpeed } from '../src/sim/systems/production';
-import { computeSynergy, synergyLabel } from '../src/sim/systems/synergy';
+import { computeSynergy } from '../src/sim/systems/synergy';
 import { groundSpeedFactor } from '../src/sim/systems/terraform';
 import { openMap, stepTimes } from './fixtures';
 
 const tf = { factions: ['terraformer', 'technoclan'] as ['terraformer', 'technoclan'] };
-const calm = { front: { ...RULES.front, regenPerSecond: 0 } };
+/** Kleine Schwelle: die Testkarte ist nur 20 Spalten breit. */
+const calm = { front: { ...RULES.front, regenPerSecond: 0 }, synergy: { ...RULES.synergy, laneMin: 12 } };
 
 function unit(world: World, owner: 0 | 1, id: UnitId, x: number, y: number): Entity {
   const u = world.addUnit(owner, UNITS[id], { x, y }, y < 3 ? 'top' : y < 6 ? 'mid' : 'bottom');
@@ -34,58 +34,23 @@ function lane(world: World, rows: number[], ground: TerrainId, x0 = 2, x1 = 9): 
 }
 
 describe('Terra-Former: Lane-Synergien', () => {
-  it('v2: jede Lane für sich – je Lane der Boden mit den meisten Kacheln (ab 12), keine Kombinationen', () => {
-    const w1 = new World({ map: openMap, seed: 1, ...tf });
+  it('v2: jede Lane für sich – je Lane der Boden mit den meisten Kacheln (ab der Schwelle), keine Kombinationen', () => {
+    const rules = { synergy: { ...RULES.synergy, laneMin: 12 } };
+    const w1 = new World({ map: openMap, seed: 1, rules, ...tf });
     lane(w1, [0, 1], 'forest');
     lane(w1, [7, 8], 'snow');
     const s1 = computeSynergy(w1, 0);
     assert.deepEqual(s1.lanes, ['forest', null, 'snow']);
-    assert.equal(s1.base, null, 'keine Lane-übergreifende Synergie');
-    assert.equal(synergyLabel(s1), 'oben Wurzelnetz · unten Schneesturm');
 
-    const w4 = new World({ map: openMap, seed: 1, ...tf });
+    const w4 = new World({ map: openMap, seed: 1, rules, ...tf });
     lane(w4, [0, 1], 'forest');
     lane(w4, [2], 'mud', 2, 19);
     const s4 = computeSynergy(w4, 0);
     assert.equal(s4.lanes[0], 'mud', 'oben: der Boden mit den meisten Kacheln');
 
-    const w5 = new World({ map: openMap, seed: 1, ...tf });
+    const w5 = new World({ map: openMap, seed: 1, rules, ...tf });
     lane(w5, [0], 'forest', 2, 8);
     assert.deepEqual(computeSynergy(w5, 0).lanes, [null, null, null], 'unter 12 Kacheln nichts');
-  });
-
-  it('Schneesturm: Gegner in der Schnee-Lane langsamer, auf eigenem Schnee mit jeder Sekunde mehr – bis 40 %', () => {
-    const world = new World({ map: openMap, seed: 1, rules: calm, ...tf });
-    lane(world, [6, 7, 8], 'snow');
-    const enemy = unit(world, 1, 'gunner', 8.5, 7.5);
-    enemy.weapon = undefined;
-    stepTimes(world, 2 * world.tps);
-    const early = groundSpeedFactor(world, enemy);
-    stepTimes(world, 10 * world.tps);
-    const late = groundSpeedFactor(world, enemy);
-    assert.ok(early < 1 && late < early, `${early.toFixed(2)} → ${late.toFixed(2)}`);
-    assert.ok(late >= 0.9 * 0.6 - 1e-9, 'Lane −10 %, Sturm höchstens −40 %');
-  });
-
-  it('Geröllhagel: Gegner auf eigenem Geröll nehmen Schaden über Zeit', () => {
-    const world = new World({ map: openMap, seed: 1, rules: calm, ...tf });
-    lane(world, [6, 7, 8], 'rubble');
-    const enemy = unit(world, 1, 'gunner', 8.5, 7.5);
-    enemy.weapon = undefined;
-    stepTimes(world, 6 * world.tps);
-    assert.ok(enemy.hp < enemy.maxHp, `${enemy.hp} von ${enemy.maxHp}`);
-  });
-
-  it('Blühende Wiese: eigene Verbände der Lane heilen außerhalb des Kampfes; keine Produktionsboni', () => {
-    const world = new World({ map: openMap, seed: 1, rules: calm, ...tf });
-    const base = productionSpeed(world, 0, 'arms');
-    lane(world, [6, 7, 8], 'meadow');
-    const ward = unit(world, 0, 'wardMeadow', 8.5, 7.5);
-    ward.weapon = undefined;
-    ward.hp = ward.maxHp * 0.5;
-    stepTimes(world, 6 * world.tps);
-    assert.ok(ward.hp > ward.maxHp * 0.55, `geheilt: ${(ward.hp / ward.maxHp).toFixed(2)}`);
-    assert.equal(productionSpeed(world, 0, 'arms'), base, 'Produktion unverändert');
   });
 });
 

@@ -61,7 +61,7 @@ describe('Schlusssteine Terra-Former (26.10.)', () => {
     assert.ok(f.hp < hp, 'zweiter trifft');
   });
 
-  it('Im Kampf geformter Boden zählt erst nach 30 s für die Lane', async () => {
+  it('Im Kampf geformter Boden zählt für die Lane wie jeder andere – sofort', async () => {
     const { laneCounts } = await import('../src/sim/systems/synergy');
     const world = new World({ map: openMap, seed: 1, rules: smallBases, ...tf });
     const i = world.grid.index(5, 0);
@@ -69,8 +69,6 @@ describe('Schlusssteine Terra-Former (26.10.)', () => {
     world.formed[i] = 1;
     world.combatGround.set(i, world.tick);
     const mud = 2; // Index in SYNERGY_GROUNDS: forest, snow, mud
-    assert.equal(laneCounts(world, 0)[0]![mud], 0);
-    for (let k = 0; k < 31 * world.tps; k++) world.step();
     assert.equal(laneCounts(world, 0)[0]![mud], 1);
   });
 });

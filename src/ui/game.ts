@@ -645,7 +645,7 @@ export class Game {
           break;
         case 'roots':
           if (ev.owner !== human && human !== null && world.players[human].vision.isVisible(Math.floor(ev.to.x), Math.floor(ev.to.y))) {
-            this.hud.log(s, 'Ein Hainhüter springt durchs Wurzelnetz', 'warn');
+            this.hud.log(s, 'Ein Hainhüter springt in einen anderen Wald', 'warn');
           }
           break;
         case 'landform':

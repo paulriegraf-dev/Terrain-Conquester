@@ -1,6 +1,6 @@
 /** Auswertung der Nullmessung: Tabellen (Markdown) + Heatmap-Daten. Aufruf: npx tsx scripts/nullmessungSum.ts */
 import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
-const D = 'auswertung/nullmessung';
+const D = process.env.NM_OUT ?? 'auswertung/nullmessung';
 const load = (f: string): any[] => (existsSync(`${D}/${f}`) ? readFileSync(`${D}/${f}`, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)) : []);
 const med = (xs: number[]): number => { const s = [...xs].sort((a, b) => a - b); return s.length ? (s.length % 2 ? s[(s.length - 1) / 2]! : (s[s.length / 2 - 1]! + s[s.length / 2]!) / 2) : NaN; };
 const mean = (xs: number[]): number => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : NaN);

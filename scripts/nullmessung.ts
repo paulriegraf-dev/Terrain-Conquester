@@ -6,6 +6,7 @@
  */
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { AI_TUNING, SimpleAi } from '../src/ai/simpleAi';
+import type { AiLevel } from '../src/ai/simpleAi';
 import type { FactionId } from '../src/data/factions';
 import { getMap } from '../src/data/maps';
 import { aiSeed } from '../src/match';
@@ -16,7 +17,8 @@ import { energyCap, incomePerSecond } from '../src/sim/systems/economy';
 import { UNITS } from '../src/data/units';
 import type { UnitId } from '../src/data/units';
 
-const OUT = 'auswertung/nullmessung';
+const OUT = process.env.NM_OUT ?? 'auswertung/nullmessung'; // NM_OUT: Zielordner einer neuen Messung, NM_LEVEL: KI-Stufe
+const LEVEL = (process.env.NM_LEVEL ?? 'normal') as AiLevel;
 mkdirSync(OUT, { recursive: true });
 const F: FactionId[] = ['technoclan', 'myriaden', 'terraformer'];
 const PAIRS: [FactionId, FactionId][] = [[F[0]!, F[1]!], [F[1]!, F[0]!], [F[0]!, F[2]!], [F[2]!, F[0]!], [F[1]!, F[2]!], [F[2]!, F[1]!]];
@@ -37,7 +39,7 @@ interface Rec {
 function play(mode: string, mapId: string, pair: number, g: number, factions: FactionId[], variant?: string): Rec {
   const seed = seedOf(pair, g);
   const world = new World({ map: getMap(mapId), seed, factions: factions as [FactionId, FactionId] });
-  const ais = [0, 1].map((p) => new SimpleAi(p as 0 | 1, aiSeed(seed, p as 0 | 1), 'normal'));
+  const ais = [0, 1].map((p) => new SimpleAi(p as 0 | 1, aiSeed(seed, p as 0 | 1), LEVEL));
   const fullKnowledge = variant === 'B1' || variant === 'B3';
   const bonus = variant === 'B2' ? 0 : variant === 'B3' ? 1 : -1; // Seite mit +20 % Energie: B2 → Seite 0, B3 → Seite 1
   const bonusSide: number = variant === 'B2' ? 0 : variant === 'B3' ? 1 : -1;

@@ -1,0 +1,15 @@
+src\sim\systems\movement.ts:215
+    if (TERRAIN_LIST[grid.terrain[cell]!]!.leavesTracks) world.tracks[e.owner][cell] = world.tick;
+                                           ^
+
+TypeError: Cannot read properties of undefined (reading 'leavesTracks')
+    at updateMovement (src\sim\systems\movement.ts:215:44)
+    at World.step (src\sim\world.ts:648:5)
+    at play (scripts\nullmessung.ts:76:11)
+    at runA (scripts\nullmessung.ts:118:15)
+    at <anonymous> (scripts\nullmessung.ts:138:19)
+    at ModuleJob.run (node:internal/modules/esm/module_job:561:25)
+    at async node:internal/modules/esm/loader:647:26
+    at async asyncRunEntryPointWithESMLoader (node:internal/modules/run_main:101:5)
+
+Node.js v24.22.0

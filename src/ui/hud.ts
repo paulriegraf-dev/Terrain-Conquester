@@ -1,6 +1,6 @@
 import { AI_STRATEGIES } from '../ai/simpleAi';
 import { orderCost, scoutCost, scoutDelay } from '../sim/systems/hq';
-import { DISGUISE, SWAP } from '../data/abilities';
+import { DISGUISE } from '../data/abilities';
 import { BUILDINGS, HQ } from '../data/buildings';
 import type { BuildingId } from '../data/buildings';
 import { MARKET, MARKET_LEVELS, PART_IDS, PARTS } from '../data/market';
@@ -14,7 +14,7 @@ import type { Entity } from '../sim/entity';
 import { buildCost } from '../sim/costs';
 import { buildingCount, checkBuild, slotLimit, slotsUsed } from '../sim/placement';
 import type { BuildCheck } from '../sim/placement';
-import { checkSwapArea, checkWallPreview, swapCostAt, wallTiles } from '../sim/systems/abilities';
+import { checkSwapArea, checkWallPreview, swapCostAt, swapLimit, wallTiles } from '../sim/systems/abilities';
 import { wallBudget, wallTileCost } from '../sim/systems/hq';
 import { incomePerSecond, overtimeHint } from '../sim/systems/economy';
 import { checkPrep } from '../sim/systems/prep';
@@ -23,7 +23,6 @@ import { factorySpeed, mixOf, mix2Of, settleFactor } from '../sim/systems/produc
 import { HQ_PATHS, HQ_PATH_IDS, HQ_PATH_LIMITS } from '../data/hq';
 import { ownsBuilding, researchableUnitsOf, researching, visibleBuildingUpgrades, visibleUpgrades } from '../sim/systems/factory';
 import { clutchSize } from '../sim/systems/myr';
-import { SYNERGY_GROUNDS, SYNERGY_NAMES, SYNERGY_TEXT, laneCounts, synergyFadeLeft, synergyHint, synergyLabel } from '../sim/systems/synergy';
 import { apparentBuilding, intelNextSeconds } from '../sim/systems/visibility';
 import { siegeMultiplier } from '../sim/systems/front';
 import type { PlayerId } from '../sim/types';
@@ -34,6 +33,7 @@ import type { PlayerStats, World } from '../sim/world';
 import { commandsFor } from './commands';
 import type { CommandButton } from './commands';
 import { clock, escapeHtml, num } from './format';
+import { groundName, laneBonusViews } from './laneBonus';
 import type { Session } from './session';
 import { buildPreview } from './view';
 import type { ViewState } from './view';
@@ -473,9 +473,9 @@ export class Hud {
       html =
         `<p>Bauplätze <strong>${num(slotsUsed(world, me), Number.isInteger(slotsUsed(world, me)) ? 0 : 1)} / ${slotLimit(world, me)}</strong> (${buildingCount(world, me)} Gebäude) · gebaut wird in Bauzonen: <span class="zone-key" data-zone="base"></span> Basis${world.rules.baseBuildingDamageTaken < 1 ? " (befestigt)" : ""}, <span class="zone-key" data-zone="front"></span> Vorfeld.</p>` +
         `<p>Erdwall: ${wallBudget(world, me) === Infinity ? `${wallTiles(world, me)} Kacheln` : `${wallTiles(world, me)} von ${wallBudget(world, me)} Kacheln`} · ${wallTileCost(world, me)} Energie je Kachel</p>` +
-        (busy ? `<p>Gelände: ${busy} von ${SWAP.maxParallel} Flächen im Umbau</p>` : '') +
+        (busy ? `<p>Gelände: ${busy} von ${swapLimit(world, me)} Flächen im Umbau</p>` : '') +
         (p.research.length ? `<p class="muted">Erforscht: ${p.research.length}</p>` : '') +
-        synergyLine(world, me) +
+        (this.icon ? '' : laneBonusLine(world, me)) +
         verbundLines(world, me);
     } else {
       html = `<p class="muted">${session.mode === 'replay' ? 'Replay: Nebel aus, du siehst beide Seiten.' : 'Vorschau läuft – starte eine eigene Runde.'} Klicke auf Gebäude, um ihre Wege zu sehen.</p>`;
@@ -519,6 +519,7 @@ export class Hud {
     this.el.gridTitle.textContent = set.title;
     this.el.grid.innerHTML = html;
     this.el.grid.classList.toggle('cols-5', set.columns === 5);
+    this.el.grid.classList.toggle('cols-6', set.columns === 6);
   }
 
   // ------------------------------------------------------------------ Konsole: Hinweiszeile
@@ -722,59 +723,11 @@ function verbundLines(world: World, me: PlayerId): string {
   return `<p class="muted">Eliten: ${ROUTES.map((r, k) => `${ROUTE_NAMES[r]} ${n[k]}`).join(' · ')}</p>`;
 }
 
-/** Terra-Former: Lanes, aktive Synergie (mit Nachlauf-Ring) und Zielhinweis (26.10.). */
-function synergyLine(world: World, me: PlayerId): string {
+/** Terra-Former in der klassischen Oberfläche: Lane-Bonus als Textzeile (sonst steht er in der Lanes-Zelle, hudC.ts). */
+function laneBonusLine(world: World, me: PlayerId): string {
   if (world.players[me].faction.id !== 'terraformer') return '';
-  const s = world.synergy[me];
-  const counts = laneCounts(world, me);
-  const min = world.rules.synergy.laneMin;
-  const name = (id: string): string => TERRAIN_LIST[TERRAIN_INDEX[id as keyof typeof TERRAIN_INDEX]]!.name;
-  const rows = ROUTES.map((r, lane) => {
-    const c = counts[lane]!;
-    const order = SYNERGY_GROUNDS.map((id, k) => ({ id, n: c[k]! })).sort((a, b) => b.n - a.n);
-    const top = order[0]!;
-    const second = order[1]!;
-    const total = c.reduce((a, n) => a + n, 0);
-    const tip = SYNERGY_GROUNDS.map((id, k) => `${name(id)} ${c[k]}`).join(' · ');
-    const held = s.lanes[lane] && top.n < min ? ` · hält noch ${Math.ceil(laneHoldLeft(world, me, lane))} s` : '';
-    let text: string;
-    let bar = '';
-    if (top.n < min) {
-      text = `${ROUTE_NAMES[r]} · ${top.n}/${min}${top.n > 0 ? ` ${name(top.id)}` : ''}`;
-      bar = `<div class="cooldown"><i style="width:${(top.n / min) * 100}%"></i></div>`;
-    } else if (second.n > 0 && top.n - second.n <= 3) {
-      text = `${ROUTE_NAMES[r]} · ${name(top.id)} ${top.n} / ${name(second.id)} ${second.n}`;
-    } else {
-      text = `${ROUTE_NAMES[r]} · ${name(top.id)} ${Math.round((top.n / Math.max(1, total)) * 100)} %`;
-    }
-    const active = s.lanes[lane];
-    const counted = active ? ` → ${SYNERGY_NAMES[active]} ✓` : '';
-    const tip2 = active ? `${tip}\n${SYNERGY_NAMES[active]}: ${SYNERGY_TEXT[active]}` : tip;
-    return `<p class="${active ? '' : 'muted '}syn-lane" title="${escapeHtml(tip2)}">${escapeHtml(text + counted + held)}</p>${bar}`;
-  }).join('');
-  const label = synergyLabel(s);
-  const fade = synergyFadeLeft(world, me);
-  const ring = label ? synergyRing(fade === null ? 1 : fade / world.rules.laneHysteresis) : '';
-  const head = label
-    ? `<p>Synergie: ${ring} <strong>${escapeHtml(label)}</strong>${fade !== null ? ` <span class="muted">· fällt in ${Math.ceil(fade)} s</span>` : ''}</p>`
-    : `<p class="muted">Synergie: keine – ${min} Kacheln eines Bodens in einer Lane formen</p>`;
-  const hint = synergyHint(world, me, counts);
-  const hintLine = hint
-    ? `<p class="muted">${escapeHtml(`Nächste: ${SYNERGY_NAMES[hint.ground]} – ${hint.need.map((n) => `${ROUTE_NAMES[n.lane]} fehlen ${n.missing}`).join(', ')} ${name(hint.ground)} (≈ ${hint.buys} ${hint.buys === 1 ? 'Kauf' : 'Käufe'})`)}</p>`
-    : '';
-  return head + rows + hintLine;
-}
-
-/** Restzeit des Nachlaufs einer Lane-Farbe (Sekunden). */
-function laneHoldLeft(world: World, me: PlayerId, lane: number): number {
-  const since = world.synergyHold[me].lanes[lane]!;
-  return since < 0 ? world.rules.laneHysteresis : Math.max(0, world.rules.laneHysteresis - (world.tick - since) / world.tps);
-}
-
-/** Kleiner Ring: voll = Synergie steht, läuft im Nachlauf ab. */
-function synergyRing(share: number): string {
-  const c = 2 * Math.PI * 5;
-  return `<svg width="12" height="12" viewBox="0 0 12 12" style="vertical-align:-1px"><circle cx="6" cy="6" r="5" fill="none" stroke="currentColor" stroke-opacity="0.25" stroke-width="2"/><circle cx="6" cy="6" r="5" fill="none" stroke="currentColor" stroke-width="2" stroke-dasharray="${(share * c).toFixed(2)} ${c.toFixed(2)}" transform="rotate(-90 6 6)"/></svg>`;
+  const lanes = laneBonusViews(world, me).map((v) => `<span title="${escapeHtml(v.tip)}">${ROUTE_NAMES[v.route]} ${v.ground ? `${groundName(v.ground)} ` : ''}${v.text}</span>`);
+  return `<p>Lane-Bonus: ${lanes.join(' · ')}</p>`;
 }
 
 function hpLine(e: Entity): string {

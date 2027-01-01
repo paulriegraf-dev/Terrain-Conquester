@@ -15,15 +15,15 @@ const tf = { factions: ['terraformer', 'technoclan'] as ['terraformer', 'technoc
 
 /** Terra-Former-Umbau (26.10. spät): ein Terraformer, Lane-Farbe, Streifen, Verschlammung. */
 describe('Terraformer: welcher Boden', () => {
-  it('formt die Lane-Farbe seiner Route; ohne Farbe den Boden seiner Fabrik', () => {
+  it('formt den führenden Boden seiner Route; ohne eigenen Boden den seiner Fabrik', () => {
     const world = new World({ map: openMap, seed: 1, rules: smallBases, ...tf });
     const hall = world.addBuilding(0, BUILDINGS.frosthall, { x: 0, y: 0, w: 2, h: 2 });
     hall.producer!.paused = true;
     const f = world.addUnit(0, UNITS.terraformer, { x: 6.5, y: 4.5 }, 'mid');
     f.fromBuilding = hall.id;
     assert.equal(formerGround(world, f), TERRAIN_INDEX.snow, 'Fabrik: Schnee');
-    world.synergy[0] = { ...world.synergy[0], lanes: [null, 'mud', null] };
-    assert.equal(formerGround(world, f), TERRAIN_INDEX.mud, 'Lane-Farbe Matsch geht vor');
+    world.synergy[0] = { ...world.synergy[0], lead: [null, 'mud', null] };
+    assert.equal(formerGround(world, f), TERRAIN_INDEX.mud, 'führender Matsch geht vor');
   });
 
   it('ein Terraformer-Typ: alle fünf Linienfabriken mischen denselben bei', () => {
@@ -44,6 +44,12 @@ describe('Linienfabrik Stufe II/III: Streifen der Lane', () => {
     const own = world.grid.index(12, wy);
     world.grid.setTerrain(own, TERRAIN_INDEX.forest);
     world.formed[own] = 1;
+    // zwei Matschkacheln neben dem Streifen: Matsch führt die Lane (ein Streifen legt den führenden Boden)
+    for (const x of [12, 13]) {
+      const i = world.grid.index(x, wy + 3);
+      world.grid.setTerrain(i, TERRAIN_INDEX.mud);
+      world.formed[i] = 1;
+    }
     stepTimes(world, 150 * world.tps);
     let formed = 0;
     let beyond = 0;

@@ -1,0 +1,23 @@
+ki-ohneprep 0-felsenpass-technoclan-0 → offen 30.0 min
+ki-ohneprep 0-felsenpass-gross-technoclan-0 → Niederlage 20.0 min
+ki-ohneprep 0-steilkueste-technoclan-0 → Sieg 8.9 min
+ki-ohneprep 1-felsenpass-technoclan-0 → Niederlage 28.5 min
+ki-ohneprep 1-felsenpass-gross-technoclan-0 → Sieg 7.2 min
+ki-ohneprep 1-steilkueste-technoclan-0 → Niederlage 13.2 min
+-gross-myriaden-0 → Sieg 7.0 min
+ki-ohneprep 0-steilkueste-myriaden-0 → Niederlage 18.3 min
+ki-ohneprep 1-felsenpass-myriaden-0 → Niederlage 21.6 min
+ki-ohneprep 0-felsenpass-myriaden-1 → Sieg 6.3 min
+ki-ohneki-ohneprep 0-schluchttal-technoclan-0 → Sieg 6.7 ki-ohneprep 0-steilkueste-myriaden-1 → Niederlage 19.9 min
+ki-ohneprep 1-felsenpass-myriaden-1 → Sieg 11.1 min
+ki-ohneprep 1-felsenpass-gross-myriaden-1 → Sieg 7.7 min
+ki-ohnepki-ohneprep 1-schluchttal-gross-technoclan-0 → offen 30.0 min
+ki-ohneprep 1-schluchtenland-technoclan-0 → Sieg 7.8 min
+ttal-gross-technoclan-1 → Sieg 7.6 min
+ki-ohneprep 0-schluchtenland-technoclan-1 → Sieg 7.7 min
+ki-ohneprep 1-schluchttal-technoclan-1 → Sieg 6.3 min
+ki-ohneprep 1-schluchttal-gross-technoclan-1 → offen ki-ohneprki-ohneprep 1-schluchtenland-technoclan-1 → offen 30.0 mki-ohneprep 0-schluchtenland-myriaden-0 → Niederlage 22.2 min
+ki-ohneprep 1-schluchttal-myriaden-0 → Niederlage 19.0 min
+ki-ohneprep 1-schluchttal-gross-myriaden-0 → Sieg 9.8 min
+ki-ohneprep 1-schluchtenland-myriaden-0 → Sieg 8.6 min
+hluchtenland-myriaden-1 → Sieg 7.9 min

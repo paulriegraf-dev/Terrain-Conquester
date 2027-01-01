@@ -517,7 +517,7 @@ const RAW: Record<UnitId, UnitInput> = {
     id: 'terraformer', name: 'Terraformer', armor: 'light', hp: 120, toughness: 4, save: 5,
     speed: 0.6, move: 'foot', part: 'wheels', radius: 0.35, vision: 6, spawnInterval: 5.5,
     ground: 'meadow', former: { special: 'specialMeadow' },
-    shape: 'cross', letter: 't', role: 'Terraformer: formt den Boden seiner Lane (oder seiner Linie) und ruft auf einem 2×2-Block das Wesen dieses Bodens',
+    shape: 'cross', letter: 't', role: 'Terraformer: breitet den führenden Boden seiner Lane aus und ruft auf einem 2×2-Block das Wesen deiner Vorgabe (sonst das des Bodens)',
   },
 
   wardMeadow: {

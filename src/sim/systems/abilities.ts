@@ -10,9 +10,10 @@ import { detourRatios } from './walls';
 import { TERRAIN_INDEX, TERRAIN_LIST } from '../../data/terrain';
 import type { TerrainId } from '../../data/terrain';
 import type { CommandResult } from '../commands';
+import { endWaste } from './terraform';
 import { pathsStayOpen } from '../connectivity';
 import { controllerAt } from './influence';
-import { inOwnHalf } from './prep';
+import { claimable, inOwnHalf } from './prep';
 import type { PlayerId, Route } from '../types';
 import { ROUTES } from '../types';
 import type { World } from '../world';
@@ -300,10 +301,9 @@ export function removeWall(world: World, e: Entity): void {
     if (world.wallOwner[c.index] !== 0) world.wallCellCount--;
     world.wallOwner[c.index] = 0;
     if (world.grid.terrain[c.index] !== TERRAIN_INDEX.wall) continue;
-    // Erdwall auf Ödland (27.10., aus Branch vorstoss-fix-und-oedland-waelle): Lief das Ödland unter dem Wall ab, kehrt der natürliche Boden zurück.
-    const wasteOver = c.original === TERRAIN_INDEX.waste && (world.wasteUntil[c.index] ?? 0) <= world.tick;
-    if (wasteOver) world.wasteUntil[c.index] = 0;
-    world.grid.setTerrain(c.index, wasteOver ? world.map.terrain[c.index]! : c.original);
+    // Erdwall auf Ödland (27.10., aus Branch vorstoss-fix-und-oedland-waelle): Lief das Ödland unter dem Wall ab, kehrt der Boden davor zurück.
+    if (c.original === TERRAIN_INDEX.waste && world.wasteUntil[c.index]! <= world.tick) endWaste(world, c.index);
+    else world.grid.setTerrain(c.index, c.original);
   }
   world.emit({ type: 'wallBroken', owner: e.owner, cells: (e.wallCells ?? []).map((c) => c.index) });
 }
@@ -329,7 +329,7 @@ export function checkSwap(world: World, p: PlayerId, x: number, y: number, terra
   // Gegrabene Schluchten darf man wieder zuschütten; sonst nur freier, fester Boden.
   const refill = world.dug[index] !== 0 && terrain !== 'gorge' && grid.structure[index] === 0;
   if (!refill && !grid.isFreeGround(x, y)) return { ok: false, reason: 'Nur auf freiem, festem Boden' };
-  if (TERRAIN_LIST[grid.terrain[index]!]!.id === terrain) return { ok: false, reason: 'Ist schon diese Bodenart' };
+  if (TERRAIN_LIST[grid.terrain[index]!]!.id === terrain && !claimable(world, p, index)) return { ok: false, reason: 'Ist schon diese Bodenart' };
   const blocked = shapingBlocked(world, p, x, y);
   if (blocked) return { ok: false, reason: blocked };
   if (grid.terrain[index] === TERRAIN_INDEX.waste) return { ok: false, reason: 'Ödland – erst wenn es abgelaufen ist' };
@@ -368,6 +368,11 @@ const GORGE_CELLS = GORGE_SHAPE.long * GORGE_SHAPE.short;
 
 export type SwapAreaCheck = { ok: true; cells: number[] } | { ok: false; reason: string; cells: number[] };
 
+/** So viele Flächen darf p gleichzeitig umbauen (Terra-Former mehr: sie füllen ganze Lanes). */
+export function swapLimit(world: World, p: PlayerId): number {
+  return world.players[p].faction.id === 'terraformer' ? world.rules.terraform.maxParallel : SWAP.maxParallel;
+}
+
 /** Prüft eine ganze Fläche: Welche Kacheln würden umgebaut? Ein Kauf braucht mindestens eine. */
 export function checkSwapArea(world: World, p: PlayerId, x: number, y: number, terrain: TerrainId, vertical = true): SwapAreaCheck {
   const player = world.players[p];
@@ -391,7 +396,8 @@ export function checkSwapArea(world: World, p: PlayerId, x: number, y: number, t
   }
   if (cells.length === 0) return { ok: false, reason: firstReason || 'Hier passt keine Kachel', cells };
   const running = new Set(world.swaps.filter((s) => s.owner === p).map((s) => s.batch)).size;
-  if (running >= SWAP.maxParallel) return { ok: false, reason: `Höchstens ${SWAP.maxParallel} Flächen gleichzeitig im Umbau`, cells };
+  const most = swapLimit(world, p);
+  if (running >= most) return { ok: false, reason: `Höchstens ${most} Flächen gleichzeitig im Umbau`, cells };
   const { cost } = swapCostAt(world, p, x, terrain);
   if (player.energy < cost) return { ok: false, reason: `Zu wenig Energie (${cost} nötig)`, cells };
   if (terrain === 'gorge' && !staysOpenWith(world, cells, GORGE)) return { ok: false, reason: 'Eine Route von HQ zu HQ muss offen bleiben', cells };

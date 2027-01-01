@@ -96,7 +96,7 @@ export function updateCombat(world: World): void {
     let damage = damagePerWound(world, e, t);
     if (damage <= 0) continue;
     if (t.kind === 'wall') world.wallHitters[e.owner].add(e.id); // Messung: bricht statt umgeht
-    if (e.tf) damage *= ambushFactor(world, e) * synergyDamageFactor(world, e); // Hinterhalt, Blühende Wiese
+    if (e.tf) damage *= ambushFactor(world, e); // Hinterhalt
     if (e.weaken && world.tick < e.weaken.until) damage *= e.weaken.damage; // geschwächt (Schlammschleuder)
     if (e.power !== undefined) damage *= e.power; // Gerufener mit gemindertem Kraft-Pool des Beschwörers
     damage *= flankFactor(world, e); // Flankenangriff nach dem Überqueren einer gegnerischen Schlucht
@@ -137,7 +137,7 @@ export function updateCombat(world: World): void {
     const shots = aliveModels(e) * w.def.shots;
     const bonus = commandBonus(world, e) + techHit;
     const blast = rock ? undefined : w.def.blast; // Felsen: kein Explosiv-Bonus gegen Masse
-    const apBonus = swarmAp + (e.tf ? synergyApBonus(world, e) : 0);
+    const apBonus = swarmAp + synergyApBonus(world, e); // Lane-Bonus Geröll
     const wdef = apBonus > 0 ? { ...w.def, ap: w.def.ap + apBonus } : w.def;
     const expected = (shots + blastShots(blast, t)) * woundsPerShot(wdef, defenseOf(world, t, e), bonus) * factor;
     // Zersetzung: Drohnen-Schüsse weichen die Rüstung schwerer Einheiten auf (zählt für die nächsten Schüsse).
@@ -193,13 +193,13 @@ export function updateCombat(world: World): void {
     // Schaden beim Einschlag (Standard seit 05.11.): Ziel, Fläche und Durchschuss werden erst beim Einschlag bestimmt.
     const impact = world.rules.projectiles.impact && !def?.kamikaze;
     if (!def?.kamikaze && !impact) collect(w.acc, t, expected, damage, e.owner, hits, e.defId);
-    if (w.def.splash && !impact) splashHits(world, e, t, shots, factor, bonus, hits, blast);
+    if (w.def.splash && !impact) splashHits(world, e, t, wdef, shots, factor, bonus, hits, blast);
     // Durchschuss: der nächste Gegner hinter dem Ziel bekommt einen Teil der Schüsse ab.
     if (w.def.pierce && t.kind === 'unit' && !impact) {
       const behind = nextBehind(world, e, t);
       if (behind) {
         const dmg = damagePerWound(world, e, behind);
-        if (dmg > 0) collect(w.acc, behind, shots * w.def.pierce * factor * woundsPerShot(w.def, defenseOf(world, behind, e), bonus), dmg, e.owner, hits, e.defId);
+        if (dmg > 0) collect(w.acc, behind, shots * w.def.pierce * factor * woundsPerShot(wdef, defenseOf(world, behind, e), bonus), dmg, e.owner, hits, e.defId);
       }
     }
     trimAccumulator(w.acc, t.id);
@@ -483,7 +483,7 @@ function throwCharge(world: World, e: Entity, t: Entity, c: NonNullable<UnitDef[
   // Review 18.11.: die erforschte Waffe des Verbands (Ausrüstung: Stärke, Durchschlag, Schaden ×) statt der Stammdaten –
   // sonst erreichte die Brut-Ausrüstung die Ladungen nie. Der Ladungsschaden skaliert mit dem Schaden-Faktor der Forschung.
   const w = e.weapon?.def ?? base;
-  const damage = c.damage * (base.damage > 0 ? w.damage / base.damage : 1);
+  const damage = c.damage * (base.damage > 0 ? w.damage / base.damage : 1) * synergyDamageFactor(world, e);
   world.flights.push({
     owner: e.owner,
     unit: e.defId as UnitId,
@@ -605,7 +605,7 @@ export function currentModelWounds(e: Entity): number {
 /** Schaden pro durchgekommener Wunde – mit allen Zu- und Abschlägen (0 = darf dieses Ziel nicht angreifen). */
 function damagePerWound(world: World, e: Entity, t: Entity): number {
   const w = e.weapon!;
-  let damage = w.def.damage;
+  let damage = w.def.damage * synergyDamageFactor(world, e); // Lane-Bonus Matsch
   if (t.kind === 'unit' && w.def.vs) damage *= w.def.vs[t.armor] ?? 1; // Schadensfaktor gegen diese Panzerung
   // Technoclan (25.10.): Wallbrecher, Gebäudeschaden des Schützen; erlittener Schaden des Ziels (Panzerung, Schutz).
   if (e.tech) {
@@ -744,7 +744,7 @@ function useAmmo(world: World, e: Entity, unit: UnitId, radius: number, shotsPer
  * Flächenschaden: weitere gegnerische Einheiten rund ums Ziel bekommen halb so viele Schüsse ab.
  * `factor` (Masse, Munition) wirkt wie beim Hauptziel auf alle Schüsse, auch die explosiven.
  */
-function splashHits(world: World, shooter: Entity, target: Entity, shots: number, factor: number, bonus: number, hits: Hit[], blast: number | undefined): void {
+function splashHits(world: World, shooter: Entity, target: Entity, wdef: WeaponDef, shots: number, factor: number, bonus: number, hits: Hit[], blast: number | undefined): void {
   const w = shooter.weapon!;
   const center = aimPoint(shooter, target);
   for (const o of world.entities) {
@@ -753,7 +753,7 @@ function splashHits(world: World, shooter: Entity, target: Entity, shots: number
     const damage = damagePerWound(world, shooter, o);
     if (damage <= 0) continue;
     const n = (shots + blastShots(blast, o)) * factor * (shooter.tech?.eliteFx?.splashFull ? 1 : 0.5); // Elite-Fläche: alle Schüsse
-    collect(w.acc, o, n * woundsPerShot(w.def, defenseOf(world, o, shooter), bonus), damage, shooter.owner, hits, shooter.defId);
+    collect(w.acc, o, n * woundsPerShot(wdef, defenseOf(world, o, shooter), bonus), damage, shooter.owner, hits, shooter.defId);
     world.players[shooter.owner].stats.splashHits++; // Messung (Nachtrag G.3g)
   }
 }

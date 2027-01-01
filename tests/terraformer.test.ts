@@ -96,7 +96,7 @@ describe('Terra-Former: Fabriken und Terraformer', () => {
     assert.equal(former.tf!.waiting, false);
   });
 
-  it('nach dem Ruf sind die vier Kacheln 150 s Ödland – dann kehrt der natürliche Boden der Karte zurück', () => {
+  it('nach dem Ruf sind die vier Kacheln 150 s Ödland – dann kehrt der eigene Boden zurück, der vorher dort lag', () => {
     const world = new World({ map: openMap, seed: 1, ...tf });
     unit(world, 0, 'formerMud', 7.5, 7.5, false);
     while (!world.entities.some((e) => e.alive && e.defId === 'specialMud') && world.tick < 40 * world.tps) world.step();
@@ -105,15 +105,15 @@ describe('Terra-Former: Fabriken und Terraformer', () => {
     const i = waste[0]!;
     assert.ok(world.wasteUntil[i]! >= world.tick + 145 * world.tps, 'etwa 150 s');
     assert.equal(world.grid.terrain[i], TERRAIN_INDEX.waste);
-    assert.equal(world.formed[i], 0, 'gehört niemandem');
-    const natural = world.map.terrain[i]!;
+    assert.equal(world.formed[i], 0, 'gehört solange niemandem');
     // Ödland ist nicht kaufbar
     const x = i % world.grid.width;
     const y = (i - x) / world.grid.width;
     const buy = checkSwap(world, 1, x, y, 'meadow');
     assert.equal(buy.ok, false);
     while (world.wasteUntil[i]! > 0 && world.tick < 200 * world.tps) world.step();
-    assert.equal(world.grid.terrain[i], natural, 'abgelaufen: natürlicher Boden der Karte');
+    assert.equal(world.grid.terrain[i], TERRAIN_INDEX.mud, 'abgelaufen: wieder Matsch');
+    assert.equal(world.formed[i], 1, 'und wieder eigener');
   });
 
   it('Gelände formen zählt als eigener Boden (Schlucht nicht)', () => {
@@ -293,7 +293,7 @@ describe('Terra-Former: eigener Boden', () => {
 
   it('Wurzelnetz (v2): in einer Wald-Lane springt der Hainhüter zu eigenem Wald derselben Lane, an dem Gegner stehen', () => {
     const jumped = (enough: boolean): boolean => {
-      const world = new World({ map: openMap, seed: 1, ...tf });
+      const world = new World({ map: openMap, seed: 1, rules: { synergy: { ...RULES.synergy, laneMin: 12 } }, ...tf });
       // Eigene, geformte Waldflächen in der unteren Lane – genug für die Synergie oder zu wenig.
       const rows = enough ? [7, 8] : [8];
       for (const y of rows) {

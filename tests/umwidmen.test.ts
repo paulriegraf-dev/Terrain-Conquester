@@ -59,7 +59,7 @@ describe('Umwidmen', () => {
     assert.equal(k.maxHp, BUILDINGS.workshop.hp);
   });
 
-  it('Terra-Former: Terraformer bleiben beim Umwidmen erhalten – ohne Lane-Farbe formen sie danach den neuen Boden der Fabrik', () => {
+  it('Terra-Former: Terraformer bleiben beim Umwidmen erhalten – liegt in der Lane nichts Eigenes, formen sie danach den neuen Boden der Fabrik', () => {
     const world = new World({ map: openMap, seed: 1, rules: rich, factions: ['terraformer', 'technoclan'] });
     const w = world.addBuilding(0, BUILDINGS.meadowhall, { x: 3, y: 0, w: 2, h: 2 });
     const mine = world.addUnit(0, UNITS.terraformer, { x: 6.5, y: 2.5 }, 'top');
@@ -71,6 +71,8 @@ describe('Umwidmen', () => {
     assert.equal(w.defId, 'quarry');
     assert.equal(w.producer!.unit, 'wardRubble');
     assert.equal(mine.alive, true, 'derselbe Terraformer');
+    assert.equal(formerGround(world, mine), TERRAIN_INDEX.meadow, 'seine Wiese führt die Lane und breitet sich weiter aus');
+    world.synergy[0] = { ...world.synergy[0], lead: [null, null, null] };
     assert.equal(formerGround(world, mine), TERRAIN_INDEX.rubble);
     assert.equal(world.players[0].stats.lost.terraformer, 0, 'zählt nicht als Verlust');
   });

@@ -1,7 +1,6 @@
 import { SWAP } from '../../data/abilities';
 import { TERRAIN_INDEX } from '../../data/terrain';
 import type { TerrainId } from '../../data/terrain';
-import { UNITS } from '../../data/units';
 import type { Entity } from '../entity';
 import type { PlayerId, Route } from '../types';
 import { PLAYERS, ROUTES } from '../types';
@@ -9,62 +8,47 @@ import type { World } from '../world';
 import { currentModelWounds } from './combat';
 
 /**
- * Terra-Former: Lane-Synergien (v2, 16.11., mit dem Nutzer: „jede Lane für sich“). Eine Lane (oberes, mittleres, unteres
- * Kartendrittel) hat die Synergie ihres Bodens, sobald dort mindestens rules.synergy.laneMin eigene geformte Kacheln
- * dieses Bodens liegen – bei mehreren der Boden mit den meisten Kacheln. Die Wirkung gilt nur in dieser Lane, mit
- * Nachlauf (rules.laneHysteresis). Keine Kombinationen über Lanes, keine Produktionsboni.
+ * Terra-Former: Lane-Bonus (01.01.2027, Ausbau-Umbau Teil A; vorher Lane-Synergien). Liegen in einer Lane (oberes, mittleres,
+ * unteres Kartendrittel) mindestens rules.synergy.laneMin eigene Kacheln eines Bodens, hilft er dort allen eigenen Einheiten –
+ * bei mehreren der führende (leadOf). Der Bonus gilt auf der ganzen Länge der Lane, nach der Zeile, in der die Einheit steht,
+ * mit Nachlauf (rules.laneHysteresis). Keine Kombinationen über Lanes.
  *
- * | Boden | Synergie | Wirkung in der Lane |
+ * | Boden | Wirkung in der Lane | Regel |
  * |---|---|---|
- * | Wald | Wurzelnetz | Hainhüter springen bei Hilferuf zu eigenem Wald derselben Lane; eigene Verbände auf eigenem Wald: Gegner treffen 1 schwerer |
- * | Schnee | Schneesturm | Gegner −10 % Tempo; auf eigenem Schnee wächst die Bremse bis −40 %; Frostwelle +1 Radius |
- * | Matsch | Schlammmonster | Schlammmonster schlüpfen doppelt so schnell, Leine +3; Schwächung der Schlammschleuder 1 s länger |
- * | Geröll | Geröllhagel | Gegner auf eigenem Geröll nehmen 3 Schaden/s; Frontbrecher Durchschlag +1 |
- * | Wiese | Blühende Wiese | eigene Verbände heilen außerhalb des Kampfes 2 % Leben/s; Steppenjäger +10 % Tempo |
+ * | Schnee | Gegner langsamer | snowSpeed (zusammen mit anderen Bremsen nie unter 40 %) |
+ * | Matsch | Gegner machen weniger Schaden | mudDamage |
+ * | Wiese | eigene Einheiten schneller | meadowSpeed (außerhalb des Tempo-Deckels) |
+ * | Wald | eigene Einheiten schwerer zu treffen | forestEvasion |
+ * | Geröll | eigene Einheiten mehr Durchschlag | rubbleAp |
+ *
+ * Dazu noch bis zum Umbau der Schlusssteine: In einer Wald-Lane springt der Hainhüter (terraform.ts, rootsJump).
  */
 export interface SynergyState {
-  /** Vorherrschender eigener Boden je Lane (oben, Mitte, unten) – null = keiner. */
+  /** Boden, dessen Bonus in der Lane wirkt (oben, Mitte, unten; auch im Nachlauf) – null = keiner. */
   lanes: readonly [TerrainId | null, TerrainId | null, TerrainId | null];
-  /** Boden, der in mindestens zwei Lanes vorherrscht (Grundwirkung) – null = keine Synergie. */
-  base: TerrainId | null;
-  /** Färbung durch die dritte Lane (anderer Boden) – null = keine. */
-  accent: TerrainId | null;
-  /** Alle drei Lanes gleich: verstärkte Grundwirkung. */
-  triple: boolean;
+  /** Führender eigener Boden je Lane, auch unter der Schwelle – ihn legen Terraformer und Streifen (null = nichts Eigenes). */
+  lead: readonly [TerrainId | null, TerrainId | null, TerrainId | null];
 }
 
-export const NO_SYNERGY: SynergyState = { lanes: [null, null, null], base: null, accent: null, triple: false };
+export const NO_SYNERGY: SynergyState = { lanes: [null, null, null], lead: [null, null, null] };
 
-/** Nachlauf (26.10.): Tick, seit dem die Bedingung fehlt (−1 = besteht oder nichts zu halten). */
+/** Nachlauf (26.10.): Tick je Lane, seit dem die Bedingung fehlt (−1 = besteht oder nichts zu halten). */
 export interface SynergyHold {
   lanes: [number, number, number];
-  base: number;
-  triple: number;
 }
 
-export const newHold = (): SynergyHold => ({ lanes: [-1, -1, -1], base: -1, triple: -1 });
+export const newHold = (): SynergyHold => ({ lanes: [-1, -1, -1] });
 
 export const SYNERGY_GROUNDS: readonly TerrainId[] = ['forest', 'snow', 'mud', 'rubble', 'meadow'];
 
-export const SYNERGY_NAMES: Readonly<Record<string, string>> = {
-  forest: 'Wurzelnetz', snow: 'Schneesturm', mud: 'Schlammmonster', rubble: 'Geröllhagel', meadow: 'Blühende Wiese',
-};
-
-/** Wirkung je Synergie in einem Satz (HUD, Übersicht). */
+/** Wirkung des Lane-Bonus je Boden in einem Satz (HUD, Übersicht). */
 export const SYNERGY_TEXT: Readonly<Record<string, string>> = {
-  forest: 'Hainhüter springen zwischen deinen Waldflächen hin und her; im Wald ist deine Truppe schwer zu treffen.',
-  snow: 'Gegner werden langsamer – auf deinem Schnee immer mehr.',
-  mud: 'Auf deinem Matsch tauchen mehr Schlammmonster auf.',
-  rubble: 'Gegner auf deinem Geröll nehmen laufend Schaden.',
-  meadow: 'Deine Truppen heilen sich, wenn sie nicht kämpfen.',
+  forest: 'Deine Truppen sind in dieser Lane schwerer zu treffen.',
+  snow: 'Gegner kommen in dieser Lane nur langsam voran.',
+  mud: 'Gegner richten in dieser Lane weniger Schaden an.',
+  rubble: 'Deine Truppen durchschlagen in dieser Lane Panzerung besser.',
+  meadow: 'Deine Truppen sind in dieser Lane schneller.',
 };
-
-/** Kurztext der aktiven Synergien je Lane (HUD), z. B. „oben Wurzelnetz · unten Schneesturm“. */
-export function synergyLabel(s: SynergyState): string | null {
-  const names = ['oben', 'Mitte', 'unten'];
-  const parts = s.lanes.map((g, k) => (g ? `${names[k]} ${SYNERGY_NAMES[g]}` : null)).filter((x): x is string => !!x);
-  return parts.length ? parts.join(' · ') : null;
-}
 
 /** Lane einer Zeile (Kartendrittel). */
 export function laneOfRow(world: World, y: number): Route {
@@ -85,9 +69,8 @@ export function updateSynergy(world: World): void {
 }
 
 /**
- * Nachlauf (26.10., rules.laneHysteresis): Eine Lane-Farbe, eine aktive Synergie und ihre Verstärkung bleiben noch
- * so lange bestehen, nachdem ihre Bedingung weggefallen ist. Kehrt die Bedingung zurück, läuft nichts ab. Ein anderer
- * Boden / eine andere Synergie gilt sofort.
+ * Nachlauf (26.10., rules.laneHysteresis): Der Bonus einer Lane bleibt noch so lange bestehen, nachdem seine Bedingung
+ * weggefallen ist. Kehrt die Bedingung zurück, läuft nichts ab. Ein anderer Boden über der Schwelle gilt sofort.
  */
 function withHysteresis(world: World, p: PlayerId, raw: SynergyState): SynergyState {
   const prev = world.synergy[p];
@@ -104,27 +87,14 @@ function withHysteresis(world: World, p: PlayerId, raw: SynergyState): SynergySt
     hold.lanes[k] = -1;
     return null;
   }) as [TerrainId | null, TerrainId | null, TerrainId | null];
-  return { lanes, base: null, accent: null, triple: false };
+  return { lanes, lead: raw.lead };
 }
 
-/** Restzeit des Nachlaufs der aktiven Synergie in Sekunden (null = Bedingung erfüllt, kein Ablauf). */
-export function synergyFadeLeft(world: World, p: PlayerId): number | null {
-  const h = world.synergyHold[p];
-  let left: number | null = null;
-  for (const since of h.lanes) {
-    if (since < 0) continue;
-    const l = Math.max(0, world.rules.laneHysteresis - (world.tick - since) / world.tps);
-    left = left === null ? l : Math.min(left, l);
-  }
-  return left;
-}
-
-/** Eigene geformte Kacheln je Lane und Boden (Index wie SYNERGY_GROUNDS). */
+/** Eigene Kacheln je Lane und Boden (Index wie SYNERGY_GROUNDS) – gekauft, vorbereitet, geformt: jede zählt gleich. */
 export function laneCounts(world: World, p: PlayerId): number[][] {
   const g = world.grid;
   const out = ROUTES.map(() => SYNERGY_GROUNDS.map(() => 0));
   const idx = new Map(SYNERGY_GROUNDS.map((id, k) => [TERRAIN_INDEX[id], k]));
-  const young = world.tick - Math.round(world.rules.keystone.laneDelay * world.tps);
   for (let i = 0; i < world.formed.length; i++) {
     // 28.10.: Ödland aus einem eigenen Ruf zählt weiter als der Boden, der es vorher war (bis es abläuft) – sonst
     // kostet jeder Ruf der Lane vier Kacheln und die Synergie bricht in umkämpften Lanes dauernd weg.
@@ -134,8 +104,6 @@ export function laneCounts(world: World, p: PlayerId): number[][] {
       continue;
     }
     if (world.formed[i] !== p + 1) continue;
-    const born = world.combatGround.get(i);
-    if (born !== undefined && born > young) continue; // im Kampf geformt: zählt erst nach laneDelay
     const k = idx.get(g.terrain[i]!);
     if (k === undefined) continue;
     const lane = ROUTES.indexOf(laneOfRow(world, Math.floor(i / g.width)));
@@ -144,10 +112,54 @@ export function laneCounts(world: World, p: PlayerId): number[][] {
   return out;
 }
 
+/**
+ * Führender Boden einer Lane (Index in SYNERGY_GROUNDS, −1 = nichts Eigenes). Der amtierende Boden (`holder`, sein Bonus
+ * wirkt gerade) bleibt vorn, bis ein anderer `leadMargin` Kacheln mehr hat – sonst flackerte der Bonus bei Gleichstand.
+ * Liegt er selbst unter der Schwelle, übernimmt jeder andere Boden über der Schwelle sofort.
+ */
+function leadOf(world: World, counts: readonly number[], holder: TerrainId | null): number {
+  const { laneMin, leadMargin } = world.rules.synergy;
+  let best = -1;
+  counts.forEach((n, k) => {
+    if (n > (best < 0 ? 0 : counts[best]!)) best = k;
+  });
+  const h = holder ? SYNERGY_GROUNDS.indexOf(holder) : -1;
+  if (h < 0 || best < 0 || counts[h] === 0) return best;
+  if (counts[h]! < laneMin && counts[best]! >= laneMin) return best;
+  return counts[best]! - counts[h]! < leadMargin ? h : best;
+}
+
+/** Stand des Lane-Bonus einer Lane – gemeinsame Grundlage für Anzeige und Wetter (01.01., Ausbau-Umbau Teil A). */
+export interface LaneStatus {
+  /** Boden, dessen Bonus gerade wirkt (auch im Nachlauf) – null = keiner. */
+  active: TerrainId | null;
+  /** Führender eigener Boden, auch unter der Schwelle – null = kein eigener Boden. */
+  lead: TerrainId | null;
+  /** Eigene Kacheln des führenden Bodens. */
+  count: number;
+  /** Kacheln, ab denen der Bonus gilt. */
+  min: number;
+  /** Restzeit des Nachlaufs in Sekunden – null = kein Nachlauf. */
+  fade: number | null;
+}
+
+/** Lane-Bonus von Spieler p je Lane (Reihenfolge ROUTES). Nur lesen – ändert keinen Spielzustand. */
+export function laneStatus(world: World, p: PlayerId): LaneStatus[] {
+  const counts = laneCounts(world, p);
+  const min = world.rules.synergy.laneMin;
+  return ROUTES.map((_, k) => {
+    const g = leadOf(world, counts[k]!, world.synergy[p].lanes[k]!);
+    const lead = g < 0 ? null : SYNERGY_GROUNDS[g]!;
+    const count = g < 0 ? 0 : counts[k]![g]!;
+    const since = world.synergyHold[p].lanes[k]!;
+    const fade = since < 0 ? null : Math.max(0, world.rules.laneHysteresis - (world.tick - since) / world.tps);
+    return { active: world.synergy[p].lanes[k]!, lead, count, min, fade };
+  });
+}
+
 export interface SynergyHint {
-  /** Ziel-Boden und ob es um die Verstärkung (alle drei Lanes) geht. */
+  /** Ziel-Boden. */
   ground: TerrainId;
-  triple: boolean;
   /** Fehlende Kacheln je Lane (nur Lanes mit Bedarf). */
   need: { lane: Route; missing: number }[];
   missing: number;
@@ -156,8 +168,7 @@ export interface SynergyHint {
 }
 
 /**
- * Zielhinweis (26.10.): die Synergie, die mit den wenigsten zusätzlichen Kacheln erreichbar ist. Ist schon eine aktiv,
- * die nächste stärkere (Verstärkung derselben) – oder nichts.
+ * Zielhinweis (26.10.): der Lane-Bonus, der mit den wenigsten zusätzlichen Kacheln erreichbar ist (nur Lanes ohne Bonus).
  */
 export function synergyHint(world: World, p: PlayerId, counts = laneCounts(world, p)): SynergyHint | null {
   const min = world.rules.synergy.laneMin;
@@ -169,33 +180,21 @@ export function synergyHint(world: World, p: PlayerId, counts = laneCounts(world
     for (const id of SYNERGY_GROUNDS) {
       const missing = Math.max(0, min - counts[lane]![SYNERGY_GROUNDS.indexOf(id)]!);
       if (missing <= 0) continue;
-      if (!best || missing < best.missing) best = { ground: id, triple: false, need: [{ lane: ROUTES[lane]!, missing }], missing, buys: Math.ceil(missing / per) };
+      if (!best || missing < best.missing) best = { ground: id, need: [{ lane: ROUTES[lane]!, missing }], missing, buys: Math.ceil(missing / per) };
     }
   }
   return best;
 }
 
-/** Steht auf dieser Lane eine Linienfabrik der Stufe III dieses Bodens? */
-function levelThree(world: World, p: PlayerId, lane: Route, ground: TerrainId): boolean {
-  return world.entities.some((e) => e.alive && e.owner === p && e.producer && e.producer.level >= 3 && e.producer.route === lane &&
-    UNITS[world.players[p].faction.buildings[e.defId as keyof typeof world.players[0]['faction']['buildings']]?.tiers[0] ?? 'drone']?.ground === ground);
-}
-
+/** Führender Boden je Lane und der Bonus, der sich daraus ergibt (ohne Nachlauf). */
 export function computeSynergy(world: World, p: PlayerId): SynergyState {
   const counts = laneCounts(world, p);
-  const min = world.rules.synergy.laneMin;
-  const n = (lane: number, id: TerrainId): number => counts[lane]![SYNERGY_GROUNDS.indexOf(id)]!;
-  // Anzeige: vorherrschender Boden je Lane (ab laneMin Kacheln)
-  const lanes = counts.map((_, lane) => {
-    let best: TerrainId | null = null;
-    let bestN = min - 1;
-    for (const id of SYNERGY_GROUNDS) {
-      // Gleichstand (26.10. spät): eine Linienfabrik der Stufe III auf dieser Lane setzt ihre Linie durch.
-      if (n(lane, id) > bestN || (n(lane, id) === bestN && best !== null && levelThree(world, p, ROUTES[lane]!, id))) { bestN = n(lane, id); best = id; }
-    }
-    return best;
-  }) as [TerrainId | null, TerrainId | null, TerrainId | null];
-  return { lanes, base: null, accent: null, triple: false };
+  const lead = counts.map((c, lane) => leadOf(world, c, world.synergy[p].lanes[lane]!));
+  const id = (k: number): TerrainId | null => (k < 0 ? null : SYNERGY_GROUNDS[k]!);
+  return {
+    lanes: lead.map((k, lane) => (k >= 0 && counts[lane]![k]! >= world.rules.synergy.laneMin ? id(k) : null)) as [TerrainId | null, TerrainId | null, TerrainId | null],
+    lead: lead.map(id) as [TerrainId | null, TerrainId | null, TerrainId | null],
+  };
 }
 
 /** Lane-Index (0 oben, 1 Mitte, 2 unten) einer Zeile. */
@@ -203,110 +202,49 @@ export function laneIndexAt(world: World, y: number): number {
   return ROUTES.indexOf(laneOfRow(world, Math.floor(y)));
 }
 
-/** Hat Spieler p in der Lane bei Zeile y die Synergie dieses Bodens? */
+/** Hat Spieler p in der Lane bei Zeile y den Bonus dieses Bodens? */
 export function laneSynergy(world: World, p: PlayerId, y: number, ground: TerrainId): boolean {
   return world.synergy[p].lanes[laneIndexAt(world, y)] === ground;
-}
-
-/** Hat Spieler p die Synergie dieses Bodens in irgendeiner Lane? (Zweites Argument aus der alten Fassung: ignoriert.) */
-export function hasSynergy(world: World, p: PlayerId, base: TerrainId, accent?: TerrainId): boolean {
-  if (accent !== undefined) return false; // v2: keine Färbungen mehr
-  return world.synergy[p].lanes.includes(base);
-}
-
-/** v2: keine Verstärkung mehr. */
-export function synergyPower(_world: World, _p: PlayerId): number {
-  return 1;
 }
 
 function other(p: PlayerId): PlayerId {
   return p === 0 ? 1 : 0;
 }
 
-/** Steht e auf einer Kachel, die q zu Boden `ground` geformt hat? */
-function onFormed(world: World, e: Entity, q: PlayerId, ground: TerrainId): boolean {
-  const i = world.grid.index(Math.floor(e.pos.x), Math.floor(e.pos.y));
-  return world.formed[i] === q + 1 && world.grid.terrain[i] === TERRAIN_INDEX[ground];
-}
-
-/** Tempo-Faktor aus Synergien (Schneesturm bremst Gegner, Blühende Wiese beschleunigt Steppenjäger). */
+/** Schnee: Tempo-Faktor eines Gegners in der Lane (eine Bremse wie jede andere, siehe groundSpeedFactor). */
 export function synergySpeedFactor(world: World, e: Entity): number {
-  let f = 1;
-  const q = other(e.owner);
-  if (laneSynergy(world, q, e.pos.y, 'snow')) {
-    f *= 0.9;
-    if (e.storm) f *= Math.max(1 - world.rules.synergy.stormMax, 1 - world.rules.synergy.stormPerSecond * e.storm);
-  }
-  if (e.defId === 'specialMeadow' && laneSynergy(world, e.owner, e.pos.y, 'meadow')) f *= 1.1;
-  return f;
+  return laneSynergy(world, other(e.owner), e.pos.y, 'snow') ? world.rules.synergy.snowSpeed : 1;
 }
 
-/** v2: keine Schadensboni aus Synergien. */
-export function synergyDamageFactor(_world: World, _e: Entity): number {
-  return 1;
+/** Wiese: Tempo-Faktor eigener Einheiten – wirkt in der Bewegung außerhalb von sites.speedCap. */
+export function synergyMarch(world: World, e: Entity): number {
+  return laneSynergy(world, e.owner, e.pos.y, 'meadow') ? world.rules.synergy.meadowSpeed : 1;
 }
 
-/** Durchschlag-Bonus (Geröllhagel: Frontbrecher +1). */
+/** Matsch: Schadensfaktor gegnerischer Einheiten (Gebäude und HQ schießen wie immer). */
+export function synergyDamageFactor(world: World, e: Entity): number {
+  return e.kind === 'unit' && laneSynergy(world, other(e.owner), e.pos.y, 'mud') ? world.rules.synergy.mudDamage : 1;
+}
+
+/** Geröll: zusätzlicher Durchschlag eigener Einheiten. */
 export function synergyApBonus(world: World, e: Entity): number {
-  return e.defId === 'specialRubble' && laneSynergy(world, e.owner, e.pos.y, 'rubble') ? 1 : 0;
+  return e.kind === 'unit' && laneSynergy(world, e.owner, e.pos.y, 'rubble') ? world.rules.synergy.rubbleAp : 0;
 }
 
-/** v2: kein Rüstungsbonus aus Synergien. */
-export function synergySaveBonus(_world: World, _e: Entity): number {
-  return 0;
-}
-
-/** Wurzelnetz-Deckung: eigene Verbände auf eigenem Wald einer Wald-Lane – Gegner treffen 1 schwerer. */
+/** Wald: eigene Einheiten sind um so viele Augen schwerer zu treffen (halbe Stufen gehen: gerechnet wird mit Erwartungswerten). */
 export function synergyEvasion(world: World, t: Entity): number {
-  return t.kind === 'unit' && laneSynergy(world, t.owner, t.pos.y, 'forest') && onFormed(world, t, t.owner, 'forest') ? 1 : 0;
+  return t.kind === 'unit' && laneSynergy(world, t.owner, t.pos.y, 'forest') ? world.rules.synergy.forestEvasion : 0;
 }
 
-/** v2: keine Tarnung aus Synergien. */
-export function synergyCamouflage(_world: World, _e: Entity): number | null {
-  return null;
-}
-
-/** Schlammmonster-Gelege bei Zeile y: doppelt so schnell in einer Matsch-Lane. */
-export function mudClutchRate(world: World, p: PlayerId, y: number): number {
-  return laneSynergy(world, p, y, 'mud') ? 2 : 1;
-}
-
-/** Leine der Schlammmonster (Matsch-Lane: länger). */
-export function mudLeash(world: World, p: PlayerId, base: number, y: number): number {
-  return laneSynergy(world, p, y, 'mud') ? base + 3 : base;
-}
-
-/** v2: keine Produktionsboni aus Synergien. */
-export function synergyProduction(_world: World, _p: PlayerId): number {
-  return 1;
-}
-
-/**
- * Wirkungen im Sekundentakt: Schneesturm (wachsende Bremse auf eigenem Schnee), Geröllhagel (Schaden auf eigenem Geröll),
- * Blühende Wiese (Heilung außerhalb des Kampfes), Schaden über Zeit.
- */
+/** Schaden über Zeit im Sekundentakt (Entity.dot, Granitkern). */
 export function synergyTick(world: World): void {
   if (world.tick % world.tps !== 0) return;
-  const sy = world.rules.synergy;
   for (const e of world.entities) {
-    if (!e.alive || e.kind !== 'unit') continue;
-    const q = other(e.owner);
-    if (e.dot && world.tick < e.dot.until) hurt(world, e, e.dot.dps, e.dot.owner);
-    if (!e.alive) continue;
-    // Schneesturm
-    if (laneSynergy(world, q, e.pos.y, 'snow') && onFormed(world, e, q, 'snow')) e.storm = (e.storm ?? 0) + 1;
-    else if (e.storm) e.storm = Math.max(0, e.storm - 2);
-    // Geröllhagel
-    if (laneSynergy(world, q, e.pos.y, 'rubble') && onFormed(world, e, q, 'rubble')) hurt(world, e, sy.hailDps, q);
-    if (!e.alive) continue;
-    // Blühende Wiese: Heilung außerhalb des Kampfes
-    if (e.hp < e.maxHp && laneSynergy(world, e.owner, e.pos.y, 'meadow') && (e.combatTick === undefined || world.tick - e.combatTick > 3 * world.tps)) {
-      e.hp = Math.min(e.maxHp, e.hp + e.maxHp * 0.02);
-    }
+    if (e.alive && e.kind === 'unit' && e.dot && world.tick < e.dot.until) hurt(world, e, e.dot.dps, e.dot.owner);
   }
 }
 
-/** Schaden ohne Schütze (Hagel, Schaden über Zeit): am angeschlagenen Modell, Überschuss verfällt. */
+/** Schaden ohne Schütze (Schaden über Zeit): am angeschlagenen Modell, Überschuss verfällt. */
 function hurt(world: World, e: Entity, amount: number, by: PlayerId): void {
   e.hp -= Math.min(amount, currentModelWounds(e));
   if (e.hp <= 1e-6) {

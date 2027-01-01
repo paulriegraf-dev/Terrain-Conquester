@@ -1,0 +1,15 @@
+ki-nurkonter 0-felsenpass-technoclan-0 → offen 30.0 min
+ki-nurkonter 0-felsenpass-gross-technoclan-0 → Sieg 22.6 min
+ki-nurkonter 0-steilkueste-technoclan-0 → offen 30.0 min
+ki-nurkonter 1-felsenpass-technoclan-0 → offen 30.0 min
+ki-nurkonter 1-felsenpass-gross-technoclan-0 → Niederlage 15.2 min
+ki-nurkonter 1-steilkueste-technoclan-0 → Niederlage 28.5 min
+nurkonter 0-schluchttal-technoclan-0 → offen 30.0 min
+ki-nurkonter 0-schluchttal-gross-technoclan-0 → Sieg 16.2 min
+ki-nurkonter 0-schluchtenland-technoclan-0 → Niederlage 13.3 mki-ki-nurkonter 1-schluchttal-technoclan-0 → offen 30.0 min
+ki-nurkonter 1-schluchttal-gross-technoclan-0 → Niederlage 17.3 min
+ki-nurkonter 1-schluchtenland-technoclan-0 → Niederlage 13.2 min
+nurkonter 0-schluchttal-gross-myriaden-0 → Niederlage 21.ki-nurkonter 0-schluchttal-gross-myriaden-1 → Niederlage 20.5 min
+ki-nurkonter 0-schluchtenland-myriaden-1 → Niederlage 16.9 min
+ki-nurkonter 1-schluchttal-gross-myriaden-0 → Niederlki-nurkonter 1-schluchttal-gross-myriaden-1 → Niederlage 27.1 min
+ki-nurkonter 1-schluchtenland-myriaden-1 → Niederlage 17.6 min
