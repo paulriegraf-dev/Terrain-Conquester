@@ -401,7 +401,7 @@ body[data-screen="lex"] .lex{opacity:1;visibility:visible;transform:none;transit
       <button class="vbtn" type="button" data-blatt="riss" aria-pressed="false" aria-label="Riss: direkt auf das Blatt gezeichnet">Riss</button>
       <button class="vbtn" type="button" data-blatt="karton" aria-pressed="false" aria-label="Karton: gedeckter heller Karton">Karton</button>
     </div>
-    <div class="room" id="room" hidden><span>Raum</span><strong id="roomCode"></strong><button class="vbtn" id="roomCopy" type="button">Code kopieren</button><span class="wire" aria-hidden="true"><i></i><b></b><i></i></span><span id="roomSt" aria-live="polite"></span><em>Mitspieler im Entwurf nur gespielt</em></div>
+    <div class="room" id="room" hidden><span>Raum</span><strong id="roomCode"></strong><button class="vbtn" id="roomCopy" type="button">Code kopieren</button><span class="wire" aria-hidden="true"><i></i><b></b><i></i></span><span id="roomSt" aria-live="polite"></span><em></em></div>
   </div>
   <div class="duel" id="duel">
     <button class="pill rnd" id="rnd" type="button" inert>Zufälliger Gegner</button>
@@ -1642,7 +1642,7 @@ function mpHead(st) {
 function mpRoom() {
   const m = PK.mp, el = $('#room'); el.hidden = !m; if (!m) return;
   $('#roomCode').textContent = m.code; $('#roomCopy').hidden = m.role !== 'host';
-  $('#roomSt').textContent = m.linked ? 'Verbunden · Ping 24 ms' : m.st === 'opening' ? (m.role === 'host' ? 'Raum wird eröffnet …' : 'Suche den Raum …') : m.role === 'host' ? 'Warte auf deinen Mitspieler …' : 'Verbinde …';
+  $('#roomSt').textContent = m.real ? (m.linked ? `Verbunden${m.ping ? ` · Ping ${m.ping} ms` : ''}` : m.detail || (m.st === 'waiting' ? 'Warte auf deinen Mitspieler …' : m.st === 'error' || m.st === 'closed' ? 'Verbindung getrennt' : 'Verbinde …')) : m.linked ? 'Verbunden · Ping 24 ms' : m.st === 'opening' ? (m.role === 'host' ? 'Raum wird eröffnet …' : 'Suche den Raum …') : m.role === 'host' ? 'Warte auf deinen Mitspieler …' : 'Verbinde …';
   el.classList.toggle('on', !!m.linked);
 }
 function mpStart(role, code) {
@@ -1653,7 +1653,9 @@ function mpStart(role, code) {
   go('pick');
 }
 function mpStep(n) {
-  const m = PK.mp; if (!m) return; m.tw.forEach(clearTimeout); m.tw = []; if (n !== 1) return;
+  const m = PK.mp; if (!m) return; m.tw.forEach(clearTimeout); m.tw = [];
+  if (m.real) { if (n === 0) TC.hooks.mpPick(null); else if (n === 1) { TC.hooks.mpPick(['technoclan', 'myriaden', 'terraformer'][PK.own]); mpSync(); } return; }
+  if (n !== 1) return;
   if (m.linked) m.tw.push(setTimeout(mpPartner, 2400)); else if (m.role === 'host') m.tw.push(setTimeout(m.link, 2000));
 }
 function mpPartner() {
@@ -1662,9 +1664,27 @@ function mpPartner() {
   if (fb) { fb.seal = true; fb.sealT = performance.now() / 1000 + 0.9; fb.el.classList.add('picked'); }
   setStep(2);
 }
-function mpLeave() { const m = PK.mp; if (!m) return; [...m.tr, ...m.tw].forEach(clearTimeout); PK.mp = null; mpRoom(); }
+function mpLeave() { const m = PK.mp; if (!m) return; [...m.tr, ...m.tw].forEach(clearTimeout); PK.mp = null; mpRoom(); if (m.real && !m.gone) TC.hooks.mpLeave(); }
+/* Echter Raum: Stand vom Spiel übernehmen – Verbindung, Wahl des Mitspielers, Karte, Seite, Spielbeschleuniger. */
+function mpSync() {
+  const m = PK.mp; if (!m || !m.real || !m.view) return;
+  const v = m.view, s = v.settings, host = m.role === 'host';
+  m.code = v.code || ''; m.st = v.status; m.linked = v.status === 'connected'; m.ping = v.ping | 0; m.detail = v.detail || '';
+  const k = s.mapId === 'random' ? -1 : MAPS.findIndex((x) => x.id === s.mapId); PK.map = k < 0 ? -1 : k;
+  PK.ot = OT[s.overtime] ? s.overtime : 'off';
+  PK.side = (host ? s.hostSide : 1 - s.hostSide) === 0 ? 'left' : 'right';
+  const pf = host ? s.guestFaction : (s.hostReady ? s.hostFaction : null), pi = pf && m.linked ? ['technoclan', 'myriaden', 'terraformer'].indexOf(pf) : -1;
+  mpRoom();
+  if (PK.busy) return;
+  if (PK.step === 1 && pi >= 0) {
+    PK.foe = pi; const fb = bans.find((b) => b.set === 'foe' && b.fi === pi);
+    if (fb) { fb.seal = true; fb.sealT = performance.now() / 1000; fb.el.classList.add('picked'); }
+    setStep(2);
+  } else if (PK.step === 2 && pi !== PK.foe) { if (pi < 0) setStep(1); else { PK.foe = pi; setStep(2); } }
+  else if (PK.step === 2) updatePlan(); else placePick(false);
+}
 $('#roomCopy').addEventListener('click', () => {
-  const b = $('#roomCopy'); try { navigator.clipboard.writeText(`Terrain-Conquester, Raum ${PK.mp ? PK.mp.code : ''}`).catch(() => {}); } catch (e) { /* ohne Zwischenablage */ }
+  const b = $('#roomCopy'); if (PK.mp && PK.mp.real) TC.hooks.mpCopy(); else try { navigator.clipboard.writeText(`Terrain-Conquester, Raum ${PK.mp ? PK.mp.code : ''}`).catch(() => {}); } catch (e) { /* ohne Zwischenablage */ }
   b.textContent = 'Code kopiert'; setTimeout(() => { b.textContent = 'Code kopieren'; }, 1800);
 });
 $('#joinForm').addEventListener('submit', (ev) => {
@@ -1690,7 +1710,8 @@ function updatePlan() {
   const mp = PK.mp, ro = !!mp && mp.role === 'guest';
   $('#rowDiff').hidden = !!mp; $('#rowOt').hidden = !mp; $('#otInfo').textContent = `${OT[PK.ot][0]}: ${OT[PK.ot][1]}`;
   plan.classList.toggle('ro', ro); document.querySelectorAll('#plan .nav, #plan .seg button, #optToggle').forEach((el) => { el.inert = ro; });
-  $('#startGo').textContent = ro ? 'Bereit' : 'Partie starten';
+  $('#startGo').textContent = ro ? (mp.real ? 'Der Host startet die Partie' : 'Bereit') : 'Partie starten';
+  $('#startGo').disabled = !!(mp && mp.real && ro);
   if (!plan.classList.contains('ok')) $('#planSum').textContent = `${m ? m.name : 'Zufällige Karte'} · ${PK.mp ? OT[PK.ot][0] : DIFF[PK.diff][0]} · du startest ${PK.side === 'left' ? 'links' : 'rechts'}`;
   requestAnimationFrame(drawPlanMap);
 }
@@ -1712,8 +1733,15 @@ function drawPlanMap() {
   } finally { C.line = keep[0]; C.paper = keep[1]; }
 }
 $('#mapPrev').addEventListener('click', () => { PK.map = MAPSEL[(MAPSEL.indexOf(PK.map) + MAPSEL.length - 1) % MAPSEL.length]; updatePlan(); });
-$('#mapNext').addEventListener('click', () => { PK.map = MAPSEL[(MAPSEL.indexOf(PK.map) + 1) % MAPSEL.length]; updatePlan(); });
-for (const [id, key] of [['segDiff', 'diff'], ['segSide', 'side'], ['segSta', 'sta'], ['segOt', 'ot']]) document.querySelectorAll(`#${id} button`).forEach((b) => b.addEventListener('click', () => { PK[key] = b.dataset.v; updatePlan(); }));
+$('#mapNext').addEventListener('click', () => { PK.map = MAPSEL[(MAPSEL.indexOf(PK.map) + 1) % MAPSEL.length]; updatePlan(); mpSend('map'); });
+$('#mapPrev').addEventListener('click', () => mpSend('map'));
+function mpSend(key) {
+  const m = PK.mp; if (!m || !m.real || m.role !== 'host') return;
+  if (key === 'map') TC.hooks.mpSetting('map', PK.map < 0 ? 'random' : MAPS[PK.map].id);
+  else if (key === 'side') TC.hooks.mpSetting('side', PK.side === 'right' ? '1' : '0');
+  else if (key === 'ot') TC.hooks.mpSetting('overtime', PK.ot);
+}
+for (const [id, key] of [['segDiff', 'diff'], ['segSide', 'side'], ['segSta', 'sta'], ['segOt', 'ot']]) document.querySelectorAll(`#${id} button`).forEach((b) => b.addEventListener('click', () => { PK[key] = b.dataset.v; updatePlan(); mpSend(key); }));
 $('#optToggle').addEventListener('click', () => {
   const o = $('#planOpts'), open = o.hidden; o.hidden = !open;
   $('#optToggle').setAttribute('aria-expanded', open ? 'true' : 'false'); $('#optToggle').textContent = open ? 'Optionen schließen' : 'Optionen';
@@ -1721,6 +1749,7 @@ $('#optToggle').addEventListener('click', () => {
 });
 $('#startGo').addEventListener('click', () => {
   if (PK.own < 0 || PK.foe < 0 || PK.started) return;
+  if (PK.mp && PK.mp.real) { if (PK.mp.role === 'host') TC.hooks.mpStart(); return; }
   const ids = ['technoclan', 'myriaden', 'terraformer'];
   const foe = PK.foe === 3 ? ids[Math.floor(Math.random() * ids.length)] : ids[PK.foe];
   const mi = PK.map < 0 ? Math.floor(Math.random() * MAPS.length) : PK.map;
@@ -1988,6 +2017,17 @@ document.addEventListener('keydown', () => TC.hooks.interact(), true);
 TC.api = {
   title() { go('title'); },
   menu(i) { if (screen !== 'menu') go('menu'); if (i != null && i !== tab) setTab(i, false); },
+  lobby(v, open) {
+    if (!v) return;
+    if (!open && (!PK.mp || !PK.mp.real)) return;
+    if (!open && !v.role && v.status === 'idle') { if (PK.mp.view && PK.mp.view.role) { PK.mp.gone = true; if (screen === 'pick') go('menu'); } return; }
+    if (!PK.mp || !PK.mp.real || screen !== 'pick') {
+      if (PK.mp) { PK.mp.gone = true; mpLeave(); }
+      if (screen === 'pick') { PK.mp = null; screen = 'menu'; }
+      PK.mp = { real: true, role: v.role || 'host', tr: [], tw: [], view: v }; go('pick');
+    }
+    if (v.role) PK.mp.role = v.role; PK.mp.view = v; mpSync();
+  },
   select(p) {
     PK.mp = null; if (screen !== 'pick') go('pick');
     const ids = ['technoclan', 'myriaden', 'terraformer'];

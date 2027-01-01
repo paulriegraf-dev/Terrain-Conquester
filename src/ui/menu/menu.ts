@@ -4,7 +4,6 @@ import type { StationMode } from '../../data/stations';
 import type { LobbyView } from '../lobby';
 import type { PlayerId } from '../../sim/types';
 import { createBauplan } from './bauplan/bauplan';
-import { createMenu } from './menuView';
 
 /**
  * Hauptmenü als Pixel-Leinwand (10.12.) – typisierte Schnittstelle für game.ts. Die Leinwand (menuView.ts) zeichnet
@@ -65,77 +64,40 @@ export interface MenuApi {
 const TAB = { main: 0, mp: 1, settings: 3 } as const;
 
 /**
- * Das Menü des Spiels: vorn das Bauplan-Menü (Titelbild, Hauptmenü, Fraktionswahl gegen die KI, Übersicht), dahinter die
- * bisherige Pixel-Leinwand – sie zeichnet weiter den Mehrspieler-Raum (Lobby), bis auch der auf dem Zeichenblatt steht.
- * Nach außen bleibt es die eine Schnittstelle `MenuApi`.
+ * Das Menü des Spiels: das Bauplan-Menü (Titelbild, Hauptmenü, Fraktionswahl gegen die KI, Mehrspieler-Raum, Übersicht).
+ * Nach außen bleibt es die eine Schnittstelle `MenuApi`. Die frühere Pixel-Leinwand (menuView.ts) wird nicht mehr gezeigt.
  */
 export function mountMenu(root: HTMLElement, hooks: MenuHooks): MenuApi {
-  const doc = root.ownerDocument;
-  const oldRoot = doc.createElement('div');
-  oldRoot.className = 'menu-alt';
-  root.append(oldRoot);
-  const old = createMenu(oldRoot, hooks) as MenuApi;
   const bp = createBauplan(root, hooks);
-  let front: 'bp' | 'old' = 'bp';
-  let watch = 0;
-  const show = (which: 'bp' | 'old'): void => {
-    front = which;
-    bp.frame.hidden = which !== 'bp';
-    oldRoot.hidden = which !== 'old';
-    root.classList.toggle('bp-on', which === 'bp');
-    if (which === 'bp') bp.focus();
-    cancelAnimationFrame(watch);
-    // Mehrspieler-Seiten der Leinwand: wer dort zurück ins Hauptmenü geht, landet wieder auf dem Zeichenblatt.
-    const tick = (): void => {
-      if (front !== 'old') return;
-      const st = old.state();
-      if (!oldRoot.hidden && st.screen === 'title' && st.page === 'main' && !st.busy) {
-        show('bp');
-        bp.menu(TAB.mp);
-        return;
-      }
-      watch = requestAnimationFrame(tick);
-    };
-    if (which === 'old') watch = requestAnimationFrame(tick);
-  };
-  show('bp');
+  root.classList.add('bp-on');
   return {
     showTitle(page = 'main') {
-      if (page === 'mp' || page === 'join') {
-        old.showTitle(page);
-        show('old');
-        return;
-      }
-      old.showTitle('main');
-      show('bp');
+      bp.focus();
       if (page === 'settings') bp.menu(TAB.settings);
+      else if (page === 'mp' || page === 'join') bp.menu(TAB.mp);
       else if (bp.state()?.screen !== 'menu') bp.title();
     },
     openSelect(preset) {
-      show('bp');
+      bp.focus();
       bp.select(preset);
     },
-    openLobby(lobby, mine) {
-      old.openLobby(lobby, mine);
-      show('old');
+    openLobby(lobby) {
+      bp.focus();
+      bp.lobby(lobby, true);
     },
     setLobby(lobby) {
-      old.setLobby(lobby);
+      bp.lobby(lobby, false);
     },
     hide() {
-      old.hide();
-      cancelAnimationFrame(watch);
       bp.blur();
     },
     sync(state) {
-      old.sync(state);
       bp.sync(state);
     },
-    key(key, onButton) {
-      return front === 'old' ? old.key(key, onButton) : false;
+    key() {
+      return false;
     },
     state() {
-      if (front === 'old') return old.state();
       const st = bp.state();
       return { screen: st?.screen === 'pick' ? 'sel' : 'title', page: st?.screen === 'lex' ? 'lex' : 'main', step: String(st?.step ?? 0), mode: 'ki', busy: !!st?.busy };
     },

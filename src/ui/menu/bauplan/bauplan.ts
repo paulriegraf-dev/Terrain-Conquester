@@ -13,6 +13,7 @@ import plex500 from '../../../../assets/fonts/ibm-plex-mono-latin-500-normal.wof
 import daten from './daten.json';
 import vorlage from './vorlage.html';
 import type { MenuHooks, MenuStart } from '../menu';
+import type { LobbyView } from '../../lobby';
 
 export interface BauplanState { screen: 'title' | 'menu' | 'pick' | 'lex'; tab: number; step: number; busy: boolean }
 
@@ -21,6 +22,7 @@ interface Api {
   menu(tab?: number): void;
   select(preset?: Partial<MenuStart> & { enemy?: FactionId | 'random' }): void;
   sync(state: Record<string, unknown>): void;
+  lobby(view: LobbyView | null, open: boolean): void;
   state(): BauplanState;
 }
 
@@ -30,6 +32,8 @@ export interface Bauplan {
   menu(tab?: number): void;
   select(preset?: Partial<MenuStart> & { enemy?: FactionId | 'random' }): void;
   sync(state: Record<string, unknown>): void;
+  /** Mehrspieler-Raum zeigen bzw. seinen Stand nachführen; null = Raum ist zu. */
+  lobby(view: LobbyView | null, open?: boolean): void;
   state(): BauplanState | null;
   focus(): void;
   blur(): void;
@@ -62,6 +66,11 @@ export function createBauplan(root: HTMLElement, hooks: MenuHooks): Bauplan {
         mpHost: () => hooks.mpHost(),
         mpJoin: (code: string) => hooks.mpJoin(code),
         mpLocal: (on: boolean) => hooks.mpLocal(on),
+        mpPick: (f: FactionId | null) => hooks.mpPick(f),
+        mpSetting: (key: 'map' | 'side' | 'overtime', value: string) => hooks.mpSetting(key, value),
+        mpStart: () => hooks.mpStart(),
+        mpCopy: () => hooks.mpCopy(),
+        mpLeave: () => hooks.mpLeave(),
         music: () => hooks.music(),
         volume: (v: number) => hooks.volume(v),
         track: () => hooks.track(),
@@ -93,6 +102,7 @@ export function createBauplan(root: HTMLElement, hooks: MenuHooks): Bauplan {
     menu: (tab) => run((a) => a.menu(tab)),
     select: (preset) => run((a) => a.select(preset)),
     sync: (state) => run((a) => a.sync(state)),
+    lobby: (view, open = false) => run((a) => a.lobby(view ? JSON.parse(JSON.stringify(view)) : null, open)),
     state: () => api?.state() ?? null,
     focus: () => frame.contentWindow?.focus(),
     blur: () => {
