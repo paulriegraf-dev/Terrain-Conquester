@@ -39,8 +39,17 @@ import type { Entity } from '../sim/entity';
 
 /** Tasten der Ansichtsleiste (wie im Mock-up). */
 export const VIEW_KEYS: ReadonlySet<string> = new Set(['1', '2', '3', '4']);
-/** WASD navigiert (Nutzer, 05.11.); Befehle auf diesen Tasten gehen mit Shift. */
-export const PAN_KEYS: ReadonlySet<string> = new Set(['w', 'a', 's', 'd']);
+/** Früher fuhr WASD die Kamera; seit 02.01. fahren nur die Pfeiltasten (leer gelassen für alte Aufrufer). */
+export const PAN_KEYS: ReadonlySet<string> = new Set<string>();
+/**
+ * Raster-Tasten (Nutzer 02.01.): die Kacheln der Mulde liegen wie die Tastatur – von links Q W E R T, dann A S D F G,
+ * dann Y X C V B. Gilt in jedem Menü; Esc geht zurück. Die Kamera fährt mit den Pfeiltasten, 1–4 zoomen.
+ */
+export const GRID_KEYS = 'qwertasdfgyxcvb';
+/** Welche Knöpfe eine Raster-Taste bekommen, in Reihenfolge: keine Infofelder, kein „Zurück“, nicht die im Pult versteckten Fronten. */
+export function gridButtons(buttons: readonly CommandButton[]): CommandButton[] {
+  return buttons.filter((b) => !b.spacer && b.key !== 'escape' && b.id !== 'front');
+}
 
 const LEVELS: readonly { id: ZoomLevel; name: string; key: string; zoom: number }[] = [
   // zoom = Wert für game.ts setZoom; die Kamera rechnet daraus ihre Stufe (zoomToCam).

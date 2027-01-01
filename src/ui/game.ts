@@ -43,7 +43,7 @@ import { STANCE_NAMES } from '../sim/world';
 import { Renderer } from '../render/renderer';
 import { Hd2dRenderer } from '../render/hd2d/renderer3d';
 import { graphicsMode, switchGraphics } from './graphics';
-import { HudC, PAN_KEYS, VIEW_KEYS } from './hudC';
+import { GRID_KEYS, HudC, VIEW_KEYS, gridButtons } from './hudC';
 import { PALETTE } from '../render/palette';
 import { clock, percent } from './format';
 import { Hud } from './hud';
@@ -236,7 +236,7 @@ export class Game {
       const hudC = this.hudC;
       this.hud.onLog = (time, text, tone) => (text ? hudC.log(time, text, tone) : hudC.clearLog());
       this.hud.icon = (id) => hudC.cmdIcon(id);
-      this.hud.shiftedKey = (key, root) => PAN_KEYS.has(key) || (root && VIEW_KEYS.has(key));
+      this.hud.gridKey = (b, all) => GRID_KEYS[gridButtons(all).indexOf(b)] ?? '';
     }
     // Schlussstein-Fenster (28.10. abends): Soldat und Karten in der Hinweiszone.
     this.keystones = new KeystoneZone({
@@ -1019,7 +1019,7 @@ export class Game {
       ev.preventDefault();
       return;
     }
-    // Variante C (Nutzer, 05.11.): 1–4 Zoomstufen, Tab nächste Lane, WASD navigiert. Im Hauptmenü des
+    // Pult (02.01.): 1–4 Zoomstufen, Tab nächste Lane, Pfeiltasten fahren, Raster-Tasten lösen Kacheln aus. Im Hauptmenü des
     // Rasters gehen sie vor (dessen Befehle liegen dann auf Shift + Taste), in Untermenüs nur, wenn dort nichts darauf liegt.
     if (this.hudC) {
       if (['k', '1', '2', '3', 'escape'].includes(key) && this.session.mode === 'play' && this.hudC.trickKey(key)) {
@@ -1035,17 +1035,25 @@ export class Game {
         ev.preventDefault();
         return;
       }
-      // WASD navigiert (die Kamera liest die Tasten selbst).
-      if (PAN_KEYS.has(key)) {
-        ev.preventDefault();
-        return;
-      }
       if (VIEW_KEYS.has(key) && this.hudC.key(key, false)) {
         ev.preventDefault();
         return;
       }
       // Nutzer 06.11.: Keine Tastenkürzel für Fabriken, Bauen und Befehle – alles per Klick. Es bleiben Navigation
       // (WASD/Pfeile, 1–4, Tab, Zoom), Esc, Leertaste (Anhalten) und H (Konter-Tafel).
+      // Raster-Tasten (Nutzer 02.01.): Q W E R T / A S D F G / Y X C V B lösen die Kachel an dieser Stelle aus.
+      const slot = key.length === 1 && !ev.shiftKey ? GRID_KEYS.indexOf(key) : -1;
+      if (slot >= 0) {
+        const world = this.session.world;
+        const canAct = this.session.mode === 'play' && !world.result;
+        const b = gridButtons(commandsFor({ world, view: this.view, canAct, sellArmed: this.hudSellArmed }).buttons)[slot];
+        if (b && !b.disabled) {
+          ev.preventDefault();
+          this.music.click();
+          this.onAction(b.action, { ...b.data });
+        }
+        return;
+      }
       if (!['escape', ' ', 'h', '+', '=', '-', '0'].includes(key)) return;
     }
     const handled = ((): boolean => {

@@ -295,9 +295,9 @@ export class Hd2dRenderer {
       }
       left = null;
     });
-    // Navigieren (Nutzer, 05.11.): WASD oder Pfeiltasten gedrückt halten – die Kamera gleitet, solange die Taste
-    // gedrückt ist. Shift + Buchstabe bleibt den Befehlen (⇧W Erdwall, ⇧A Fronten …).
-    const PAN: Record<string, [number, number]> = { w: [0, -1], a: [-1, 0], s: [0, 1], d: [1, 0], arrowup: [0, -1], arrowleft: [-1, 0], arrowdown: [0, 1], arrowright: [1, 0] };
+    // Navigieren: Pfeiltasten gedrückt halten – die Kamera gleitet, solange die Taste gedrückt ist.
+    // WASD gehört seit 02.01. den Befehlen (Raster-Tasten: die Kachel liegt, wo die Taste liegt).
+    const PAN: Record<string, [number, number]> = { arrowup: [0, -1], arrowleft: [-1, 0], arrowdown: [0, 1], arrowright: [1, 0] };
     window.addEventListener('keydown', (ev) => {
       const tag = (ev.target as HTMLElement | null)?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || ev.ctrlKey || ev.metaKey || ev.altKey) return;

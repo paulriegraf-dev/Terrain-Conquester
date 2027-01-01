@@ -100,6 +100,8 @@ export class Hud {
    * die Befehle dort wandern auf Shift + dieselbe Taste. Diese Tasten zeigt das Raster dann mit ⇧.
    */
   shiftedKey: ((key: string, root: boolean) => boolean) | null = null;
+  /** Pult-Oberfläche: Taste eines Knopfs nach seiner Lage im Raster ('' = keine). null = die Taste aus commands.ts. */
+  gridKey: ((b: CommandButton, all: readonly CommandButton[]) => string) | null = null;
   /** UI-Look C (06.11.): Zeichen statt Textglyphe je Befehls-id (2,5D-Oberfläche). */
   icon?: (id: string) => string | null;
 
@@ -504,12 +506,12 @@ export class Hud {
         const cost = b.cost ?? (poor ? Number(poor[1]) : undefined);
         const short = cost !== undefined && energy < cost;
         const shifted = !!this.shiftedKey && this.shiftedKey(b.key, set.title === ROOT_TITLE);
-        const keyLabel = b.key === 'escape' ? 'Esc' : b.key === 'enter' ? '↵' : shifted ? `⇧${b.key}` : b.key;
+        const keyLabel = b.key === 'escape' ? 'Esc' : b.key === 'enter' ? '↵' : this.gridKey ? this.gridKey(b, set.buttons) : shifted ? `⇧${b.key}` : b.key;
         if (b.spacer) {
           return `<div class="cmd info" data-tip="${escapeHtml(b.tip)}"><span class="glyph">${escapeHtml(b.glyph)}</span><span class="lbl">${escapeHtml(b.label)}</span></div>`;
         }
         return `<button type="button" data-cmd="${escapeHtml(b.id)}" class="cmd${b.danger ? ' danger' : ''}${short ? ' short' : ''}${b.pending ? ' pending' : ''}" data-action="${b.action}"${data} data-tip="${escapeHtml(b.tip)}" aria-pressed="${!!b.pressed}" aria-label="${escapeHtml(b.label)} (${keyLabel})" ${b.disabled ? 'disabled' : ''}>
-          <span class="key${shifted ? (/^\d$/.test(b.key) ? ' sh num' : ' sh') : ''}">${keyLabel}</span>${cost !== undefined ? `<span class="cost">${cost}</span>` : ''}
+          <span class="key${shifted && !this.gridKey ? (/^\d$/.test(b.key) ? ' sh num' : ' sh') : ''}">${keyLabel}</span>${cost !== undefined ? `<span class="cost">${cost}</span>` : ''}
           <span class="glyph">${this.icon?.(b.id) ?? escapeHtml(b.glyph)}</span><span class="lbl">${escapeHtml(b.pending ?? b.label)}</span></button>`;
       })
       .join('');
