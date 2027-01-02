@@ -25,8 +25,8 @@ const TIPS = [
   'Wald verdeckt die Sicht und gibt Deckung – Fahrzeuge werden darin langsam.',
   'Über Schluchten läuft niemand außer Schwebern, aber man schießt darüber hinweg.',
   'Ein Erdwall stoppt direkte Schüsse. Artillerie wirft im Bogen darüber.',
-  'Ab Minute sechs wählst du Schlusssteine: Taste K.',
-  'Wer die Kartenmitte hält, bekommt den nächsten Schlussstein früher.',
+  'Ab Minute zehn wählst du Schlusssteine: Taste K.',
+  'Wer ab Minute acht die Kartenmitte hält, bekommt seinen Schlussstein früher.',
 ];
 
 /** Drei Einheiten einer Fraktion, die man am Anfang zu sehen bekommt (erste Stufe je Fabrik). */
