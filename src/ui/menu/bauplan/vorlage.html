@@ -1392,6 +1392,8 @@ function setTab(i, focus) {
   buildItems(); if (focus) $('#tab' + i).focus({ preventScroll: true });
 }
 function go(next) {
+  // Übersicht aus der Partie heraus geöffnet: „zurück“ führt ins Spiel, nicht ins Hauptmenü.
+  if (TC.lexOnly && screen === 'lex' && next !== 'lex') { TC.lexOnly = false; TC.hooks.lexClose(); return; }
   if (next === screen) return;
   const from = screen; screen = next; document.body.dataset.screen = next;
   if (from === 'pick') mpLeave();
@@ -2013,6 +2015,12 @@ loadBanners();
 requestAnimationFrame(frame);
 document.addEventListener('pointerdown', (ev) => { const b = ev.target.closest?.('button'); if (b && !b.disabled) TC.hooks.click(); else TC.hooks.interact(); }, true);
 document.addEventListener('keydown', () => TC.hooks.interact(), true);
+/* Vollbild: immer erreichbar, oben rechts (Nutzer 02.01.). */
+{ const fb = document.createElement('button'); fb.type = 'button'; fb.id = 'fullBtn'; fb.className = 'pill'; fb.textContent = 'Vollbild'; fb.title = 'Vollbild ein oder aus';
+  fb.style.cssText = 'position:fixed;right:max(18px,2.2vw);top:max(14px,2vh);z-index:50;min-height:38px;padding:0 16px;font-size:13px;letter-spacing:.12em;text-transform:uppercase';
+  fb.addEventListener('click', () => { if (!TC.hooks.fullscreen()) say('Vollbild ist in dieser Ansicht nicht verfügbar'); });
+  document.body.append(fb);
+  TC.fullState = (on) => { fb.textContent = on ? 'Fenster' : 'Vollbild'; }; }
 /* Was das Spiel steuert: Titelbild, Hauptmenü (mit Reiter), Fraktionswahl (mit Vorbelegung), Stand der Einstellungen. */
 TC.api = {
   title() { go('title'); },
@@ -2028,6 +2036,8 @@ TC.api = {
     }
     if (v.role) PK.mp.role = v.role; PK.mp.view = v; mpSync();
   },
+  lex(tab) { TC.lexOnly = true; $('#lexBack').textContent = '‹ Zurück ins Spiel'; LX.from = null; lexShow(tab || 'units', true); if (screen !== 'lex') go('lex'); },
+  lexEnd() { TC.lexOnly = false; $('#lexBack').textContent = '‹ Hauptmenü'; if (screen === 'lex') go('menu'); },
   select(p) {
     PK.mp = null; if (screen !== 'pick') go('pick');
     const ids = ['technoclan', 'myriaden', 'terraformer'];

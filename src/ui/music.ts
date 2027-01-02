@@ -3,21 +3,8 @@ import ingameTrack from '../../assets/music/ingame.mp3';
 import menuTrack from '../../assets/music/leitstelle.mp3';
 // Zweites Stück (Wunsch des Nutzers, Orientierung: eisige Fantasy-Menümusik): Wind, tiefer Chor, Tremolo, Glocken.
 import frostTrack from '../../assets/music/frostwacht.mp3';
-import kampfAufmarsch from '../../assets/music/kampf_aufmarsch.mp3';
-import kampfGefecht from '../../assets/music/kampf_gefecht.mp3';
-import kampfEntscheidung from '../../assets/music/kampf_entscheidung.mp3';
+import kampfRuhig from '../../assets/music/kampf_ruhig.mp3';
 import uiKlick from '../../assets/sfx/ui_klick.mp3';
-import uiReiter from '../../assets/sfx/ui_reiter.mp3';
-import uiAuswahl from '../../assets/sfx/ui_auswahl.mp3';
-import uiAuf from '../../assets/sfx/ui_auf.mp3';
-import uiZu from '../../assets/sfx/ui_zu.mp3';
-import uiOk from '../../assets/sfx/ui_ok.mp3';
-import uiFehler from '../../assets/sfx/ui_fehler.mp3';
-import uiBauen from '../../assets/sfx/ui_bauen.mp3';
-import uiForschung from '../../assets/sfx/ui_forschung.mp3';
-import uiSchlussstein from '../../assets/sfx/ui_schlussstein.mp3';
-import uiStart from '../../assets/sfx/ui_start.mp3';
-import uiBefehl from '../../assets/sfx/ui_befehl.mp3';
 
 /** Startmusik zur Wahl (Optionen). */
 export const MENU_TRACKS = [
@@ -25,17 +12,16 @@ export const MENU_TRACKS = [
   { id: 'frostwacht', name: 'Frostwacht', url: frostTrack },
 ] as const;
 /**
- * Kampfmusik (01.01.): vier Stücke im Wechsel – das bisherige und drei eigene Varianten im selben 8-Bit-Stil (PixelLab).
- * Ist eines zu Ende, folgt ein anderes. Alle vier sind auf dieselbe Lautheit gebracht (rund −20 LUFS).
+ * Kampfmusik: ein festes Stück, kein Wechsel (Nutzer 02.01.). „Ruhig“ ist am bisherigen Stück ausgerichtet – nur reine
+ * Rechteck- und Dreieckstimmen, kein Schlagzeug, dunkler und leiser – und läuft als Schleife. Zurück zum alten Stück:
+ * hier `ingameTrack` eintragen.
  */
-const GAME_TRACKS: readonly string[] = [ingameTrack, kampfAufmarsch, kampfGefecht, kampfEntscheidung];
-/** Abgleich: die Startmusik ist lauter gemischt als die Kampfmusik – hier auf rund −18 LUFS gesenkt. */
-const GAIN: Record<string, number> = { [menuTrack]: 0.53, [frostTrack]: 0.72 };
-/** Bedien-Töne (PixelLab, 8-Bit): Name → Datei und Pegel. */
-const UI = {
-  klick: [uiKlick, 0.5], reiter: [uiReiter, 0.45], auswahl: [uiAuswahl, 0.4], auf: [uiAuf, 0.5], zu: [uiZu, 0.45], ok: [uiOk, 0.5],
-  fehler: [uiFehler, 0.5], bauen: [uiBauen, 0.6], forschung: [uiForschung, 0.55], schlussstein: [uiSchlussstein, 0.65], start: [uiStart, 0.6], befehl: [uiBefehl, 0.45],
-} as const;
+const GAME_TRACK: string = kampfRuhig;
+void ingameTrack;
+/** Abgleich: die Startmusik ist lauter gemischt als die Kampfmusik – hier gesenkt, damit beide ähnlich leise untermalen. */
+const GAIN: Record<string, number> = { [menuTrack]: 0.3, [frostTrack]: 0.4 };
+/** Bedien-Ton: nur der leise Klick. Weitere Töne (Fenster, Haltung, Fanfare …) sind auf Wunsch wieder raus (02.01.). */
+const UI = { klick: [uiKlick, 0.22] } as const;
 export type UiSound = keyof typeof UI;
 const KEY_MENU = 'tc-menu-track';
 
@@ -58,7 +44,6 @@ export class Music {
   enabled = true;
   /** Gewählte Startmusik: eine aus MENU_TRACKS. */
   menuChoice = 'leitstelle';
-  private gameIdx = 0;
   private readonly uiLast: Partial<Record<UiSound, number>> = {};
   /** Lautstärke 0–1 (Regler; gilt nur auf diesem Rechner – im Multiplayer hat jeder seine eigene). */
   volume = 0.7;
@@ -66,24 +51,6 @@ export class Music {
   constructor(doc: Document) {
     this.audio = new Audio();
     this.audio.loop = true;
-    // Kampfmusik: ist ein Stück zu Ende, folgt ein anderes.
-    this.audio.addEventListener('ended', () => {
-      if (this.current !== 'game') return;
-      let next = this.gameIdx;
-      while (next === this.gameIdx) next = Math.floor(Math.random() * GAME_TRACKS.length);
-      this.gameIdx = next;
-      this.apply();
-    });
-    try {
-      this.enabled = localStorage.getItem(KEY_ENABLED) !== '0';
-      const v = Number(localStorage.getItem(KEY_VOLUME));
-      if (localStorage.getItem(KEY_VOLUME) !== null && Number.isFinite(v)) this.volume = Math.max(0, Math.min(1, v));
-      const saved = localStorage.getItem(KEY_MENU);
-      // Früher gab es eine eigene Datei ('custom') – die fällt jetzt auf Leitstelle zurück.
-      if (saved && MENU_TRACKS.some((t) => t.id === saved)) this.menuChoice = saved;
-    } catch {
-      /* ohne Speicher: Musik an */
-    }
     const unlock = (): void => this.unlock();
     doc.addEventListener('pointerdown', unlock, { once: false });
     doc.addEventListener('keydown', unlock, { once: false });
@@ -99,8 +66,6 @@ export class Music {
   play(track: Track): void {
     if (this.current === track) return;
     this.current = track;
-    // Jede Partie beginnt mit einem anderen Stück.
-    if (track === 'game') this.gameIdx = Math.floor(Math.random() * GAME_TRACKS.length);
     this.apply();
   }
 
@@ -167,7 +132,7 @@ export class Music {
     if (track === 'menu') {
       return (MENU_TRACKS.find((t) => t.id === this.menuChoice) ?? MENU_TRACKS[0]).url;
     }
-    return GAME_TRACKS[this.gameIdx] ?? ingameTrack;
+    return GAME_TRACK;
   }
 
   private reload(): void {
@@ -182,7 +147,6 @@ export class Music {
     }
     const src = this.srcFor(this.current);
     const base = 0.64;
-    this.audio.loop = this.current !== 'game';
     this.audio.volume = Math.max(0, Math.min(1, base * this.volume * (GAIN[src] ?? 1)));
     if (this.audio.dataset.src !== src) {
       this.audio.dataset.src = src;

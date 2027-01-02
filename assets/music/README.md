@@ -7,3 +7,9 @@
 
 Alle vier liegen bei rund −20 LUFS und wechseln sich im Spiel ab (`GAME_TRACKS` in `src/ui/music.ts`).
 Die Startmusik ist lauter gemischt und wird im Code auf rund −18 LUFS gesenkt (`GAIN`).
+
+## Stand 02.01.2027
+
+Im Spiel läuft ein festes Stück: `kampf_ruhig.mp3` (PixelLab, am bisherigen `ingame.mp3` ausgerichtet: reine
+Rechteck- und Dreieckstimmen, kein Schlagzeug, rund −26 LUFS). Die drei Varianten vom 01.01. (Aufmarsch, Gefecht,
+Entscheidung) sind wieder entfernt – zu hart und zu voll. `ingame.mp3` liegt unverändert bei (Original-Pegel).

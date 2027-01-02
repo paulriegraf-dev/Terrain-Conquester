@@ -23,6 +23,8 @@ interface Api {
   select(preset?: Partial<MenuStart> & { enemy?: FactionId | 'random' }): void;
   sync(state: Record<string, unknown>): void;
   lobby(view: LobbyView | null, open: boolean): void;
+  lex(tab?: string): void;
+  lexEnd(): void;
   state(): BauplanState;
 }
 
@@ -34,6 +36,9 @@ export interface Bauplan {
   sync(state: Record<string, unknown>): void;
   /** Mehrspieler-Raum zeigen bzw. seinen Stand nachführen; null = Raum ist zu. */
   lobby(view: LobbyView | null, open?: boolean): void;
+  /** Übersicht aus der Partie heraus zeigen; „zurück“ meldet hooks.lexClose. */
+  lex(tab?: string): void;
+  lexEnd(): void;
   state(): BauplanState | null;
   focus(): void;
   blur(): void;
@@ -48,7 +53,7 @@ export function createBauplan(root: HTMLElement, hooks: MenuHooks): Bauplan {
   frame.title = 'Hauptmenü';
   frame.setAttribute('allow', 'fullscreen');
   const fonts = FONTS.map(([name, weight, url]) => `@font-face{font-family:"${name}";font-style:normal;font-weight:${weight};font-display:swap;src:url(${url}) format("woff2")}`).join('\n');
-  frame.srcdoc = `<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><style>html,body{margin:0}img{max-width:100%}[hidden]{display:none!important}#blattTools{display:none!important}</style>${vorlage.replace('__FONTS__', () => fonts)}</html>`;
+  frame.srcdoc = `<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><style>html,body{margin:0}img{max-width:100%}[hidden]{display:none!important}#blattTools{display:none!important}body[data-screen="lex"] #fullBtn,body[data-screen="pick"] #fullBtn{display:none}</style>${vorlage.replace('__FONTS__', () => fonts)}</html>`;
   let api: Api | null = null;
   /** Was vor dem Laden verlangt wurde, holt `ready` nach. */
   const queue: ((a: Api) => void)[] = [];
@@ -77,6 +82,7 @@ export function createBauplan(root: HTMLElement, hooks: MenuHooks): Bauplan {
         exportMatches: () => hooks.exportMatches(),
         tutorial: () => hooks.tutorial(),
         sandbox: () => hooks.sandbox(),
+        lexClose: () => hooks.lexClose?.(),
         interact: () => hooks.interact(),
         click: () => {
           hooks.interact();
@@ -94,6 +100,7 @@ export function createBauplan(root: HTMLElement, hooks: MenuHooks): Bauplan {
     api = tc.api ?? null;
     if (api) for (const fn of queue.splice(0)) fn(api);
     if (!frame.hidden) win.focus();
+    doc.addEventListener('fullscreenchange', () => (tc as { fullState?: (on: boolean) => void }).fullState?.(!!doc.fullscreenElement));
   });
   root.append(frame);
   return {
@@ -103,6 +110,8 @@ export function createBauplan(root: HTMLElement, hooks: MenuHooks): Bauplan {
     select: (preset) => run((a) => a.select(preset)),
     sync: (state) => run((a) => a.sync(state)),
     lobby: (view, open = false) => run((a) => a.lobby(view ? JSON.parse(JSON.stringify(view)) : null, open)),
+    lex: (tab) => run((a) => a.lex(tab)),
+    lexEnd: () => run((a) => a.lexEnd()),
     state: () => api?.state() ?? null,
     focus: () => frame.contentWindow?.focus(),
     blur: () => {

@@ -230,7 +230,6 @@ export class Game {
         setZoom: (z) => this.setZoom(z),
         toggleKeystones: () => this.session.mode === 'play' && this.keystones.toggle(),
         action: (a, d) => this.onAction(a, { ...d }),
-        sound: (name) => this.music.ui(name),
         commands: () => commandsFor({ world: this.session.world, view: this.view, canAct: this.session.mode === 'play' && !this.session.world.result, sellArmed: this.hudSellArmed }).buttons,
       });
       const hudC = this.hudC;
@@ -572,7 +571,6 @@ export class Game {
         case 'built':
           if (ev.owner === human) {
             this.hud.log(s, `${ev.name} gebaut (Zone ${ROUTE_NAMES[ev.zone]}${ev.outpost ? ', Außenposten' : ''})`, 'good');
-            this.music.ui('bauen');
           }
           break;
         case 'sold':
@@ -665,7 +663,6 @@ export class Game {
         case 'research':
           if (ev.owner === human) {
             this.hud.log(s, `Erforscht: ${ev.name}`, 'good');
-            this.music.ui('forschung');
           }
           break;
         case 'gate':
@@ -675,7 +672,6 @@ export class Game {
         case 'keystone':
           if (ev.owner === human) {
             this.hud.log(s, `Schlussstein gesetzt: ${keystoneUpgradeName(world, ev.owner, ev.upgrade)}`, 'good');
-            this.music.ui('schlussstein');
           }
           break;
         case 'breaker': {
@@ -705,7 +701,6 @@ export class Game {
           if (ev.owner === human) {
             this.hud.log(s, `Nicht möglich: ${ev.reason}`, 'bad');
             this.hud.flash(ev.reason);
-            this.music.ui('fehler');
           }
           break;
         default:
@@ -1225,6 +1220,7 @@ export class Game {
       interact: () => this.music.unlock(),
       click: () => this.music.click(),
       version: () => `Version ${gameVersion()}`,
+      lexClose: () => this.closeCodex(),
     });
     for (const sel of ['.title-foot', '.tp-info']) {
       const el = this.doc.querySelector(sel);
@@ -1371,11 +1367,31 @@ export class Game {
     this.codex.faction = faction ?? f[me];
     this.codex.enemy = f[otherPlayer(me)] === f[me] ? FACTION_IDS.find((x) => x !== f[me])! : f[otherPlayer(me)];
     this.codexOpen = true;
+    // Pult-Oberfläche: die Zeichenblätter des Bauplan-Menüs liegen über der Partie (dieselbe Übersicht wie im Hauptmenü).
+    if (this.menu && this.menuLayer) {
+      const ts = this.doc.getElementById('title-screen')!;
+      ts.hidden = false;
+      ts.classList.add('lex-over');
+      this.menuLayer.hidden = false;
+      this.menu.openLex();
+      return;
+    }
     this.doc.getElementById('codex')!.hidden = false;
     this.renderCodex();
   }
 
   private closeCodex(): void {
+    const ts = this.doc.getElementById('title-screen')!;
+    if (ts.classList.contains('lex-over')) {
+      this.codexOpen = false;
+      ts.classList.remove('lex-over');
+      if (!this.titleOpen) {
+        ts.hidden = true;
+        if (this.menuLayer) this.menuLayer.hidden = true;
+      }
+      this.menu?.closeLex();
+      return;
+    }
     this.codexOpen = false;
     this.doc.getElementById('codex')!.hidden = true;
     hideCodex();
@@ -1838,7 +1854,6 @@ export class Game {
         this.session.issue({ type: 'scout' });
         break;
       case 'prep-ready':
-        if (this.session.prepActive) this.music.ui('start');
         if (this.session.lockstep) {
           if (!this.session.prepActive || this.session.myPrepDone) break;
           const cmds = this.session.finishPrep();

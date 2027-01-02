@@ -17,7 +17,6 @@ import { BUILDINGS_SHEET } from '../render/hd2d/assets';
 import { Halle } from './pultHalle';
 import { PULT_ICON, PULT_IMG, PULT_KEY, type PultIcon, type PultKey } from './pultAssets';
 import { PORTRAIT_FILES } from './unitPortrait';
-import type { UiSound } from './music';
 import { laneBonusViews } from './laneBonus';
 import { terrainIconHtml } from './terrainIcons';
 import { TERRAIN_LIST } from '../data/terrain';
@@ -26,7 +25,6 @@ import { MIRROR_COLORS, type ZoomLevel } from '../render/hd2d/anim';
 import type { ViewState } from './view';
 import { zoneAt } from '../sim/map';
 import { energyCap, incomePerSecond } from '../sim/systems/economy';
-import { centerHolder, mapCenter } from '../sim/systems/keystone';
 import { KEYSTONE_OF } from '../data/keystones';
 import { UNITS } from '../data/units';
 import type { PlayerId, Route } from '../sim/types';
@@ -59,7 +57,8 @@ const LEVELS: readonly { id: ZoomLevel; name: string; key: string; zoom: number 
   { id: 'near', name: 'Nah', key: '4', zoom: 2.5 },
 ];
 const LANE_SHORT: Record<Route, string> = { top: 'O', mid: 'M', bottom: 'U' };
-const STANCE_ICON: Record<Stance, PultIcon> = { defend: 'defend', hold: 'hold', secure: 'secure', push: 'push' };
+/** Haltungen: die schlichten Zeichen von vorher – auf einen Blick zu unterscheiden (Nutzer 02.01.). */
+const STANCE_ICON: Record<Stance, IconName> = { defend: 'defend', hold: 'hold', secure: 'shield', push: 'push' };
 const LANE_NAME: Record<Route, string> = { top: 'Oben', mid: 'Mitte', bottom: 'Unten' };
 export type Pop = 'market' | 'scout' | 'keystones' | 'log' | 'front';
 const POPS: readonly { id: Pop; name: string; icon: PultIcon }[] = [
@@ -91,8 +90,6 @@ export interface HudCDeps {
   action(action: string, data: Record<string, string>): void;
   /** Aktuelle Befehlsknöpfe (commands.ts) – für die seltenen Befehle der Fabrik-Karte. */
   commands(): CommandButton[];
-  /** Bedien-Ton (Fenster auf/zu, Auswahl, Haltung). */
-  sound?(name: UiSound): void;
 }
 
 function clock(s: number): string {
@@ -122,7 +119,7 @@ export class HudC {
   private readonly root: HTMLElement;
   private readonly el: {
     top: HTMLElement; hq: [HTMLElement, HTMLElement]; bar: [HTMLElement, HTMLElement]; num: [HTMLElement, HTMLElement]; clock: HTMLElement; phase: HTMLElement;
-    mid: HTMLElement; midText: HTMLElement; conImg: HTMLImageElement; lanes: HTMLElement; tabs: HTMLElement; prep: HTMLElement;
+    conImg: HTMLImageElement; lanes: HTMLElement; tabs: HTMLElement; prep: HTMLElement;
     en: HTMLElement; energy: HTMLElement; enbar: HTMLElement; income: HTMLElement;
     fw: HTMLElement; fr: HTMLImageElement; hall: HTMLElement; body: HTMLElement; sgIcon: HTMLElement; sgTitle: HTMLElement; sgLevel: HTMLElement; sgNote: HTMLElement;
     info: HTMLElement; feed: HTMLElement; viewBar: HTMLElement; mini: HTMLCanvasElement; miniCap: HTMLElement;
@@ -139,7 +136,6 @@ export class HudC {
   private lanePop: Route | null = null;
   private laneSig = '';
   private unseen = 0;
-  private popWas = '';
   private selKey = '';
   private winSig = '';
 
@@ -159,7 +155,6 @@ export class HudC {
         <div class="pl-clk"><span data-k="clock">0:00</span><small data-k="phase"></small></div>
         <div class="pl-hb r"><i data-k="bar1"></i><b></b><span data-k="num1"></span></div><i class="pl-hq r" data-k="hq1"></i>
       </div>
-      <div class="pl-mid" data-k="mid" hidden>${ic('keystone')}<svg viewBox="0 0 34 34" aria-hidden="true"><g fill="#ffd23f" stroke="#0a0d14" stroke-width="3"><path d="M9 14v-5a8 8 0 0 1 16 0v5h-4v-5a4 4 0 0 0 -8 0v5z"/><rect x="5" y="13" width="24" height="18"/></g></svg><b data-k="midText"></b></div>
       <div class="pl-side"><div class="pl-info" data-k="info"></div><div class="pl-mini" hidden><canvas class="c-mini" width="240" height="160" title="Minimap – Klick springt dorthin"></canvas><span class="c-mini-cap"></span></div></div>
       <section class="pl-fw" data-k="fw" hidden>
         <div class="pl-bk"></div>
@@ -209,7 +204,7 @@ export class HudC {
     move('.console-info', q('info'));
     this.el = {
       top: q('top'), hq: [q('hq0'), q('hq1')], bar: [q('bar0'), q('bar1')], num: [q('num0'), q('num1')], clock: q('clock'), phase: q('phase'),
-      mid: q('mid'), midText: q('midText'), conImg: q<HTMLImageElement>('conImg'), lanes: q('lanes'), tabs: q('tabs'), prep: q('prep'),
+      conImg: q<HTMLImageElement>('conImg'), lanes: q('lanes'), tabs: q('tabs'), prep: q('prep'),
       en: q('en'), energy: q('energy'), enbar: q('enbar'), income: q('income'),
       fw: q('fw'), fr: q<HTMLImageElement>('fr'), hall: q('hall'), body: q('body'), sgIcon: q('sgIcon'), sgTitle: q('sgTitle'), sgLevel: q('sgLevel'), sgNote: q('sgNote'),
       info: q('info'), feed, viewBar: q('viewbar'), mini: pl.querySelector('canvas.c-mini')!, miniCap: pl.querySelector('.c-mini-cap')!,
@@ -223,7 +218,6 @@ export class HudC {
       if (!t || (t as HTMLButtonElement).disabled) return;
       ev.preventDefault();
       this.d.action('stance', { route: t.dataset.route!, stance: t.dataset.stance! });
-      this.d.sound?.('befehl');
       this.laneSig = '';
     });
     this.el.lanes.addEventListener('click', (ev) => {
@@ -255,7 +249,6 @@ export class HudC {
   private worldRef: World | null = null;
   private ctxSig = '';
   private ctxEl: HTMLElement | null = null;
-  private scale = 1;
 
   private cardAll = false;
   /** Einheit, deren Kniff-Karten in der Fabrik-Karte aufgeklappt sind. */
@@ -280,7 +273,6 @@ export class HudC {
     const vw = window.innerWidth;
     const vh = window.innerHeight;
     const s = Math.max(0.3, Math.min(vw / STAGE, vh / 820));
-    this.scale = s;
     const st = this.d.doc.body.style;
     st.setProperty('--pl-s', String(s));
     st.setProperty('--pl-h', `${vh / s}px`);
@@ -374,31 +366,6 @@ export class HudC {
     const share = job ? 0 : Math.min(1, pr.progress / Math.max(1, pr.intervalTicks));
     const next = fb && pr.level < fb.tiers.length ? fb.tiers[pr.level]! : null;
     this.halle.paint({ key: this.fKey, unit: pr.unit, next, share, building: !job }, now);
-  }
-
-  /** Schild an der Kartenmitte: verschlossen bis zur Startzeit, dann „Halten!“, dann wer hält und wie lange noch. */
-  private placeMid(world: World, me: PlayerId): void {
-    const kg = world.rules.keystoneGate;
-    const el = this.el.mid;
-    if (!kg.center || world.result) {
-      el.hidden = true;
-      return;
-    }
-    el.hidden = false;
-    const mc = mapCenter(world);
-    const c = this.d.renderer.clientOf(mc.x, mc.y, world);
-    const r = this.root.getBoundingClientRect();
-    el.style.left = `${Math.round((c.x - r.left) / this.scale)}px`;
-    el.style.top = `${Math.round((c.y - r.top) / this.scale)}px`;
-    const tNow = world.tick / world.tps;
-    const holder = centerHolder(world);
-    const m = tNow < kg.centerFrom ? 0 : holder === null ? 1 : 2;
-    const left = Math.max(0, Math.ceil(kg.centerHold - world.players[me].gate.hold));
-    const text = m === 0 ? clock(kg.centerFrom) : holder === null ? 'Halten!' : holder === me ? `${left} s` : 'Gegner hält';
-    if (this.el.midText.textContent !== text) this.el.midText.textContent = text;
-    const cls = `pl-mid m${m}`;
-    if (el.className !== cls) el.className = cls;
-    el.style.setProperty('--c', m === 0 ? '#a9b5c9' : holder === null ? '#ffd23f' : sideColor(world, holder));
   }
 
   /**
@@ -510,8 +477,6 @@ export class HudC {
     if (next) body.dataset.pop = next;
     else delete body.dataset.pop;
     if (next !== 'front') this.lanePop = null;
-    if ((body.dataset.pop ?? '') !== this.popWas) this.d.sound?.(next ? (next === 'front' ? 'reiter' : 'auf') : 'zu');
-    this.popWas = next;
     if (next === 'log') this.unseen = 0;
     this.laneSig = '';
     this.last = 0; // gleich neu zeichnen
@@ -566,7 +531,6 @@ export class HudC {
     if (key !== this.fKey) this.setFaction(key);
     this.d.doc.body.classList.toggle('c-sel', !!view.selected);
     if (MINIMAP) this.drawMiniFrame(world);
-    this.placeMid(world, me);
     this.paintHall(world, now);
     if (now - this.last < 200) return;
     this.last = now;
@@ -582,7 +546,6 @@ export class HudC {
     if (selKey !== this.selKey) {
       this.selKey = selKey;
       if (selKey && this.d.doc.body.dataset.pop) this.setPop('');
-      if (selKey) this.d.sound?.('auswahl');
     }
     const fab = this.updateCtx(world, view);
     this.updateWindow(world, view, fab, me);
@@ -751,7 +714,7 @@ export class HudC {
       const shown = pend ? pend.stance : st;
       if (stEl.dataset.st !== shown) {
         stEl.dataset.st = shown;
-        stEl.innerHTML = ic(STANCE_ICON[shown], 'm');
+        stEl.innerHTML = ICONS[STANCE_ICON[shown]];
       }
       const cd = pend ? `${left} s` : '';
       if (cdEl.textContent !== cd) cdEl.textContent = cd;
@@ -790,7 +753,7 @@ export class HudC {
       const html = STANCES.map((s) => {
         const on = st === s;
         const pd = pend?.stance === s;
-        return `<button type="button" class="pl-sl${on ? ' on' : ''}${pd ? ' pend' : ''}" data-action="stance" data-route="${r}" data-stance="${s}" ${canAct ? '' : 'disabled'} title="${esc(`${STANCE_NAMES[s]}: ${STANCE_TIP[s]}${on && pend ? ' – Klick bricht die laufende Umstellung ab' : ''}`)}">${ic(STANCE_ICON[s])}<span class="pl-nm">${STANCE_NAMES[s]}</span>${pd ? `<span class="pl-k">${left} s</span>` : ''}</button>`;
+        return `<button type="button" class="pl-sl${on ? ' on' : ''}${pd ? ' pend' : ''}" data-action="stance" data-route="${r}" data-stance="${s}" ${canAct ? '' : 'disabled'} title="${esc(`${STANCE_NAMES[s]}: ${STANCE_TIP[s]}${on && pend ? ' – Klick bricht die laufende Umstellung ab' : ''}`)}"><i class="pl-gl">${ICONS[STANCE_ICON[s]]}</i><span class="pl-nm">${STANCE_NAMES[s]}</span>${pd ? `<span class="pl-k">${left} s</span>` : ''}</button>`;
       }).join('');
       if (!pop) {
         pop = this.d.doc.createElement('div');

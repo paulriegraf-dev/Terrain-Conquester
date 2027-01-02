@@ -32,3 +32,9 @@
 .menu-canvas .bp-frame[hidden], .menu-canvas .menu-alt[hidden] { display: none; }
 .menu-canvas .menu-alt { position: absolute; inset: 0; }
 .menu-canvas.bp-on .title-foot, .menu-canvas.bp-on .tp-info { display: none; }
+
+/* Nichts vom früheren Startbildschirm zeigen, bis das Bauplan-Menü steht (kein Aufblitzen beim Laden). */
+.title-screen { background: #0b1410; }
+.title-stage > :not(.menu-canvas) { visibility: hidden; }
+/* Übersicht über der laufenden Partie */
+.title-screen.lex-over { z-index: 90; }

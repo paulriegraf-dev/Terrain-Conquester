@@ -47,6 +47,8 @@ export interface MenuHooks {
   click?(): void;
   /** Versionszeile für das Schriftfeld der Zeichenblätter. */
   version?(): string;
+  /** Die aus der Partie geöffnete Übersicht wurde geschlossen. */
+  lexClose?(): void;
 }
 
 export interface MenuApi {
@@ -55,6 +57,9 @@ export interface MenuApi {
   openLobby(lobby: LobbyView, mine?: FactionId | null): void;
   setLobby(lobby: LobbyView): void;
   hide(): void;
+  /** Übersicht (Zeichenblätter) über der laufenden Partie zeigen bzw. wieder schließen. */
+  openLex(): void;
+  closeLex(): void;
   sync(state: Partial<{ enabled: boolean; volume: number; track: string; saved: number; local: boolean }>): void;
   key(key: string, onButton: boolean): boolean;
   state(): { screen: 'title' | 'sel'; page: string; step: string; mode: 'ki' | 'mp'; busy: boolean };
@@ -89,6 +94,14 @@ export function mountMenu(root: HTMLElement, hooks: MenuHooks): MenuApi {
       bp.lobby(lobby, false);
     },
     hide() {
+      bp.blur();
+    },
+    openLex() {
+      bp.focus();
+      bp.lex();
+    },
+    closeLex() {
+      bp.lexEnd();
       bp.blur();
     },
     sync(state) {
