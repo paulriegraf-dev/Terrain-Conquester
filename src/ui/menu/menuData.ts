@@ -2,7 +2,7 @@
  * Daten der Fraktionswahl (Menü, 10.12.): die Karten aus dem Spiel als Zeichenraster für die Tuschezeichnung auf dem
  * Konsolen-Banner (Gelände, Basen, Bauplätze, Korridore) und die Stationspaare je Karte. Zur Laufzeit aus den Spieldaten.
  */
-import { MAPS } from '../../data/maps';
+import { PLAYABLE_MAPS as MAPS } from '../../data/maps';
 import { STATIONS, pairLabel, stationPool } from '../../data/stations';
 import { TERRAIN_LIST } from '../../data/terrain';
 import { parseMap } from '../../sim/map';

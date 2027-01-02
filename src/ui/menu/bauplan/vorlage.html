@@ -689,7 +689,7 @@ function drawTrace(g, t, ox, oy, k, lw = 1.7, sh = 0.2) {
 
 /* ---------------------------------------------------------------- Blatt 01: Lageplan aus den Kartendaten */
 const MAPS = GAME.maps, MR = 4;
-let MAP = MAPS.find((m) => m.id === 'felsenpass-gross') || MAPS[0], VIEW = 'iso', keepOld = false, stateVer = 0, HOTS = [], hotOn = false;
+let MAP = MAPS[0], VIEW = 'iso', keepOld = false, stateVer = 0, HOTS = [], hotOn = false;
 const geoCache = {};
 function geoFor(map) {
   if (geoCache[map.id]) return geoCache[map.id];

@@ -22,6 +22,14 @@ export const MAPS: readonly MapDef[] = [felsenpass, schluchttal, felsenpassGross
   (m) => ({ ...m, reserve: RESERVE_COLUMNS, noOutposts: m.noOutposts ?? !m.id.endsWith('-gross') }),
 );
 
+/**
+ * Zur Wahl stehende Karten (Nutzer 02.01.2027 abends): vorerst nur Furt und Doppelpass. Die älteren Karten bleiben im
+ * Spiel erhalten (Tutorial auf Felsenpass, Tests, gespeicherte Partien), tauchen aber in keinem Menü und in keiner
+ * Zufallswahl mehr auf. Wieder einblenden: die Kennung hier eintragen.
+ */
+const PLAYABLE_IDS: readonly string[] = ['furt', 'doppelpass'];
+export const PLAYABLE_MAPS: readonly MapDef[] = MAPS.filter((m) => PLAYABLE_IDS.includes(m.id));
+
 export function getMap(id: string): MapDef {
   const map = MAPS.find((m) => m.id === id);
   if (!map) throw new Error(`Unbekannte Karte: ${id}`);

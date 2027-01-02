@@ -6,7 +6,7 @@ import { BUILDINGS } from '../data/buildings';
 import type { BuildingId } from '../data/buildings';
 import { PARTS } from '../data/market';
 import type { PartId } from '../data/market';
-import { MAPS } from '../data/maps';
+import { MAPS, PLAYABLE_MAPS } from '../data/maps';
 import type { MoveProfileId } from '../data/movement';
 import { MOVE_PROFILES, MOVE_PROFILE_IDS } from '../data/movement';
 import type { UnitId } from '../data/units';
@@ -326,7 +326,7 @@ export class Game {
     this.music.play('menu');
     this.mp = null;
     this.doc.body.classList.add('start-mode');
-    this.session = new Session('demo', pick(MAPS).id, randomSeed(), 'easy', undefined, undefined, 'off', 0, null, 'random');
+    this.session = new Session('demo', pick(PLAYABLE_MAPS).id, randomSeed(), 'easy', undefined, undefined, 'off', 0, null, 'random');
     // Etwas vorspulen, damit beim Öffnen schon etwas los ist.
     for (let i = 0; i < 100 * this.session.world.tps && !this.session.world.result; i++) this.session.step();
     this.resetView('demo');
@@ -340,7 +340,7 @@ export class Game {
   private startMatch(mapId: string, level: AiLevel, factions: [FactionId, FactionId], overtime: OvertimeVariant = 'off', side: PlayerId = 0, stations: StationMode = 'random'): void {
     this.endTutorial();
     this.endSandbox();
-    const id = mapId === 'random' ? pick(MAPS).id : mapId;
+    const id = mapId === 'random' ? pick(PLAYABLE_MAPS).id : mapId;
     this.closeMenu();
     this.doc.body.classList.remove('start-mode');
     this.music.play('game');
@@ -370,7 +370,7 @@ export class Game {
   }
 
   /** Test-Box (15.11., Nutzer): Einheiten und Animationen ansehen, ohne Partie – freie Bauregeln, KI wartet. */
-  private startSandbox(setup: SandboxSetup = { map: 'felsenpass', factions: ['technoclan', 'myriaden'] }): void {
+  private startSandbox(setup: SandboxSetup = { map: 'furt', factions: ['technoclan', 'myriaden'] }): void {
     this.closeTitle();
     this.endTutorial();
     this.closeMenu();
@@ -1251,7 +1251,7 @@ export class Game {
       },
       exportMatches: () => this.onAction('export-matches', {}),
       tutorial: () => void this.withLoading('felsenpass', 'technoclan', 'myriaden', () => this.startTutorial()),
-      sandbox: () => void this.withLoading('felsenpass', 'technoclan', 'myriaden', () => this.startSandbox()),
+      sandbox: () => void this.withLoading('furt', 'technoclan', 'myriaden', () => this.startSandbox()),
       interact: () => this.music.unlock(),
       click: () => this.music.click(),
       confirm: () => this.music.ui('eroberung'),
@@ -2704,7 +2704,7 @@ export class Game {
     if (this.loading || this.room?.role !== 'host' || this.room.status !== 'connected' || !st.guestFaction || !st.hostReady) return;
     const worst = Math.max(this.netRtt, this.netRemoteRtt);
     const match: OnlineMatch = {
-      mapId: st.mapId === 'random' ? pick(MAPS).id : st.mapId,
+      mapId: st.mapId === 'random' ? pick(PLAYABLE_MAPS).id : st.mapId,
       seed: randomSeed(),
       factions: st.hostSide === 0 ? [st.hostFaction, st.guestFaction] : [st.guestFaction, st.hostFaction],
       overtime: st.overtime,

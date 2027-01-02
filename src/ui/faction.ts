@@ -2,7 +2,7 @@ import { AI_LEVEL_CHOICES } from '../ai/simpleAi';
 import type { AiLevel } from '../ai/simpleAi';
 import { FACTIONS, FACTION_IDS } from '../data/factions';
 import type { FactionId } from '../data/factions';
-import { MAPS } from '../data/maps';
+import { PLAYABLE_MAPS as MAPS } from '../data/maps';
 import { OVERTIME_VARIANTS, OVERTIME_VARIANT_IDS } from '../data/rules';
 import type { OvertimeVariant } from '../data/rules';
 import { STATIONS, pairLabel, stationPool } from '../data/stations';

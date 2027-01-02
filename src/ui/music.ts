@@ -3,7 +3,6 @@ import ingameTrack from '../../assets/music/ingame.mp3';
 import menuTrack from '../../assets/music/leitstelle.mp3';
 // Zweites Stück (Wunsch des Nutzers, Orientierung: eisige Fantasy-Menümusik): Wind, tiefer Chor, Tremolo, Glocken.
 import frostTrack from '../../assets/music/frostwacht.mp3';
-import kampfRuhig from '../../assets/music/kampf_ruhig.mp3';
 import uiKlick from '../../assets/sfx/ui_klick.mp3';
 import uiEroberung from '../../assets/sfx/ui_eroberung.mp3';
 import uiVerlegen from '../../assets/sfx/verlegen.mp3';
@@ -14,12 +13,11 @@ export const MENU_TRACKS = [
   { id: 'frostwacht', name: 'Frostwacht', url: frostTrack },
 ] as const;
 /**
- * Kampfmusik: ein festes Stück, kein Wechsel (Nutzer 02.01.). „Ruhig“ ist am bisherigen Stück ausgerichtet – nur reine
- * Rechteck- und Dreieckstimmen, kein Schlagzeug, dunkler und leiser – und läuft als Schleife. Zurück zum alten Stück:
- * hier `ingameTrack` eintragen.
+ * Kampfmusik: ein festes Stück, kein Wechsel (Nutzer 02.01.) – wieder das ursprüngliche (Nutzer 02.01. abends: Das ruhige
+ * Ersatzstück war zu beiläufig, eher Menümusik). Gemessen lag es auch dort: wenige Anschläge, dunkel, kein Schlagwerk.
+ * Maßstab für jedes neue Stück ist dieses hier: helle Chiptune-Stimmen, gut drei Anschläge je Sekunde, leichtes Schlagwerk.
  */
-const GAME_TRACK: string = kampfRuhig;
-void ingameTrack;
+const GAME_TRACK: string = ingameTrack;
 /** Abgleich: die Startmusik ist lauter gemischt als die Kampfmusik – hier gesenkt, damit beide ähnlich leise untermalen. */
 const GAIN: Record<string, number> = { [menuTrack]: 0.3, [frostTrack]: 0.4 };
 /** Bedien-Ton: nur der leise Klick. Weitere Töne (Fenster, Haltung, Fanfare …) sind auf Wunsch wieder raus (02.01.). */

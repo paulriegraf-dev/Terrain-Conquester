@@ -1,7 +1,7 @@
 import { FACTIONS, FACTION_IDS } from '../data/factions';
 import type { FactionId, UpgradeDef } from '../data/factions';
 import { KEYSTONE_OF } from '../data/keystones';
-import { MAPS } from '../data/maps';
+import { PLAYABLE_MAPS as MAPS } from '../data/maps';
 import { UNITS } from '../data/units';
 import type { UnitId } from '../data/units';
 import type { Command } from '../sim/commands';

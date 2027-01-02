@@ -7,7 +7,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { ARMOR_NAMES } from '../src/data/combat';
 import { FACTION_IDS, FACTIONS, buildingIds } from '../src/data/factions';
 import { KEYSTONE_OF } from '../src/data/keystones';
-import { MAPS } from '../src/data/maps/index';
+import { PLAYABLE_MAPS as MAPS } from '../src/data/maps/index';
 import { MOVE_PROFILES, MOVE_PROFILE_IDS } from '../src/data/movement';
 import { RULES } from '../src/data/rules';
 import { STATIONS, STATION_KINDS } from '../src/data/stations';
