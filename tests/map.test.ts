@@ -100,6 +100,17 @@ describe('Karten', () => {
     });
   }
 
+  it('Doppelpass ist drehsymmetrisch: Gelände, Bauzonen und HQs gehen bei 180° ineinander über', () => {
+    const map = parseMap(MAPS.find((m) => m.id === 'doppelpass')!);
+    const n = map.width * map.height;
+    for (let i = 0; i < n; i++) {
+      assert.equal(map.terrain[i], map.terrain[n - 1 - i], `Gelände ${i}`);
+      assert.equal(map.buildZone[i], map.buildZone[n - 1 - i], `Bauzone ${i}`);
+    }
+    assert.equal(map.hq[0].x, map.width - map.hq[1].x - map.hq[1].w);
+    assert.equal(map.hq[0].y, map.height - map.hq[1].y - map.hq[1].h);
+  });
+
   it('meldet kaputte Karten verständlich', () => {
     assert.throws(
       () => parseMap({ id: 'x', name: 'x', description: '', waypointsY: { top: 0, mid: 1, bottom: 2 }, halfRows: ['HH', 'H'], zoneRows: ['..', '..'] }),

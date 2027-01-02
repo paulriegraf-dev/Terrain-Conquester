@@ -25,7 +25,7 @@ for (const def of MAPS) {
     const w = new World({ map: def, seed, factions: fs });
     const ais = [0, 1].map((p) => new SimpleAi(p as 0 | 1, aiSeed(seed, p as 0 | 1), 'normal'));
     w.prepare(ais.flatMap((ai) => ai.prepare(w).map((cmd) => ({ player: ai.player, cmd }))));
-    const last = new Map<number, { x: number; y: number; path: number; ok: boolean; order: string }>();
+    const last = new Map<number, { x: number; y: number; path: number; ok: boolean; order: string; t: number }>();
     while (!w.result && w.tick < MIN * 60 * w.tps) {
       w.step(ais.flatMap((ai) => ai.think(w).map((cmd) => ({ player: ai.player, cmd }))));
       for (const e of w.entities) {
@@ -33,14 +33,15 @@ for (const def of MAPS) {
         let l = last.get(e.id);
         const order = unitOrder(w, e);
         if (!l || w.tick % (10 * w.tps) === 0) {
-          if (l && l.ok && l.order === order) {
+          // Nur volle 10-s-Fenster zählen: frisch aus der Fabrik gekommene Verbände sahen sonst wie festgefahren aus.
+          if (l && l.ok && l.order === order && w.tick - l.t >= 10 * w.tps) {
             const net = Math.hypot(e.pos.x - l.x, e.pos.y - l.y);
             if (order === 'push') {
               march++;
               if (net < 0.5) { stuck++; const k = `${Math.round(e.pos.x / 2) * 2},${Math.round(e.pos.y / 2) * 2} ${e.defId}`; where.set(k, (where.get(k) ?? 0) + 1); }
             } else { hold++; if (net < 0.5) { still++; jit += l.path / 10; } }
           }
-          l = { x: e.pos.x, y: e.pos.y, path: 0, ok: true, order };
+          l = { x: e.pos.x, y: e.pos.y, path: 0, ok: true, order, t: w.tick };
           last.set(e.id, l);
         }
         l.path += Math.hypot(e.pos.x - e.prev.x, e.pos.y - e.prev.y);

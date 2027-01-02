@@ -957,6 +957,7 @@ export class Game {
   }
 
   private onKey(ev: KeyboardEvent): void {
+    if (this.loading) return; // unter dem Ladebildschirm keine Befehle
     const tag = (ev.target as HTMLElement | null)?.tagName;
     // Ausnahme: der Lautstärke-Regler im Titelmenü – dort gelten ↑/↓ (weiter zum nächsten Eintrag) und Esc wie auf den Knöpfen.
     const titleSlider = (this.titleOpen || this.menuOpen) && tag === 'INPUT' && (ev.target as HTMLInputElement).type === 'range';
@@ -1160,25 +1161,35 @@ export class Game {
   /** Steht gerade der Ladebildschirm? Solange ruht die Partie. */
   private loading: LoadingScreen | null = null;
 
-  /** Freigegebene Partie mit Ladebildschirm beginnen (Nutzer 02.01.: kein harter Schnitt ins Spiel). */
-  private async enterMatch(s: MenuStart): Promise<void> {
+  /**
+   * Eine Partie mit Ladebildschirm beginnen (Nutzer 02.01.: kein harter Schnitt ins Spiel – auch vor Tutorial, Sandbox,
+   * Mehrspieler und „Neu starten"). `start` legt die Partie an, sobald der Schirm steht.
+   */
+  private async withLoading(mapId: string, left: FactionId, right: FactionId, start: () => void): Promise<void> {
     if (this.loading) return;
-    const [left, right] = s.side === 0 ? s.factions : [s.factions[1], s.factions[0]];
-    const screen = new LoadingScreen(this.doc, { mapName: MAPS.find((m) => m.id === s.mapId)?.name ?? '', left, right });
+    const screen = new LoadingScreen(this.doc, { mapName: MAPS.find((m) => m.id === mapId)?.name ?? '', left, right });
     this.loading = screen;
     try {
       await screen.cover();
-      this.saveAbandoned();
-      this.closeTitle();
-      this.startMatch(s.mapId, s.level, s.factions, 'off', s.side, s.stations);
+      start();
       await screen.finish();
     } catch (err) {
       screen.remove();
-      throw err;
+      this.reportError(err);
     } finally {
       this.loading = null;
       this.acc = 0;
     }
+  }
+
+  /** Freigegebene Partie gegen die KI. */
+  private enterMatch(s: MenuStart): void {
+    const [left, right] = s.side === 0 ? s.factions : [s.factions[1], s.factions[0]];
+    void this.withLoading(s.mapId, left, right, () => {
+      this.saveAbandoned();
+      this.closeTitle();
+      this.startMatch(s.mapId, s.level, s.factions, 'off', s.side, s.stations);
+    });
   }
 
   /** Hauptmenü (Leinwand) über der alten Titel-Bühne anlegen; Version, Bilanz und Hinweise wandern mit. */
@@ -1193,7 +1204,7 @@ export class Game {
     this.menu = mountMenu(layer, {
       single: (s) => {
         this.lastStart = s;
-        void this.enterMatch(s);
+        this.enterMatch(s);
       },
       mpHost: () => {
         this.openLobby();
@@ -1239,8 +1250,8 @@ export class Game {
         this.syncMusicButtons();
       },
       exportMatches: () => this.onAction('export-matches', {}),
-      tutorial: () => this.startTutorial(),
-      sandbox: () => this.startSandbox(),
+      tutorial: () => void this.withLoading('felsenpass', 'technoclan', 'myriaden', () => this.startTutorial()),
+      sandbox: () => void this.withLoading('felsenpass', 'technoclan', 'myriaden', () => this.startSandbox()),
       interact: () => this.music.unlock(),
       click: () => this.music.click(),
       confirm: () => this.music.ui('eroberung'),
@@ -1520,9 +1531,14 @@ export class Game {
         // Pausemenü → Optionen → Neu starten: dieselben Einstellungen, frische Runde.
         const s = this.session;
         if (s.mode !== 'play' || s.lockstep) break;
-        this.saveAbandoned();
+        const { mapId, level, overtime, human, stations } = s;
+        const mine = s.factions[human];
+        const theirs = s.factions[otherPlayer(human)];
         this.closeMenu();
-        this.startMatch(s.mapId, s.level, [s.factions[s.human], s.factions[otherPlayer(s.human)]], s.overtime, s.human, s.stations);
+        void this.withLoading(mapId, s.factions[0], s.factions[1], () => {
+          this.saveAbandoned();
+          this.startMatch(mapId, level, [mine, theirs], overtime, human, stations);
+        });
         break;
       }
       case 'pm-setup': {
@@ -2423,7 +2439,7 @@ export class Game {
         }
         break;
       case 'start':
-        if (this.room?.role === 'guest') this.startOnlineMatch(m.match);
+        if (this.room?.role === 'guest') this.enterOnlineMatch(m.match);
         break;
       case 'prep':
         if (ls) this.session.receivePrep(m.cmds);
@@ -2685,7 +2701,7 @@ export class Game {
   /** Host: Runde starten – beide bekommen dieselben Daten. */
   private startOnline(): void {
     const st = this.lobby.settings;
-    if (this.room?.role !== 'host' || this.room.status !== 'connected' || !st.guestFaction || !st.hostReady) return;
+    if (this.loading || this.room?.role !== 'host' || this.room.status !== 'connected' || !st.guestFaction || !st.hostReady) return;
     const worst = Math.max(this.netRtt, this.netRemoteRtt);
     const match: OnlineMatch = {
       mapId: st.mapId === 'random' ? pick(MAPS).id : st.mapId,
@@ -2696,7 +2712,12 @@ export class Game {
       delay: Math.max(3, Math.min(15, Math.ceil(worst / 2 / 50) + 2)),
     };
     this.room.send({ k: 'start', match });
-    this.startOnlineMatch(match);
+    this.enterOnlineMatch(match);
+  }
+
+  /** Mehrspieler-Partie mit Ladebildschirm: Die Vorbereitung läuft ohne Uhr, niemand verliert dadurch Zeit. */
+  private enterOnlineMatch(m: OnlineMatch): void {
+    void this.withLoading(m.mapId, m.factions[0], m.factions[1], () => this.startOnlineMatch(m));
   }
 
   private startOnlineMatch(m: OnlineMatch): void {

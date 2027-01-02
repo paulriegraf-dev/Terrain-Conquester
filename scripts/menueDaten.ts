@@ -40,7 +40,10 @@ const maps = MAPS.map((def) => {
     for (let x = 0; x < p.width; x++) s += String.fromCharCode(97 + p.terrain[y * p.width + x]!);
     rows.push(s);
   }
-  return { id: def.id, name: def.name, w: p.width, h: p.height, rows, hq: p.hq, pads: p.pads.map((q) => q.rect), waypoints: p.waypoints };
+  // Symmetrie für die Überschrift des Lageplans: gespiegelt, gedreht (Doppelpass) oder keins von beiden.
+  const same = (at: (x: number, y: number) => number): boolean => p.terrain.every((t, i) => t === p.terrain[at(i % p.width, Math.floor(i / p.width))]);
+  const sym = same((x, y) => y * p.width + (p.width - 1 - x)) ? 'spiegelsymmetrisch' : same((x, y) => (p.height - 1 - y) * p.width + (p.width - 1 - x)) ? 'drehsymmetrisch' : 'asymmetrisch';
+  return { id: def.id, name: def.name, sym, w: p.width, h: p.height, rows, hq: p.hq, pads: p.pads.map((q) => q.rect), waypoints: p.waypoints };
 });
 const planUnits: Record<string, unknown> = {};
 for (const k of ['colossus', 'myrcannon', 'specialForest']) {

@@ -5,6 +5,8 @@ import { felsenpassGross } from './felsenpass-gross';
 import { schluchttalGross } from './schluchttal-gross';
 import { steilkueste } from './steilkueste';
 import { schluchtenland } from './schluchtenland';
+import { furt } from './furt';
+import { doppelpass } from './doppelpass';
 
 /** Rückraum hinter jedem HQ für die Notfallverlegung (Spalten je Seite, bis zur Verlegung gesperrt). */
 export const RESERVE_COLUMNS = 10;
@@ -15,7 +17,7 @@ export const RESERVE_COLUMNS = 10;
  * z. B. ein größeres Basisgebiet auf großen Karten. Alle bekommen hier ihren Rückraum.
  */
 /** Strategische Orte (mittlere Zeitebene), sofern eine Karte keine eigenen festlegt: oben Sensorstation, unten Verkehrsknoten. */
-export const MAPS: readonly MapDef[] = [felsenpass, schluchttal, felsenpassGross, schluchttalGross, steilkueste, schluchtenland].map(
+export const MAPS: readonly MapDef[] = [felsenpass, schluchttal, felsenpassGross, schluchttalGross, steilkueste, schluchtenland, furt, doppelpass].map(
   // 28.10.: Auf den kleinen Karten (68×27) gibt es keine Außenposten mehr – nur die großen behalten sie.
   (m) => ({ ...m, reserve: RESERVE_COLUMNS, noOutposts: m.noOutposts ?? !m.id.endsWith('-gross') }),
 );

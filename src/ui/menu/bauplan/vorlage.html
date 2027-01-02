@@ -986,7 +986,7 @@ function drawIso(g, a, map) {
 }
 function drawLage(g, a) {
   const lite = liteText, n = MAPS.length, gap = 16 * U, cap = 22 * U, vw = VIEWS.find((x) => x[0] === VIEW), room = a.w > 900 * U;
-  heading(g, a, `${vw[2]} — ${MAP.name}`, !room && !lite ? '' : VIEW === 'plan' ? `Draufsicht · ${MAP.name.includes('asymmetrisch') ? 'asymmetrisch' : 'spiegelsymmetrisch'} · drei Routen` : VIEW === 'iso' ? 'Blick von Süden · Höhen überzeichnet' : 'Durch beide Hauptquartiere · Höhen überzeichnet');
+  heading(g, a, `${vw[2]} — ${MAP.name}`, !room && !lite ? '' : VIEW === 'plan' ? `Draufsicht · ${MAP.sym} · drei Routen` : VIEW === 'iso' ? 'Blick von Süden · Höhen überzeichnet' : 'Durch beide Hauptquartiere · Höhen überzeichnet');
   if (!lite) {                                                           // Ansichten als Reiter rechts über der Zeichnung
     const size = clamp(11 * U, 9.5, 13), yb = a.y - 8 * U; let x = a.x + a.w;
     for (const [id, label] of VIEWS.slice().reverse()) {

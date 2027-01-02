@@ -23,7 +23,7 @@ const OUT = process.env.LL_OUT ?? 'auswertung/lanelauf';
 const LEVEL = (process.env.NM_LEVEL ?? 'normal') as AiLevel;
 const PREP = process.env.LL_PREP !== 'aus';
 const LAGE = process.env.LL_LAGE === 'an';
-const MAPS = ['felsenpass', 'schluchttal', 'felsenpass-gross', 'schluchttal-gross', 'steilkueste', 'schluchtenland'];
+const MAPS = ['felsenpass', 'schluchttal', 'felsenpass-gross', 'schluchttal-gross', 'steilkueste', 'schluchtenland', 'furt', 'doppelpass'];
 const FOES: FactionId[] = ['technoclan', 'myriaden'];
 const SOURCES = ['Vorbereitung', 'Kauf', 'Terraformer', 'Streifen', 'Ödland zurück', 'Kampf und Übriges'] as const;
 const seedOf = (pair: number, g: number): number => (((Math.imul(pair + 91, 0x9e3779b1) ^ Math.imul(g + 7, 0x85ebca6b)) >>> 0) % 1000003) + 1;

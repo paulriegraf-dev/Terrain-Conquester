@@ -95,6 +95,18 @@ export const STATION_POOLS: Readonly<Record<string, readonly StationPair[]>> = {
     { top: 'sensor', bottom: 'windvale', weight: 1 },
     { top: 'workshop', bottom: 'shield', weight: 1 },
   ],
+  furt: [
+    { top: 'workshop', bottom: 'hospital', weight: 2 },
+    { top: 'windvale', bottom: 'barrier', weight: 1 },
+    { top: 'siegeTower', bottom: 'shield', weight: 1 },
+  ],
+  // Doppelpass ist drehsymmetrisch: oben ist die starke Lane des linken, unten die des rechten Spielers. Darum je Paarung
+  // zwei Stationen derselben Art (beide Angriff, beide Verteidigung, beide Logistik) – sonst bekäme eine Seite den Vorteil.
+  doppelpass: [
+    { top: 'sensor', bottom: 'junction', weight: 2 },
+    { top: 'workshop', bottom: 'windvale', weight: 1 },
+    { top: 'hospital', bottom: 'shield', weight: 1 },
+  ],
   steilkueste: [
     { top: 'sensor', bottom: 'junction', weight: 2 },
     { top: 'flak', bottom: 'windvale', weight: 1 },
