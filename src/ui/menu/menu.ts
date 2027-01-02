@@ -45,6 +45,8 @@ export interface MenuHooks {
   interact(): void;
   /** Klick-Ton für Knöpfe im Menü (das Bauplan-Menü liegt in einem eigenen Rahmen, dort hört das Spiel keine Klicks). */
   click?(): void;
+  /** Bestätigungs-Ton beim Gang in die Eroberung (nur dort). */
+  confirm?(): void;
   /** Versionszeile für das Schriftfeld der Zeichenblätter. */
   version?(): string;
   /** Die aus der Partie geöffnete Übersicht wurde geschlossen. */

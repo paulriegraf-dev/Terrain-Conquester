@@ -5,6 +5,8 @@ import { RULES } from '../src/data/rules';
 import { UNITS } from '../src/data/units';
 import type { UnitId } from '../src/data/units';
 import type { Entity } from '../src/sim/entity';
+import { validTarget } from '../src/sim/systems/formation';
+import { MOVE_PROFILES } from '../src/data/movement';
 import { World } from '../src/sim/world';
 import { stepTimes } from './fixtures';
 
@@ -74,5 +76,14 @@ describe('Formationen', () => {
     let closest = Infinity;
     for (const a of units) for (const b of units) if (a !== b) closest = Math.min(closest, Math.hypot(a.pos.x - b.pos.x, a.pos.y - b.pos.y));
     assert.ok(closest >= world.rules.formation.deploySpacing * 0.7, `engster Abstand ${closest.toFixed(2)}`);
+  });
+
+  it('Platzsuche endet immer, auch wenn die ganze Reihe versperrt ist (02.01.: Endlosschleife bei ±0,25)', () => {
+    const world = new World({ map: felsenpass, seed: 1, rules: calm });
+    const out = { x: -50.5, y: -50.5 }; // weit außerhalb: kein Platz begehbar
+    for (const lat of [-2.25, -0.25, 0, 0.25, 0.5, 1.75]) {
+      const t = validTarget(world, 0, 'hold', out, { x: -1, y: 0 }, { x: 0, y: 1 }, 2, lat, MOVE_PROFILES.foot);
+      assert.deepEqual(t, out);
+    }
   });
 });

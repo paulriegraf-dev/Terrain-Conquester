@@ -64,6 +64,7 @@ import { gameVersion } from '../net/version';
 import { defaultLobbySettings } from './lobby';
 import type { LobbyView } from './lobby';
 import { FactionScreen } from './faction';
+import { LoadingScreen } from './loading';
 import { mountMenu } from './menu/menu';
 import type { MenuApi, MenuStart } from './menu/menu';
 import { PauseMenu } from './pauseMenu';
@@ -516,7 +517,7 @@ export class Game {
       if (!this.session.catchUp) this.onCatchUpDone();
     } else if (this.session.lockstep) {
       if (!this.doc.hidden) this.advanceOnline(dt, now);
-    } else if (!this.paused && !this.menuOpen && !this.localEnded && !this.session.prepActive && !this.session.world.result) {
+    } else if (!this.loading && !this.paused && !this.menuOpen && !this.localEnded && !this.session.prepActive && !this.session.world.result) {
       this.acc += dt * speed;
       let steps = 0;
       while (this.acc >= tickMs && steps < 60 && !this.session.world.result) {
@@ -654,6 +655,7 @@ export class Game {
           break;
         }
         case 'emergency':
+          if (human === null || ev.owner === human || world.players[human].vision.isVisible(Math.floor(ev.pos.x), Math.floor(ev.pos.y))) this.music.ui('verlegen');
           if (ev.owner === human) this.hud.log(s, `Notfallverlegung: ${ev.moved} Fabrik(en) im Rückraum, ${ev.stunned} Gegner betäubt`, 'good');
           else this.hud.log(s, `Der Gegner verlegt seine Basis – ${ev.stunned} eigene Verbände betäubt`, 'warn');
           break;
@@ -1155,6 +1157,30 @@ export class Game {
 
   private titlePageId = 'main';
 
+  /** Steht gerade der Ladebildschirm? Solange ruht die Partie. */
+  private loading: LoadingScreen | null = null;
+
+  /** Freigegebene Partie mit Ladebildschirm beginnen (Nutzer 02.01.: kein harter Schnitt ins Spiel). */
+  private async enterMatch(s: MenuStart): Promise<void> {
+    if (this.loading) return;
+    const [left, right] = s.side === 0 ? s.factions : [s.factions[1], s.factions[0]];
+    const screen = new LoadingScreen(this.doc, { mapName: MAPS.find((m) => m.id === s.mapId)?.name ?? '', left, right });
+    this.loading = screen;
+    try {
+      await screen.cover();
+      this.saveAbandoned();
+      this.closeTitle();
+      this.startMatch(s.mapId, s.level, s.factions, 'off', s.side, s.stations);
+      await screen.finish();
+    } catch (err) {
+      screen.remove();
+      throw err;
+    } finally {
+      this.loading = null;
+      this.acc = 0;
+    }
+  }
+
   /** Hauptmenü (Leinwand) über der alten Titel-Bühne anlegen; Version, Bilanz und Hinweise wandern mit. */
   private bindMenu(): void {
     const screen = this.doc.getElementById('title-screen');
@@ -1167,9 +1193,7 @@ export class Game {
     this.menu = mountMenu(layer, {
       single: (s) => {
         this.lastStart = s;
-        this.saveAbandoned();
-        this.closeTitle();
-        this.startMatch(s.mapId, s.level, s.factions, 'off', s.side, s.stations);
+        void this.enterMatch(s);
       },
       mpHost: () => {
         this.openLobby();
@@ -1219,6 +1243,7 @@ export class Game {
       sandbox: () => this.startSandbox(),
       interact: () => this.music.unlock(),
       click: () => this.music.click(),
+      confirm: () => this.music.ui('eroberung'),
       version: () => `Version ${gameVersion()}`,
       lexClose: () => this.closeCodex(),
     });

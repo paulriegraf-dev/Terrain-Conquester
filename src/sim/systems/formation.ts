@@ -20,6 +20,11 @@ import { secureAnchor } from './sites';
  *   alle gleichzeitig schießen, und Reichweite zahlt sich aus.
  * - Verteidigen: dieselbe Linie, aber vor dem HQ in Richtung der Route (alle drei Routen
  *   zusammen ergeben einen Ring ums HQ).
+ * - Sichern: dieselbe Linie, leicht gewölbt, knapp vor der Station der Lane.
+ * Aufstellung (02.01.): Schwere zuerst in die vorderste Reihe, dahinter Leichte und Infanterie, Heiler und Hund hinter der
+ * ersten Reihe, Fernkämpfer nach Reichweite, Artillerie ganz hinten. Jede Reihe ist nur so breit wie der freie Platz –
+ * in einem Engpass werden die Reihen schmaler und tiefer, niemand teilt sich einen Platz. In der Reihe nimmt jeder den
+ * Platz, der seiner jetzigen Lage am nächsten ist: Fällt einer aus, läuft nicht die ganze Linie durcheinander.
  * - Front: Kolonne entlang des Weges (Speerspitze); nahe der gegnerischen Basis schwärmen
  *   die Truppen aus (siehe updateDeployment) – dauerhaft, damit nichts hin und her springt.
  *
@@ -55,7 +60,8 @@ export function assignSlots(world: World, order: (e: Entity) => Stance): Map<num
         let o = order(e);
         if (o === 'push') continue;
         if (o === 'secure' && !site) o = 'hold'; // keine Station auf dieser Lane: wie Halten
-        const row = (e.weapon?.def.range ?? 0) >= rules.backRowRange ? 1 : 0;
+        // Waffenlose Unterstützer (Heiler, Hund) stehen hinter der ersten Reihe, nicht im Feuer.
+        const row = (e.weapon?.def.range ?? 0) >= rules.backRowRange || (!e.weapon && !!e.support) ? 1 : 0;
         // Stellung (Nachtrag G.3d): haltende Verbände einer Fabrik mit Stellung sammeln sich dort.
         const rally = o === 'hold' ? rallyOf(world, e) : null;
         if (rally) {
@@ -74,86 +80,114 @@ export function assignSlots(world: World, order: (e: Entity) => Stance): Map<num
         if (!anchor) continue;
         // Fernkämpfer stehen nur hinter einer vorderen Reihe zurück – allein rücken sie selbst
         // an die Grenze (sonst würde niemand die Grenze vorschieben).
-        placeRow(world, p, stance, anchor, front, slots, true);
-        placeRow(world, p, stance, anchor, back, slots, front.length > 0);
+        placeLine(world, p, stance, anchor, front, back, slots, 0);
       }
       for (const g of [...rallies.values()].sort((a, b) => a.at.x - b.at.x || a.at.y - b.at.y)) {
         const anchor: Anchor = { pos: { x: g.at.x, y: g.at.y }, dir: { x: p === 0 ? 1 : -1, y: 0 } };
-        placeRow(world, p, 'hold', anchor, g.rows[0], slots, true);
-        placeRow(world, p, 'hold', anchor, g.rows[1], slots, g.rows[0].length > 0);
+        placeLine(world, p, 'hold', anchor, g.rows[0], g.rows[1], slots, 0);
       }
       if (site) {
         const [front, back] = groups.secure;
-        placeArc(world, p, site.pos, front, slots, false);
-        placeArc(world, p, site.pos, back, slots, front.length > 0);
+        const fx = p === 0 ? 1 : -1;
+        placeLine(world, p, 'secure', { pos: { x: site.pos.x + fx * SECURE_AHEAD, y: site.pos.y }, dir: { x: fx, y: 0 } }, front, back, slots, SECURE_CURVE, site.pos);
       }
     }
   }
   return slots;
 }
 
-/**
- * Sichern (25.10. abends): Halbkreis um die Station, offen zum Gegner hin gewölbt. Vorn (Bogen um 3 Kacheln) stehen kurze
- * Reichweiten und Schwere, Fernkämpfer um ihre Reichweite weiter innen bzw. hinter der Station. Ohne Winkelfunktionen:
- * Richtung = normiert(vorwärts + seitlich × Bogenlänge / Radius).
- */
-function placeArc(world: World, p: PlayerId, site: Vec2, units: Entity[], out: Map<number, Slot>, stagger: boolean): void {
-  if (units.length === 0) return;
-  const rules = world.rules.formation;
-  units.sort((a, b) => a.id - b.id);
-  const fwd = { x: p === 0 ? 1 : -1, y: 0 };
-  const side = { x: 0, y: 1 }; // gespiegelt fair: seitlich ist für beide Seiten dieselbe Richtung (wie in placeRow)
-  const center = { x: site.x - fwd.x, y: site.y };
-  const outer = 3;
-  units.forEach((e, k) => {
-    const row = Math.floor(k / rules.slotsPerRow);
-    const i = k % rules.slotsPerRow;
-    const lateral = (i % 2 === 1 ? 1 : -1) * Math.ceil(i / 2) * rules.spacing;
-    const range = e.weapon?.def.range ?? 0;
-    const byRange = stagger ? Math.min(rules.maxDepth, Math.max(0, range - rules.rangeOffset)) : 0;
-    const radius = Math.max(0.8, outer + row * rules.rowDepth - byRange);
-    const profile = MOVE_PROFILES[e.mover!.profile];
-    let target: Vec2 = { x: center.x, y: center.y };
-    for (let rho = radius; rho >= 0.5; rho -= 0.5) {
-      const d = normalized(fwd.x + (side.x * lateral) / rho, fwd.y + (side.y * lateral) / rho);
-      const x = center.x + d.x * rho;
-      const y = center.y + d.y * rho;
-      if (world.grid.isPassable(cellX(world, p, x), Math.floor(y), profile)) {
-        target = { x, y };
-        break;
-      }
-    }
-    out.set(e.id, { target, anchor: { x: site.x, y: site.y } });
-  });
+/** Sichern: so weit (Kacheln) vor der Station steht die vorderste Reihe; so stark biegen sich die Flügel zurück (Kacheln je Kachel²). */
+const SECURE_AHEAD = 2.2;
+const SECURE_CURVE = 0.07;
+/** Luft zwischen zwei Nachbarn über ihren Mindestabstand (squadSpace) hinaus, damit niemand den anderen schiebt. */
+const AIR = 0.15;
+/** So viel Abstand hält die Linie zu Felsen, Schluchten und Wällen an ihren Enden. */
+const EDGE = 0.45;
+
+type LineStance = 'hold' | 'defend' | 'secure';
+
+/** Platz, den ein Verband in der Linie braucht. */
+function widthOf(world: World, e: Entity): number {
+  const space = world.rules.formation.squadSpace;
+  const armor = UNITS[e.defId as UnitId]?.armor;
+  const own = e.defId === 'drone' ? space.swarm : armor === 'heavy' ? space.heavy : armor === 'light' ? space.light : space.infantry;
+  return Math.max(own, 2 * e.radius) + AIR;
 }
 
-/** Plätze einer Reihe vergeben: Mitte zuerst, dann abwechselnd rechts und links. */
-function placeRow(
-  world: World,
-  p: PlayerId,
-  stance: 'hold' | 'defend',
-  anchor: Anchor,
-  units: Entity[],
-  out: Map<number, Slot>,
-  stagger: boolean,
-): void {
-  if (units.length === 0) return;
+/** Rang in der Linie: Schwere ganz vorn, dann Leichte, dann Infanterie; hinten Unterstützer, dann nach Reichweite. */
+function rankOf(e: Entity): number {
+  const range = e.weapon?.def.range ?? 0;
+  if (!e.weapon) return 0;
+  const armor = UNITS[e.defId as UnitId]?.armor;
+  return range + (armor === 'heavy' ? 0 : armor === 'light' ? 10 : 20);
+}
+
+/** Alle Plätze einer Gruppe: vordere Reihen (kurze Reichweite), dahinter Unterstützer und Fernkämpfer. */
+function placeLine(world: World, p: PlayerId, stance: LineStance, anchor: Anchor, front: Entity[], back: Entity[], out: Map<number, Slot>, curve: number, via?: Vec2): void {
   const rules = world.rules.formation;
-  units.sort((a, b) => a.id - b.id);
   // Seitlich = quer zur Marschrichtung; für Spieler 1 gespiegelt, damit beide Seiten gleich stehen.
   const side = p === 0 ? { x: -anchor.dir.y, y: anchor.dir.x } : { x: anchor.dir.y, y: -anchor.dir.x };
-  const back = { x: -anchor.dir.x, y: -anchor.dir.y };
-  units.forEach((e, k) => {
-    const row = Math.floor(k / rules.slotsPerRow);
-    const i = k % rules.slotsPerRow;
-    const lateral = (i % 2 === 1 ? 1 : -1) * Math.ceil(i / 2) * rules.spacing;
-    const range = e.weapon?.def.range ?? 0;
-    const byRange = stagger ? Math.min(rules.maxDepth, Math.max(0, range - rules.rangeOffset)) : 0;
-    const depth = byRange + row * rules.rowDepth;
-    const profile = MOVE_PROFILES[e.mover!.profile];
-    const target = validTarget(world, p, stance, anchor.pos, back, side, depth, lateral, profile);
-    out.set(e.id, { target: ownGroundNear(world, p, e, target, profile) ?? target, anchor: anchor.pos });
-  });
+  const rear = { x: -anchor.dir.x, y: -anchor.dir.y };
+  const maxHalf = (rules.spacing * rules.slotsPerRow) / 2;
+  let depth = 0;
+  const fill = (units: Entity[], stagger: boolean): void => {
+    let k = 0;
+    while (k < units.length) {
+      const byRange = (e: Entity): number => (!stagger ? 0 : !e.weapon ? rules.rowDepth : Math.min(rules.maxDepth, Math.max(0, e.weapon.def.range - rules.rangeOffset)));
+      const at = Math.max(depth, byRange(units[k]!));
+      const [lo, hi] = freeSpan(world, p, stance, anchor.pos, rear, side, at, maxHalf);
+      const row: Entity[] = [];
+      let used = 0;
+      let deep = 0;
+      while (k < units.length) {
+        const e = units[k]!;
+        const w = widthOf(world, e);
+        if (row.length > 0 && used + w > hi - lo) break;
+        if (row.length > 0 && stagger && byRange(e) > at + rules.rowDepth * 0.5) break; // deutlich größere Reichweite: eigene Reihe
+        row.push(e);
+        used += w;
+        deep = Math.max(deep, w);
+        k++;
+      }
+      // In der Reihe: jeder auf den Platz, der seiner jetzigen Lage entspricht (keine Kreuzungen).
+      const lat = (e: Entity): number => (e.prev.x - anchor.pos.x) * side.x + (e.prev.y - anchor.pos.y) * side.y;
+      row.sort((a, b) => lat(a) - lat(b) || a.id - b.id);
+      let x = Math.max(lo, Math.min(hi - used, -used / 2));
+      for (const e of row) {
+        const w = widthOf(world, e);
+        const l = x + w / 2;
+        x += w;
+        const profile = MOVE_PROFILES[e.mover!.profile];
+        const target = validTarget(world, p, stance, anchor.pos, rear, side, at + curve * l * l, l, profile);
+        out.set(e.id, { target: (stance === 'secure' ? null : ownGroundNear(world, p, e, target, profile)) ?? target, anchor: via ?? anchor.pos });
+      }
+      depth = at + Math.max(rules.rowDepth, deep * 0.9);
+    }
+  };
+  front.sort((a, b) => rankOf(a) - rankOf(b) || a.id - b.id);
+  back.sort((a, b) => (a.weapon?.def.range ?? 0) - (b.weapon?.def.range ?? 0) || a.id - b.id);
+  fill(front, false);
+  fill(back, front.length > 0);
+}
+
+/** Freie Breite einer Reihe um den Ankerpunkt (seitlich von … bis …): bis zum ersten Hindernis, mit etwas Abstand. */
+function freeSpan(world: World, p: PlayerId, stance: LineStance, anchor: Vec2, rear: Vec2, side: Vec2, depth: number, maxHalf: number): [number, number] {
+  const grid = world.grid;
+  const ok = (lat: number): boolean => {
+    const x = anchor.x + rear.x * depth + side.x * lat;
+    const y = anchor.y + rear.y * depth + side.y * lat;
+    const cx = cellX(world, p, x);
+    const cy = Math.floor(y);
+    if (!grid.inBounds(cx, cy) || !grid.isPassable(cx, cy, MOVE_PROFILES.foot)) return false;
+    return stance !== 'hold' || controllerAt(world, grid.index(cx, cy)) === p;
+  };
+  if (!ok(0)) return [-maxHalf, maxHalf]; // Mitte selbst versperrt: validTarget sucht je Platz
+  const reach = (s: 1 | -1): number => {
+    let l = 0;
+    while (l < maxHalf && ok(s * (l + 0.25 + EDGE))) l += 0.25;
+    return l;
+  };
+  return [-reach(-1), reach(1)];
 }
 
 /**
@@ -195,10 +229,10 @@ function ownGroundNear(world: World, p: PlayerId, e: Entity, target: Vec2, profi
 }
 
 /** Zielpunkt prüfen: begehbar und (beim Halten) im eigenen Gebiet; sonst näher zur Mitte rücken. */
-function validTarget(
+export function validTarget(
   world: World,
   p: PlayerId,
-  stance: 'hold' | 'defend',
+  stance: LineStance,
   anchor: Vec2,
   back: Vec2,
   side: Vec2,
@@ -207,7 +241,9 @@ function validTarget(
   profile: MoveProfile,
 ): Vec2 {
   const grid = world.grid;
-  for (let lat = lateral; ; lat -= Math.sign(lat) * 0.5) {
+  // Schrittweise zur Mitte, immer mit Ende (bei genau ±0,25 pendelte es sonst ewig hin und her).
+  for (let off = Math.abs(lateral); ; off = Math.max(0, off - 0.5)) {
+    const lat = Math.sign(lateral) * off;
     for (let d = depth; d >= 0; d -= 0.5) {
       const x = anchor.x + back.x * d + side.x * lat;
       const y = anchor.y + back.y * d + side.y * lat;
@@ -217,10 +253,13 @@ function validTarget(
       if (stance === 'hold' && controllerAt(world, grid.index(cx, cy)) !== p) continue;
       return { x, y };
     }
-    if (Math.abs(lat) < 0.25) break;
+    if (off === 0) break;
   }
   return { x: anchor.x, y: anchor.y };
 }
+
+/** So viele Kacheln Niemandsland darf die Strecke zum Grenzpunkt überbrücken. */
+const BORDER_GAP = 9;
 
 /**
  * Grenzpunkt einer Route: Vom HQ aus dem Weg zum Routen-Wegpunkt folgen, bis die nächste
@@ -232,13 +271,21 @@ export function holdAnchor(world: World, p: PlayerId, r: Route): Anchor | null {
   if (start < 0) return null;
   const w = world.grid.width;
   const path: number[] = [start];
+  let owned = 0;
   let cell = start;
   for (let step = 0; step < 400; step++) {
     const next = field.next(cell % w, Math.floor(cell / w), p === 1);
-    if (next < 0 || controllerAt(world, next) !== p) break;
+    if (next < 0) break;
+    const c = controllerAt(world, next);
+    // Lücke aus Niemandsland zwischen Basis und vorgeschobenen Truppen (02.01.): bis BORDER_GAP Kacheln überbrücken. Vorher fiel
+    // der Grenzpunkt dann auf die Basis zurück, und die ganze Linie lief heim und gleich wieder vor.
+    if (c === p) {
+      owned = path.length;
+    } else if (c !== null || path.length - owned >= BORDER_GAP) break;
     cell = next;
     path.push(cell);
   }
+  path.length = owned + 1;
   const at = path[path.length - 1]!;
   const from = path[Math.max(0, path.length - 4)]!;
   const pos = { x: (at % w) + 0.5, y: Math.floor(at / w) + 0.5 };

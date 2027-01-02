@@ -689,7 +689,7 @@ function drawTrace(g, t, ox, oy, k, lw = 1.7, sh = 0.2) {
 
 /* ---------------------------------------------------------------- Blatt 01: Lageplan aus den Kartendaten */
 const MAPS = GAME.maps, MR = 4;
-let MAP = MAPS.find((m) => m.id === 'felsenpass-gross') || MAPS[0], VIEW = 'plan', keepOld = false, stateVer = 0, HOTS = [], hotOn = false;
+let MAP = MAPS.find((m) => m.id === 'felsenpass-gross') || MAPS[0], VIEW = 'iso', keepOld = false, stateVer = 0, HOTS = [], hotOn = false;
 const geoCache = {};
 function geoFor(map) {
   if (geoCache[map.id]) return geoCache[map.id];
@@ -789,7 +789,7 @@ function mapCore(g, map, ox, oy, cs, o = {}) {
 /* Lageplan zum Anfassen: Karte im Register wählen, drei Ansichten derselben Karte (Draufsicht, Schrägriss, Schnitt).
    Klickflächen der Zeichnung sind echte Knöpfe in #hots, damit sie auch mit der Tastatur erreichbar sind. */
 const TID = GAME.terrain.map((t) => t.id), TNAME = Object.fromEntries(GAME.terrain.map((t) => [t.id, t.name]));
-const VIEWS = [['plan', 'Draufsicht', 'Lageplan'], ['iso', 'Schrägriss', 'Schrägriss'], ['cut', 'Schnitt', 'Schnitt A — A′']];
+const VIEWS = [['iso', 'Schrägriss', 'Schrägriss'], ['plan', 'Draufsicht', 'Lageplan']];   // Schnitt entfernt (Nutzer 02.01.)
 function hot(id, x, y, w, h, label, on, act) { if (hotOn) HOTS.push({ id, x, y, w, h, label, on, act }); }
 function syncHots() {
   const box = $('#hots'), had = document.activeElement && box.contains(document.activeElement) ? document.activeElement.id : '';
@@ -1362,10 +1362,11 @@ function buildItems() {
     const b = document.createElement('button'); b.type = 'button'; b.className = 'pill item' + (gap ? ' gap' : ''); b.id = `item${tab}_${i}`;
     b.textContent = act === 'music' ? `Musik ${music ? 'an' : 'aus'}` : act === 'vol' ? `Lautstärke ${vol} %` : act === 'mp:local' ? `Test im selben Browser: ${mpLocal ? 'an' : 'aus'}` : act === 'track' && trackName ? `Startmusik: ${trackName}` : act === 'export' ? `Partien exportieren (${saved})` : label;
     if (sub) { b.classList.add('main'); const s = document.createElement('small'); s.textContent = sub; b.appendChild(s); }
+    if (act === 'pick') b.dataset.confirm = '1';   // eigener Ton statt Klick
     const tell = () => say(hint);
     b.addEventListener('mouseenter', tell); b.addEventListener('focus', tell);
     b.addEventListener('click', () => {
-      if (act === 'pick') { PK.mp = null; return go('pick'); }
+      if (act === 'pick') { TC.hooks.confirm(); PK.mp = null; return go('pick'); }
       if (act === 'mp:host') return TC.hooks.mpHost();
       if (act === 'mp:join') { joinOn = !joinOn; $('#joinForm').hidden = !joinOn; if (joinOn) $('#joinCode').focus({ preventScroll: true }); return say(joinOn ? 'Code eingeben und beitreten' : hint); }
       if (act === 'mp:local') { mpLocal = !mpLocal; TC.hooks.mpLocal(mpLocal); b.textContent = `Test im selben Browser: ${mpLocal ? 'an' : 'aus'}`; return say(`Test im selben Browser: ${mpLocal ? 'an' : 'aus'}`); }
@@ -2013,7 +2014,7 @@ loadLineAtlas();
 loadBanners();
 (document.fonts ? Promise.all([document.fonts.load(`500 11px ${NOTE}`), document.fonts.load(`700 15px ${UIF}`), document.fonts.load(`600 15px ${UIF}`)]) : Promise.resolve()).then(() => { bufSheet = [-1, -1]; dirty = true; drawPlanMap(); drawCutCv(); LX.figT = 0; }, () => {});
 requestAnimationFrame(frame);
-document.addEventListener('pointerdown', (ev) => { const b = ev.target.closest?.('button'); if (b && !b.disabled) TC.hooks.click(); else TC.hooks.interact(); }, true);
+document.addEventListener('pointerdown', (ev) => { const b = ev.target.closest?.('button'); if (b && !b.disabled && !b.dataset.confirm) TC.hooks.click(); else TC.hooks.interact(); }, true);
 document.addEventListener('keydown', () => TC.hooks.interact(), true);
 /* Vollbild: immer erreichbar, oben rechts (Nutzer 02.01.). */
 { const fb = document.createElement('button'); fb.type = 'button'; fb.id = 'fullBtn'; fb.className = 'pill'; fb.textContent = 'Vollbild'; fb.title = 'Vollbild ein oder aus';

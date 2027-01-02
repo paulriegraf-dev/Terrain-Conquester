@@ -211,8 +211,31 @@ function targetIndex(world: World): { units: SpatialGrid; structures: Entity[] }
   return idx;
 }
 
+/**
+ * Gegenstoß beim Halten, Sichern und Verteidigen (rules.formation.counter, Nutzer 02.01.): Wer einen stehenden Verband
+ * beschießt, der selbst nicht zurückschießen kann (zu kurze Reichweite), wird markiert. Eigene Fernkämpfer derselben Lane
+ * dürfen diesen Schützen auch im Niemandsland stellen, solange er schießt – danach gehen sie auf ihren Platz zurück.
+ */
+function counterMarks(world: World): Map<number, Entity> {
+  const marks = new Map<number, Entity>();
+  const C = world.rules.formation.counter;
+  if (!C.on) return marks;
+  for (const a of world.entities) {
+    if (!a.alive || a.kind !== 'unit' || !a.weapon?.targetId) continue;
+    const v = world.get(a.weapon.targetId);
+    if (!v?.alive || v.kind !== 'unit' || !v.mover || v.owner === a.owner) continue;
+    if (v.hitTick === undefined || world.tick - v.hitTick > C.seconds * world.tps) continue;
+    if (unitOrder(world, v) === 'push') continue;
+    if (rangeTo(a, v) > a.weapon.def.range || rangeTo(v, a) <= (v.weapon?.def.range ?? 0)) continue;
+    marks.set(a.id, v);
+  }
+  return marks;
+}
+
 export function updateTargeting(world: World): void {
   const idx = targetIndex(world);
+  const marks = counterMarks(world);
+  const C = world.rules.formation.counter;
   for (const e of world.entities) {
     if (!e.alive || !e.weapon) continue;
     const w = e.weapon;
@@ -238,7 +261,13 @@ export function updateTargeting(world: World): void {
     const focusReach = canChase && world.rules.focusReach > 0 ? world.rules.focusReach : 0;
     // Schlammmonster beim Losstürmen: den Schützen auch weiter weg suchen (bis zu seiner Reichweite und etwas mehr).
     const chargeReach = e.charge && world.tick < e.charge.until && udef?.charge ? udef.charge.maxRange + 2 - baseSearch : 0;
-    const searchRange = baseSearch + Math.max(hunt, throwReach, focusReach, chargeReach);
+    const plainSearch = baseSearch + Math.max(hunt, throwReach, focusReach, chargeReach);
+    /** Darf e diesen Gegner im Gegenstoß stellen? Nur Fernkämpfer, nur auf der Lane des Beschossenen. */
+    const counters = (t: Entity): boolean => {
+      const v = marks.size > 0 && canChase && range >= C.minRange && e.kind === 'unit' ? marks.get(t.id) : undefined;
+      return !!v && v.owner === e.owner && v.mover!.route === e.mover!.route;
+    };
+    const searchRange = marks.size > 0 && canChase && range >= C.minRange && e.kind === 'unit' ? Math.max(plainSearch, range + C.reach) : plainSearch;
     const siege = !!e.mover && isSiege(w.def) && !stone;
     // Artillerie sucht Bauwerke weiter (sie rückt bis auf volle Reichweite an sie heran).
     const structureRange = siege && canChase ? range + SIEGE_ADVANCE : searchRange;
@@ -274,7 +303,9 @@ export function updateTargeting(world: World): void {
     const allowed = (t: Entity, d: number, slack: number): boolean => {
       if (d > (t.kind === 'unit' ? searchRange : structureRange) + slack) return false;
       if (t.kind === 'wall' || t.mine) return d <= range + slack; // Wälle und Minen nur, was in Reichweite liegt – niemand jagt ihnen nach
+      if (t.kind === 'unit' && d > plainSearch + slack && !counters(t)) return false;
       if (d <= range || !holding) return true;
+      if (counters(t)) return true;
       // Sichern: Gegner an der Station der Lane (bis contestRadius + 2) dürfen gestellt werden.
       if (secureSite && sq(t.pos.x - secureSite.pos.x) + sq(t.pos.y - secureSite.pos.y) <= sq(world.rules.sites.contestRadius + 2)) return true;
       // Haltende Truppen verfolgen nur Gegner im eigenen oder umkämpften Gebiet – kein Nachsetzen übers Niemandsland.

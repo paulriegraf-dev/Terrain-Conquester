@@ -29,6 +29,7 @@ import { abseits, bayer, noise2, paintPatches, umlandHeight, type Field } from '
 import { BUILDING_FX, FX_COLOR, FX_PARTS, fxCanvas, type BuildingFx } from './buildingFx';
 import { AWAY_GREEN, AWAY_VIOLET, MIRROR_COLORS, attackTime, awayCanvas, awayColors, facing, mirroredTexture, projectileShown, returnTimeline } from './anim';
 import type { Away, ZoomLevel } from './anim';
+import { emergencyEffects } from './emergencyFx';
 import { PROJECTILES, UNIT_SPRITES, figureGlobal, spriteFor } from './sprites';
 import type { UnitSprite } from './sprites';
 import { PROTOCOL_COLOR } from '../palette';
@@ -56,6 +57,14 @@ const zoomToCam = (zoom: number): number => Math.max(0, Math.min(1, 0.42 + Math.
 /** Geländehöhe je Bodenart (Index wie TERRAIN_LIST: Wiese, Wald, Matsch, Schnee, Gebirge, Schlucht, Geröll, Erdwall, Ödland). */
 /** Darstellungsgröße der Figuren (06.11.: 0,88 statt 1 gegen Pixelbrei im Nah-Gefecht). */
 const FIGURE_SCALE = 0.88;
+/** Umzug eines Gebäudes (Notfallverlegung): Abheben und Landen in Millisekunden, Höhe in Kacheln. */
+const LIFT_MS = 1100;
+const LAND_MS = 620;
+const LIFT_H = 9;
+/** So viel Abstand (Kacheln) halten gezeichnete Figuren zu Felsen und Schluchten. */
+const ROCK_GAP = 0.3;
+/** Hinter einem Felsen (Fels liegt zur Kamera hin) mehr: sonst verdeckt er die Figur. */
+const ROCK_FRONT = 0.55;
 /** Hälften einer geteilten Battlesphäre (Schlussstein). */
 const HALF_SCALE = 0.7;
 const HEIGHT = [0, 0, -0.05, 0.02, 1.1, -0.75, 0.04, 0.65, 0];
@@ -102,6 +111,9 @@ interface Squad {
   backward: boolean;
   /** Gleitender Mittelwert der Querbewegung (Blickrichtung auch bei langsamen Einheiten, z. B. Schwere im Matsch). */
   accX: number;
+  accY: number;
+  /** Läuft er gerade (mit Hysterese, für das Laufbild)? */
+  going: boolean;
   /** Summe der Wegstrecke (gleich gedämpft wie accX) – trennt echtes Laufen vom Hin-und-her-Wuseln. */
   accAbs: number;
   /** Ticks in Folge, die der Verband von der Gegnerseite weg läuft. */
@@ -244,7 +256,7 @@ export class Hd2dRenderer {
       glide: (id, dx, dy) => void this.sepOff.set(id, { x: dx, y: dy }),
       visible: (world, x, y) => this.humanRef === null || !this.fogOn || world.players[this.humanRef].vision.isVisible(Math.floor(x), Math.floor(y)),
     };
-    this.ksEffects = [technoclanEffects(stage), myriadenEffects(stage), terraformerEffects(stage), hullEffects(stage), terraTrickEffects(stage), myriadenTrickEffects(stage), technoclanTricks(stage)];
+    this.ksEffects = [technoclanEffects(stage), myriadenEffects(stage), terraformerEffects(stage), hullEffects(stage), terraTrickEffects(stage), myriadenTrickEffects(stage), technoclanTricks(stage), emergencyEffects(stage)];
     this.ksStates = new StateLayer(this.scene, this.ksEffects.flatMap((k) => k.looks));
     this.loadPfx();
     this.tiltTop = strip(true);
@@ -1372,10 +1384,27 @@ export class Hd2dRenderer {
       if (!this.structures.has(e.id)) {
         const obj = this.makeStructure(world, e, view);
         if (!obj) continue;
+        obj.userData.at = `${e.rect.x},${e.rect.y}`;
         this.structures.set(e.id, obj);
         this.scene.add(obj);
+      } else if (e.kind === 'building') {
+        // Notfallverlegung: Das Gebäude steht jetzt woanders – am alten Platz abheben, am neuen landen.
+        // (Bis 02.01. blieb sein Bild einfach am alten Platz stehen.)
+        const old = this.structures.get(e.id)!;
+        const at = `${e.rect.x},${e.rect.y}`;
+        if (old.userData.at !== at) {
+          const obj = this.makeStructure(world, e, view);
+          if (!obj) continue;
+          obj.userData.at = at;
+          this.structures.set(e.id, obj);
+          this.scene.add(obj);
+          const waiting = this.moves.filter((m) => m.start + LIFT_MS > performance.now()).length;
+          this.moves.push({ old, next: obj, start: performance.now() + waiting * 260, from: old.userData.at as string, to: { x: e.rect.x + e.rect.w / 2, y: e.rect.y + e.rect.h / 2 }, stage: 0 });
+          obj.visible = false;
+        }
       }
     }
+    this.animateMoves(world);
     for (const [id, obj] of this.structures) {
       if (seen.has(id)) continue;
       this.scene.remove(obj);
@@ -1383,6 +1412,61 @@ export class Hd2dRenderer {
       this.structFx.delete(id);
     }
     this.animateStructures();
+  }
+
+  /** Gebäude im Umzug (Notfallverlegung): altes Bild hebt ab, neues landet. */
+  private readonly moves: { old: THREE.Object3D; next: THREE.Object3D; start: number; from: string; to: { x: number; y: number }; stage: 0 | 1 | 2 }[] = [];
+
+  private animateMoves(world: World): void {
+    const now = performance.now();
+    const ticks = world.tick;
+    for (let i = this.moves.length - 1; i >= 0; i--) {
+      const m = this.moves[i]!;
+      const t = now - m.start;
+      const puff = (x: number, y: number): void => {
+        for (const dx of [-0.7, 0.7]) this.playPfx({ name: 'dust', lift: 0, scale: 1.2 }, new THREE.Vector3(x + dx, 0.05, y + 0.6), dx < 0, ticks);
+      };
+      if (t < 0) continue;
+      if (t < LIFT_MS) {
+        // Erst rütteln, dann mit wachsendem Tempo nach oben aus dem Bild.
+        if (m.stage === 0) {
+          m.stage = 1;
+          const [x, y] = m.from.split(',').map(Number) as [number, number];
+          puff(x + 1, y + 1);
+        }
+        const k = Math.max(0, (t - 320) / (LIFT_MS - 320));
+        m.old.position.x = t < 320 ? Math.sin(t / 22) * 0.035 : 0;
+        m.old.position.y = k * k * LIFT_H;
+        this.groundShadow(m.old);
+        continue;
+      }
+      if (m.stage < 2) {
+        m.stage = 2;
+        this.scene.remove(m.old);
+        m.next.visible = true;
+      }
+      const k = (t - LIFT_MS) / LAND_MS;
+      if (k < 1) {
+        m.next.position.y = (1 - k * k) * LIFT_H;
+        this.groundShadow(m.next);
+        continue;
+      }
+      m.next.position.y = 0;
+      this.groundShadow(m.next);
+      puff(m.to.x, m.to.y);
+      this.moves.splice(i, 1);
+    }
+  }
+
+  /** Der Kontaktschatten (erstes Kind) bleibt beim Abheben am Boden und wird mit der Höhe schwächer. */
+  private groundShadow(obj: THREE.Object3D): void {
+    const s = obj.children[0] as THREE.Mesh | undefined;
+    if (!s) return;
+    const mat = s.material as THREE.Material;
+    s.userData.y ??= s.position.y;
+    s.userData.a ??= mat.opacity;
+    s.position.y = (s.userData.y as number) - obj.position.y;
+    mat.opacity = (s.userData.a as number) * Math.max(0, 1 - obj.position.y / (LIFT_H * 0.7));
   }
 
   private makeStructure(world: World, e: Entity, view: ViewState): THREE.Object3D | null {
@@ -1599,8 +1683,12 @@ export class Hd2dRenderer {
       }
       sq.seen = stamp;
       const dp = disp?.get(e.id);
-      const x = dp ? dp.x : e.prev.x + (e.pos.x - e.prev.x) * alpha;
-      const y = dp ? dp.y : e.prev.y + (e.pos.y - e.prev.y) * alpha;
+      const sx = e.prev.x + (e.pos.x - e.prev.x) * alpha;
+      const sy = e.prev.y + (e.pos.y - e.prev.y) * alpha;
+      // Nie im Fels (Nutzer 02.01.): Der Bild-Versatz endet vor Gebirge und Schlucht.
+      const free = this.offRock(world, e, sx, sy, dp ? dp.x : sx, dp ? dp.y : sy);
+      const x = free.x;
+      const y = free.y;
       if (!asIcons && fade.length < TREE_FADE_MAX) fade.push(new THREE.Vector2(x, y));
       const alive = Math.max(1, Math.min(aliveModels(e), e.models));
       // Figuren je Verband (Nutzer 06.11., Variante A – nur Darstellung): Technoclan und Myriaden höchstens 2, Terra-Former 3,
@@ -1647,6 +1735,7 @@ export class Hd2dRenderer {
         // Nutzer 16.11.: Gunner, Steinwächter, Frontbrecher, Hainhüter schauten beim Zurückgehen falsch – sie bewegen sich
         // langsamer als die alte Schwelle je Tick. Jetzt zählt die Bewegung über die letzten ~10 Ticks.
         sq.accX = still ? 0 : sq.accX * 0.9 + moveDx;
+        sq.accY = still ? 0 : sq.accY * 0.9 + (e.pos.y - e.prev.y);
         sq.accAbs = still ? 0 : sq.accAbs * 0.9 + Math.hypot(moveDx, e.pos.y - e.prev.y);
         const tgt = e.weapon?.targetId ? world.get(e.weapon.targetId) : undefined;
         // Ziel in Reichweite (Nutzer 15.11.: gegnerische Scharfschützen schauten weg): immer zum Ziel – auch wenn das
@@ -1675,7 +1764,11 @@ export class Hd2dRenderer {
         }
         sq.backward = false;
       }
-      const moving = Math.hypot(e.pos.x - e.prev.x, e.pos.y - e.prev.y) > 0.002;
+      // Laufbild nur bei echtem Weg (Nutzer 02.01.): kleine Rucke im Gedränge und am Halteplatz zählen nicht. Maß ist der
+      // Netto-Weg über rund 10 Ticks; anlaufen ab 0,1, stehen bleiben unter 0,05 Kacheln.
+      const net = Math.hypot(sq.accX, sq.accY);
+      sq.going = net > (sq.going ? 0.05 : 0.1);
+      const moving = sq.going && Math.hypot(e.pos.x - e.prev.x, e.pos.y - e.prev.y) > 0.0005;
       // Knien ↔ Stehen (Nutzer 15.11., Terraformer): beim Loslaufen aufstehen, beim Anhalten hinknien.
       if (spr.rise && moving !== sq.wasMoving) {
         sq.riseStart = sq.tick < 0 ? -1 : now;
@@ -1706,8 +1799,9 @@ export class Hd2dRenderer {
         const o = OFFSETS[i]!;
         // Figuren stehen neben und hinter dem Verbandspunkt, nie davor (Richtung Gegner) – sonst wirkt die Reichweite kürzer.
         const fwd = right ? -1 : 1;
-        const mx = x - Math.abs(o[0]) * spread * fwd;
-        const my = y + o[1] * spread * 0.8;
+        const spot = this.offRock(world, e, x, y, x - Math.abs(o[0]) * spread * fwd, y + o[1] * spread * 0.8);
+        const mx = spot.x;
+        const my = spot.y;
         const h = this.heightAt(world, mx, my) + spr.fly - (state?.sink ?? 0) * size;
         s.position.set(mx, h, my);
         sh.position.set(mx, this.heightAt(world, mx, my) + 0.02, my);
@@ -1844,7 +1938,7 @@ export class Hd2dRenderer {
     badge.renderOrder = 7;
     badge.visible = false;
     this.scene.add(back, hp, icon, badge);
-    return { sprites: [], shadows: [], hp, hpBack: back, salvos: 0, lastShot: [], shots: [], walk: 0, seen: 0, icon, badge, iconKey: '', badgeKey: '', dir: 0, back: 0, accX: 0, accAbs: 0, away: 0, backward: false, tick: -1, riseStart: -1, riseUp: false, wasMoving: false, fx: [] };
+    return { sprites: [], shadows: [], hp, hpBack: back, salvos: 0, lastShot: [], shots: [], walk: 0, seen: 0, icon, badge, iconKey: '', badgeKey: '', dir: 0, back: 0, accX: 0, accY: 0, going: false, accAbs: 0, away: 0, backward: false, tick: -1, riseStart: -1, riseUp: false, wasMoving: false, fx: [] };
   }
 
   private readonly iconTex = new Map<string, THREE.CanvasTexture>();
@@ -2001,6 +2095,33 @@ export class Hd2dRenderer {
   }
 
   private targetLines: THREE.Mesh | null = null;
+  /** Punkt (x, y) so weit zu (ax, ay) zurückziehen, dass er samt Abstand nicht in Gebirge oder Schlucht liegt. */
+  private offRock(world: World, e: Entity, ax: number, ay: number, x: number, y: number): { x: number; y: number } {
+    const g = world.grid;
+    const hover = e.mover?.profile === 'hover';
+    const rock = (px: number, py: number): boolean => {
+      const cx = Math.floor(px);
+      const cy = Math.floor(py);
+      if (!g.inBounds(cx, cy)) return true;
+      const t = g.terrain[g.index(cx, cy)]!;
+      return t === 4 || (t === 5 && !hover);
+    };
+    const hit = (px: number, py: number): boolean => rock(px, py) || rock(px - ROCK_GAP, py) || rock(px + ROCK_GAP, py) || rock(px, py - ROCK_GAP) || rock(px, py + ROCK_FRONT);
+    let ox = ax;
+    let oy = ay;
+    // Steht der Verband selbst dicht am Fels, rückt sein Bild das fehlende Stück davon ab.
+    if (rock(ox, oy - ROCK_GAP)) oy = Math.floor(oy) + ROCK_GAP;
+    else if (rock(ox, oy + ROCK_FRONT)) oy = Math.floor(oy) + 1 - ROCK_FRONT;
+    if (rock(ox - ROCK_GAP, oy)) ox = Math.floor(ox) + ROCK_GAP;
+    else if (rock(ox + ROCK_GAP, oy)) ox = Math.floor(ox) + 1 - ROCK_GAP;
+    for (let k = 1; k > 0.01; k -= 0.25) {
+      const px = ox + (x - ax) * k;
+      const py = oy + (y - ay) * k;
+      if (!hit(px, py)) return { x: px, y: py };
+    }
+    return { x: ox, y: oy };
+  }
+
   /** Geglättete Bild-Versätze je Verband (nur Darstellung). */
   private readonly sepOff = new Map<number, { x: number; y: number }>();
 
@@ -2741,6 +2862,7 @@ export class Hd2dRenderer {
   }
 
   private clearDynamic(): void {
+    for (const m of this.moves.splice(0)) this.scene.remove(m.old);
     this.ksStates.clear();
     for (const k of this.ksEffects) k.clear?.();
     for (const b of this.bands.values()) {

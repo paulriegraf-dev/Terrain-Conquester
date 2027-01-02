@@ -5,6 +5,8 @@ import menuTrack from '../../assets/music/leitstelle.mp3';
 import frostTrack from '../../assets/music/frostwacht.mp3';
 import kampfRuhig from '../../assets/music/kampf_ruhig.mp3';
 import uiKlick from '../../assets/sfx/ui_klick.mp3';
+import uiEroberung from '../../assets/sfx/ui_eroberung.mp3';
+import uiVerlegen from '../../assets/sfx/verlegen.mp3';
 
 /** Startmusik zur Wahl (Optionen). */
 export const MENU_TRACKS = [
@@ -21,7 +23,13 @@ void ingameTrack;
 /** Abgleich: die Startmusik ist lauter gemischt als die Kampfmusik – hier gesenkt, damit beide ähnlich leise untermalen. */
 const GAIN: Record<string, number> = { [menuTrack]: 0.3, [frostTrack]: 0.4 };
 /** Bedien-Ton: nur der leise Klick. Weitere Töne (Fenster, Haltung, Fanfare …) sind auf Wunsch wieder raus (02.01.). */
-const UI = { klick: [uiKlick, 0.22] } as const;
+const UI = {
+  klick: [uiKlick, 0.22],
+  /** Nur der Menüpunkt „Eroberung“ (Nutzer 02.01.). */
+  eroberung: [uiEroberung, 0.26],
+  /** Notfallverlegung: gedämpftes Grollen, dumpfe Landung. */
+  verlegen: [uiVerlegen, 0.4],
+} as const;
 export type UiSound = keyof typeof UI;
 const KEY_MENU = 'tc-menu-track';
 

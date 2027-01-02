@@ -57,6 +57,8 @@ export interface MoverState {
   chaseBlockedUntil: number;
   /** Scharte (28.10.): Platz direkt am eigenen Erdwall, den ein haltender Fernkämpfer gerade einnimmt (null = keiner). */
   slit?: Vec2 | null;
+  /** Steht auf seinem Formationsplatz (02.01.): bleibt ruhig stehen, bis der Platz deutlich woanders liegt. */
+  settled?: boolean;
   /** Letzte Blickrichtung (nur für die Darstellung). */
   heading: Vec2;
   /** Tempo-Aura (Myriaden-Hund): in diesem Tick um `boost` schneller. */

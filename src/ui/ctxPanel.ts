@@ -102,7 +102,7 @@ export function factoryCard(world: World, e: Entity, extra: CommandButton[], _sh
   const whoOf = (x: { kind: string; anyBuilding?: boolean }): string =>
     x.kind === 'warden' ? 'alle Wächter' : x.kind === 'nature' ? 'alle Gerufenen' : x.kind === 'roots' ? 'alle Terraformer'
       : x.kind === 'harvest' ? 'alle Linienfabriken' : x.kind === 'clutch' ? 'alle Bruten'
-        : x.kind === 'gear' ? 'alle Einheiten dieser Fabrik' : fb.name;
+        : x.kind === 'gear' ? 'die ganze Fabrik' : fb.name;
   for (const x of p.faction.buildingUpgrades) {
     const here = x.building === bid || (x.anyBuilding && !!fb.former);
     if (!here) continue;
@@ -197,7 +197,7 @@ function trickChoice(world: World, e: Entity, unit: UnitId, options: UpgradeDef[
   const blocked = ready || poor ? '' : checks[0]!.ok ? '' : checks[0]!.reason;
   const cost = ready?.ok ? ready.cost : poor ? Number(poor[1]) : undefined;
   const head = `<button type="button" class="fc-up fc-pick${open ? ' open' : ''}${poor ? ' poor' : ''}" data-action="trick-open" data-unit="${unit}" aria-expanded="${open}" title="Ein Kniff für alle ${esc(UNITS[unit].name)}, für die ganze Partie">` +
-    `<span class="fc-port fc-port-s" style="${portraitStyle(unit, 26)}"></span><span class="fc-ut"><b>Kniff wählen${cost !== undefined ? `<span class="fc-cost">${cost} ⚡</span>` : ''}</b><span class="fc-for">für ${esc(UNITS[unit].name)}${blocked ? ` · ${esc(blocked)}` : ''}</span></span><i class="fc-chev">${open ? '▴' : '▾'}</i></button>`;
+    `<span class="fc-port fc-port-s" style="${portraitStyle(unit, 26)}"></span><span class="fc-ut"><b>Kniff wählen</b><span class="fc-for">für ${esc(UNITS[unit].name)}${blocked ? ` · ${esc(blocked)}` : ''}</span></span><i class="fc-chev">${open ? '▴' : '▾'}</i>${cost !== undefined ? `<span class="fc-cost">${cost} ⚡</span>` : ''}</button>`;
   if (!open) return head;
   return `${head}<div class="fc-tricks">${options.map((x, k) => `<button type="button" class="fc-trick" data-action="research" data-upgrade="${esc(x.id)}" ${canAct && checks[k]!.ok ? '' : 'disabled'}${blocked ? ` title="${esc(blocked)}"` : ''}>` +
     `<span class="fc-kind fc-kind-${x.kind}">${TRICK_KIND_NAME[x.kind!]}<kbd>${k + 1}</kbd></span><b>${esc(x.name)}</b><small>${esc(x.description)}</small></button>`).join('')}</div>`;
@@ -223,5 +223,5 @@ function row(o: { icon: string; who?: string; unit?: UnitId; key?: string; name:
   }
   const locked = !!o.reason && !poor;
   return `<button type="button" class="fc-up${locked ? ' lock' : ''}${poor ? ' poor' : ''}" data-action="${o.action}"${attrs} ${o.canAct && !o.reason ? '' : 'disabled'} title="${esc(o.reason ? `${o.desc} – ${o.reason}` : o.desc)}">` +
-    `${ico}<span class="fc-ut"><b>${o.key && o.key.length === 1 ? `<kbd class="fc-key">${esc(o.key.toUpperCase())}</kbd>` : ''}${esc(o.name)}${cost !== undefined && !locked ? `<span class="fc-cost">${cost} ⚡</span>` : ''}</b>${forLine}<small>${esc(locked ? o.reason! : o.desc)}</small></span></button>`;
+    `${ico}<span class="fc-ut"><b>${o.key && o.key.length === 1 ? `<kbd class="fc-key">${esc(o.key.toUpperCase())}</kbd>` : ''}${esc(o.name)}</b>${forLine}<small>${esc(locked ? o.reason! : o.desc)}</small></span>${cost !== undefined && !locked ? `<span class="fc-cost">${cost} ⚡</span>` : ''}</button>`;
 }

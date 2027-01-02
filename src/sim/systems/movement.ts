@@ -154,8 +154,10 @@ export function updateMovement(world: World): void {
       dir = flowDirection(world, e, profile, slots.get(e.id), near);
     }
 
-    let nx = e.pos.x + dir.x * speed;
-    let ny = e.pos.y + dir.y * speed;
+    // Nicht über das eigene Ziel hinausschießen.
+    const step = m.goal && chasing && !target ? Math.min(speed, dist(e.pos, m.goal)) : speed;
+    let nx = e.pos.x + dir.x * step;
+    let ny = e.pos.y + dir.y * step;
     // Sog (Moorschlund): zur Quelle gezogen
     if (e.pull && world.tick < e.pull.until) {
       const p = normalize(e.pull.x - e.pos.x, e.pull.y - e.pos.y);
@@ -179,6 +181,8 @@ export function updateMovement(world: World): void {
         // Warten auf die Front: wartender Fernkämpfer und Tank laufen durcheinander hindurch, damit der Tank vor kommt.
         const waits = (x: Entity): boolean => x.mover!.waitTick !== undefined && x.mover!.waitTick >= world.tick - 1;
         if ((waits(o) && !waits(e) && isTank(world, e)) || (waits(e) && isTank(world, o))) return;
+        // Stehen beide auf ihrem Platz, schiebt keiner den anderen (die Plätze liegen schon auseinander).
+        if (m.settled && o.mover.settled) return;
         // Eigene Verbände verteilen sich (Lesbarkeit, 06.11.).
         minD = Math.max(minD, (mySpace + space[unitArmor(o)]) / 2);
       }
@@ -218,6 +222,7 @@ export function updateMovement(world: World): void {
     const my = e.pos.y - oy;
     const moved = Math.sqrt(mx * mx + my * my);
     if (dir.x !== 0 || dir.y !== 0) {
+      if (m.settled && moved > 1e-6) m.settled = false; // zieht weiter (Gegner, neuer Befehl)
       if (moved > 1e-6) m.heading = { x: mx / moved, y: my / moved };
       if (moved > 0.01 && m.profile === 'roller') m.rolling = world.tick;
     }
@@ -335,7 +340,7 @@ function flowDirection(world: World, e: Entity, profile: MoveProfile, slot: Slot
     const foe = nearestNear(world, e, near, site.pos, reach);
     if (foe) return normalize(foe.prev.x - e.pos.x, foe.prev.y - e.pos.y);
     if (slot && (dist(e.pos, slot.target) <= SLOT_STEER_RANGE || dist(e.pos, site.pos) <= reach) && onOwnLane(world, e) && lineClear(world, e.pos, slot.target, profile, e.owner)) {
-      return steer(e, slot.target);
+      return settle(e, slot.target);
     }
     if (dist(e.pos, site.pos) <= 1.5) return { x: 0, y: 0 };
     next = laneField(world, m.route, profile).next(cx, cy, e.owner === 1);
@@ -347,7 +352,7 @@ function flowDirection(world: World, e: Entity, profile: MoveProfile, slot: Slot
     if (intruder) return normalize(intruder.prev.x - e.pos.x, intruder.prev.y - e.pos.y);
     // Formation: Platz in der Linie vor dem HQ einnehmen.
     if (slot && dist(e.pos, slot.target) <= SLOT_STEER_RANGE && lineClear(world, e.pos, slot.target, profile, e.owner)) {
-      return steer(e, slot.target);
+      return settle(e, slot.target);
     }
     const d = dist(e.pos, hq);
     const rally = world.rules.influence.hqRadius * 0.6;
@@ -368,7 +373,7 @@ function flowDirection(world: World, e: Entity, profile: MoveProfile, slot: Slot
       next = homeField(world, e, profile).next(cx, cy, e.owner === 1); // zurück ins eigene Gebiet (über die eigene Lane)
     } else if (slot && dist(e.pos, slot.target) <= SLOT_STEER_RANGE && onOwnLane(world, e) && lineClear(world, e.pos, slot.target, profile, e.owner)) {
       // Formation: Platz in der Linie entlang der Grenze einnehmen (gestaffelt nach Reichweite).
-      return steer(e, slot.target);
+      return settle(e, slot.target);
     } else {
       next = laneField(world, m.route, profile).next(cx, cy, e.owner === 1);
       if (next >= 0 && controllerAt(world, next) !== e.owner) return { x: 0, y: 0 };
@@ -500,6 +505,21 @@ function aheadOfFront(world: World, e: Entity): boolean {
 /** Tank im Sinne der Warte-Regel: schwer, kein Held, Reichweite höchstens rules.formation.wait.tankRange. */
 function isTank(world: World, e: Entity): boolean {
   return !!e.mover && unitArmor(e) === 'heavy' && (e.weapon?.def.range ?? Infinity) <= world.rules.formation.wait.tankRange && !UNITS[e.defId as UnitId]?.hero;
+}
+
+/** Ab diesem Abstand verlässt ein stehender Verband seinen Platz wieder (kleiner: stehen bleiben, auch wenn die Linie etwas wandert). */
+const SETTLE_LEAVE = 0.9;
+const SETTLE_AHEAD = 0.4;
+
+/** Auf den Formationsplatz zu; einmal angekommen, ruhig stehen bleiben (kein Nachrücken um Haaresbreite). */
+function settle(e: Entity, target: Vec2): Vec2 {
+  const m = e.mover!;
+  const d = dist(e.pos, target);
+  // Rückt die eigene Grenze vor, rückt die Linie gleich mit (so schiebt Präsenz die Grenze weiter); zur Seite und zurück erst später.
+  const ahead = (target.x - e.pos.x) * (e.owner === 0 ? 1 : -1);
+  if (m.settled && d < SETTLE_LEAVE && ahead < SETTLE_AHEAD) return { x: 0, y: 0 };
+  m.settled = d < 0.3;
+  return m.settled ? { x: 0, y: 0 } : steer(e, target);
 }
 
 /** Direkt auf einen Punkt zu; dort angekommen stehen bleiben. */
